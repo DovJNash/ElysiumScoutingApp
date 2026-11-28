@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/scouting_entry.dart';
 import '../models/scouting_form_config.dart';
+import '../models/scouting_v4.dart';
 import '../models/team_model.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
@@ -17,7 +18,7 @@ import '../widgets/team_picker.dart';
 import '../services/locale_service.dart';
 import '../widgets/match_schedule_page.dart';
 import '../widgets/localized_text.dart';
-import '../widgets/field_diagram_picker.dart';
+import '../widgets/start_position_picker.dart';
 import '../widgets/profile_page.dart';
 import '../services/match_assignment_service.dart';
 
@@ -44,30 +45,17 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
   final _matchController = TextEditingController();
   final _notesController = TextEditingController();
 
-  String _startPos = ScoutingFormConfig.startPositions.first;
-  String _exitPos = ScoutingFormConfig.exitPaths.first;
-
-  int _autoShoot = 0;
-  int _autoCycles = 0;
-  int _autoFuelsDelivered = 0;
-  int _autoIntakeSpeed = 5;
-  int _autoPerformance = 3;
-  int _teleopShoot = 0;
-  int _teleopCycles = 0;
-  int _teleopFuelsDelivered = 0;
-  int _teleopIntakeSpeed = 5;
-  int _teleopAccuracy = 3;
-  int _teleopPerformance = 5;
-  int _defenseRating = 3;
-  int _defenseResilience = 3;
-  int _driverSkill = 5;
-  int _climbTimeSeconds = 0;
   bool _robotShowed = true;
-  bool _teleopCanShootMoving = false;
-  bool _playedDefense = false;
-  bool _dealtWithDefense = false;
-  bool _climbed = false;
-  String _climbLevel = 'L1';
+  String _startZone = '';
+  AutoV4 _auto = AutoV4();
+  List<TeleopPhaseV4> _activePhases = _newActivePhases();
+  List<TeleopPhaseV4> _inactivePhases = _newInactivePhases();
+  EndgameV4 _endgame = EndgameV4();
+
+  static List<TeleopPhaseV4> _newActivePhases() =>
+      [TeleopPhaseV4(active: true), TeleopPhaseV4(active: true)];
+  static List<TeleopPhaseV4> _newInactivePhases() =>
+      [TeleopPhaseV4(active: false), TeleopPhaseV4(active: false)];
 
   bool _submitting = false;
 
@@ -139,29 +127,12 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     _startedAt = DateTime.now();
     _matchController.clear();
     _notesController.clear();
-    _startPos = ScoutingFormConfig.startPositions.first;
-    _exitPos = ScoutingFormConfig.exitPaths.first;
-    _autoShoot = 0;
-    _autoCycles = 0;
-    _autoFuelsDelivered = 0;
-    _autoIntakeSpeed = 5;
-    _autoPerformance = 3;
-    _teleopShoot = 0;
-    _teleopCycles = 0;
-    _teleopFuelsDelivered = 0;
-    _teleopIntakeSpeed = 5;
-    _teleopAccuracy = 3;
-    _teleopPerformance = 5;
-    _defenseRating = 3;
-    _defenseResilience = 3;
-    _driverSkill = 5;
-    _climbTimeSeconds = 0;
     _robotShowed = true;
-    _teleopCanShootMoving = false;
-    _playedDefense = false;
-    _dealtWithDefense = false;
-    _climbed = false;
-    _climbLevel = 'L1';
+    _startZone = '';
+    _auto = AutoV4();
+    _activePhases = _newActivePhases();
+    _inactivePhases = _newInactivePhases();
+    _endgame = EndgameV4();
   }
 
   /// Android back button / swipe: go up one level instead of closing the app.
@@ -194,24 +165,35 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     return null;
   }
 
+  void _warn(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(LocaleService.instance.text(message))),
+    );
+  }
+
   void _next() {
-    if (_step == 0 && (_matchNum == null || _matchNum! <= 0)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a valid match number first.')),
-      );
-      return;
+    if (_step == 0) {
+      if (_matchNum == null || _matchNum! <= 0) {
+        _warn('Enter a valid match number first.');
+        return;
+      }
+      if (_limitedToAssignments &&
+          (_selectedAssignment == null ||
+              _selectedAssignment!.competitionId != _competition?.id)) {
+        _warn('Choose a match assigned to you.');
+        return;
+      }
+      if (!_robotShowed) {
+        _submit();
+        return;
+      }
+      if (_startZone.isEmpty) {
+        _warn('Tap the robot starting position on the field image.');
+        return;
+      }
     }
-    if (_step == 0 &&
-        _limitedToAssignments &&
-        (_selectedAssignment == null ||
-            _selectedAssignment!.competitionId != _competition?.id)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Choose a match assigned to you.')),
-      );
-      return;
-    }
-    if (_step == 1 && !_robotShowed) {
-      _submit();
+    if (_step == 1 && _auto.allianceWon == null) {
+      _warn('Did the robot alliance win the autonomous period?');
       return;
     }
     if (_step < ScoutingFormConfig.stepTitles.length - 1) {
@@ -219,6 +201,25 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     } else {
       _submit();
     }
+  }
+
+  ScoutingV4Data _buildV4() {
+    final order = ScoutingV4Data.phaseOrder(
+      allianceWon: _auto.allianceWon ?? false,
+    );
+    var activeIndex = 0;
+    var inactiveIndex = 0;
+    return ScoutingV4Data(
+      startZone: _startZone,
+      auto: _auto,
+      phases: [
+        for (final active in order)
+          active
+              ? _activePhases[activeIndex++]
+              : _inactivePhases[inactiveIndex++],
+      ],
+      endgame: _endgame,
+    );
   }
 
   Future<void> _submit() async {
@@ -261,6 +262,9 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
         ? 60
         : DateTime.now().difference(_startedAt!).inSeconds.clamp(5, 3600);
 
+    final showed = _robotShowed;
+    final v4 = showed ? _buildV4() : null;
+
     final entry = ScoutingEntry(
       id: const Uuid().v4(),
       uniqueKey: uniqueKey,
@@ -271,41 +275,30 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
       matchNum: matchNum,
       matchLevel: _matchLevel,
       matchSet: _matchSet,
-      startPos: _robotShowed ? _startPos : '',
-      exitPos: _robotShowed ? _exitPos : '',
-      autoShoot: _robotShowed ? _autoShoot : 0,
-      autoIntake: _robotShowed ? _autoFuelsDelivered : 0,
+      startPos: v4?.startZone ?? '',
+      exitPos: v4 == null ? '' : (v4.auto.moved ? 'Moved' : 'None'),
+      autoShoot: v4?.autoBallsShot ?? 0,
+      autoIntake: 0,
       allianceCount: 0,
       neutralCount: 0,
       opponentCount: 0,
-      teleopShoot: _robotShowed ? _teleopShoot : 0,
-      teleopIntake: _robotShowed ? _teleopFuelsDelivered : 0,
-      robotShowed: _robotShowed,
-      fuelCountsAreRanges: _robotShowed,
-      autoCycles: _robotShowed ? _autoCycles : 0,
-      autoFuelsDelivered: _robotShowed ? _autoFuelsDelivered : 0,
-      autoIntakeSpeed: _robotShowed ? _autoIntakeSpeed : 0,
-      autoPerformance: _robotShowed ? _autoPerformance : 0,
-      teleopCanShootMoving: _robotShowed && _teleopCanShootMoving,
-      teleopCycles: _robotShowed ? _teleopCycles : 0,
-      teleopFuelsDelivered: _robotShowed ? _teleopFuelsDelivered : 0,
-      teleopIntakeSpeed: _robotShowed ? _teleopIntakeSpeed : 0,
-      teleopAccuracy: _robotShowed ? _teleopAccuracy : 0,
-      teleopPerformance: _robotShowed ? _teleopPerformance : 0,
-      playedDefense: _robotShowed && _playedDefense,
-      defenseRating: _robotShowed && _playedDefense ? _defenseRating : 0,
-      dealtWithDefense: _robotShowed && _dealtWithDefense,
-      defenseResilience:
-          _robotShowed && _dealtWithDefense ? _defenseResilience : 0,
-      climbed: _robotShowed && _climbed,
-      climbLevel: _robotShowed && _climbed ? _climbLevel : '',
-      climbTimeSeconds: _robotShowed && _climbed ? _climbTimeSeconds : 0,
-      doingDefence: _robotShowed && _playedDefense ? _defenseRating : 0,
-      standDefence: _robotShowed && _dealtWithDefense ? _defenseResilience : 0,
-      driverSkill: _robotShowed ? _driverSkill : 0,
-      notes: _robotShowed
-          ? _notesController.text.trim()
-          : 'Robot did not show up.',
+      teleopShoot: v4?.teleopBallsShot ?? 0,
+      teleopIntake: v4?.teleopBallsDelivered ?? 0,
+      robotShowed: showed,
+      fuelCountsAreRanges: false,
+      autoCycles: v4 != null && v4.auto.moved ? v4.auto.cycles : 0,
+      teleopFuelsDelivered: v4?.teleopBallsDelivered ?? 0,
+      playedDefense: v4?.playedDefense ?? false,
+      defenseRating: v4?.defenseRating ?? 0,
+      dealtWithDefense: v4?.facedDefense ?? false,
+      defenseResilience: v4?.defenseResilience ?? 0,
+      climbed: v4?.endgameClimbed ?? false,
+      climbLevel: v4?.endgameClimbLevel ?? '',
+      doingDefence: v4?.defenseRating ?? 0,
+      standDefence: v4?.defenseResilience ?? 0,
+      driverSkill: 0,
+      notes: showed ? _notesController.text.trim() : 'Robot did not show up.',
+      v4Data: v4?.encode() ?? '',
       durationSeconds: duration,
       createdAt: DateTime.now().toUtc().toIso8601String(),
       isSynced: false,
@@ -484,7 +477,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
 
   Widget _wizard() {
     final team = _team!;
-    final last = _step == ScoutingFormConfig.stepTitles.length - 1;
+    final last = _step == ScoutingFormConfig.stepTitles.length - 1 ||
+        (_step == 0 && !_robotShowed);
     final theme = Theme.of(context);
     return Column(
       children: [
@@ -587,39 +581,45 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     List<String> options,
     String selected,
     ValueChanged<String> onPick,
+  ) =>
+      _chips(options, (option) => option == selected, onPick);
+
+  /// Chips for single choice ([_chipGroup]) or multiple choice questions.
+  Widget _chips(
+    List<String> options,
+    bool Function(String option) isSelected,
+    ValueChanged<String> onTap,
   ) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
-      children: options
-          .map(
-            (o) => ChoiceChip(
-              label: Text(o),
-              selected: selected == o,
-              selectedColor: theme.colorScheme.primary,
-              backgroundColor: dark
-                  ? const Color(0xFF243A56)
-                  : Elysium.surface2,
-              showCheckmark: false,
-              side: BorderSide(
-                color: selected == o
-                    ? theme.colorScheme.primary
-                    : dark
-                        ? const Color(0xFF526783)
-                        : Elysium.border,
-              ),
-              labelStyle: TextStyle(
-                fontWeight: FontWeight.w700,
-                color: selected == o
-                    ? theme.colorScheme.onPrimary
-                    : theme.colorScheme.onSurface,
-              ),
-              onSelected: (_) => onPick(o),
-            ),
-          )
-          .toList(),
+      children: options.map((o) {
+        final selected = isSelected(o);
+        return ChoiceChip(
+          label: Text(o),
+          selected: selected,
+          selectedColor: theme.colorScheme.primary,
+          backgroundColor:
+              dark ? const Color(0xFF243A56) : Elysium.surface2,
+          showCheckmark: false,
+          side: BorderSide(
+            color: selected
+                ? theme.colorScheme.primary
+                : dark
+                    ? const Color(0xFF526783)
+                    : Elysium.border,
+          ),
+          labelStyle: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: selected
+                ? theme.colorScheme.onPrimary
+                : theme.colorScheme.onSurface,
+          ),
+          onSelected: (_) => onTap(o),
+        );
+      }).toList(),
     );
   }
 
@@ -629,284 +629,465 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
           : '${assignment.matchLevel.toUpperCase()} '
               '${assignment.setNumber}-${assignment.matchNumber}';
 
+  static const Widget _gap = SizedBox(height: 14);
+
   Widget _stepBody() {
     switch (_step) {
       case 0:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_limitedToAssignments)
-              DropdownButtonFormField<MatchAssignment>(
-                initialValue: _myAssignments
-                        .where(
-                          (assignment) =>
-                              assignment.competitionId == _competition!.id,
-                        )
-                        .contains(_selectedAssignment)
-                    ? _selectedAssignment
-                    : null,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Assigned match'),
-                items: _myAssignments
-                    .where(
-                      (assignment) =>
-                          assignment.competitionId == _competition!.id,
-                    )
-                    .map(
-                      (assignment) => DropdownMenuItem(
-                        value: assignment,
-                        child: Text(_matchLabel(assignment)),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (assignment) =>
-                    setState(() => _selectedAssignment = assignment),
-              )
-            else
-              TextField(
-                controller: _matchController,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(
-                  labelText: LocaleService.instance.text('Match Number'),
-                  hintText: LocaleService.instance.text('e.g., 14'),
-                  prefixIcon: const Icon(Icons.tag_rounded),
-                ),
-              ),
-          ],
-        );
+        return _preMatchStep();
       case 1:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SectionTitle('Did the robot show up to the match?'),
-            const SizedBox(height: 14),
-            _yesNo(
-              'Did the robot show up to the match?',
-              _robotShowed,
-              (value) => setState(() => _robotShowed = value),
-            ),
-            if (!_robotShowed) ...[
-              const SizedBox(height: 12),
-              const ElysiumCard(
-                padding: EdgeInsets.all(14),
-                child: Text(
-                  'Selecting No will submit this match with empty gameplay values and a note that the robot did not show up.',
-                ),
-              ),
-            ],
-          ],
-        );
-      case 2:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FieldDiagramPicker(
-              title: 'Starting Position',
-              value: _startPos,
-              options: ScoutingFormConfig.startPositions,
-              onChanged: (v) => setState(() => _startPos = v),
-            ),
-            const SizedBox(height: 14),
-            _scaleSlider(
-              'How many fuels did the robot shoot? (range)',
-              _autoShoot,
-              10,
-              ScoutingFormConfig.fuelRangeDescriptions,
-              (v) => setState(() => _autoShoot = v),
-              min: 0,
-            ),
-            const SizedBox(height: 14),
-            ResponsiveCounterPad(
-              label: 'How many cycles did the robot do?',
-              value: _autoCycles,
-              accentColor: Elysium.accent,
-              onChanged: (v) => setState(() => _autoCycles = v),
-            ),
-            const SizedBox(height: 14),
-            _scaleSlider(
-              'How many fuels did the robot deliver? (range)',
-              _autoFuelsDelivered,
-              10,
-              ScoutingFormConfig.fuelRangeDescriptions,
-              (v) => setState(() => _autoFuelsDelivered = v),
-              min: 0,
-            ),
-            const SizedBox(height: 14),
-            _scaleSlider(
-              'How fast was the robot intake?',
-              _autoIntakeSpeed,
-              10,
-              ScoutingFormConfig.speedDescriptions,
-              (v) => setState(() => _autoIntakeSpeed = v),
-            ),
-            const SizedBox(height: 14),
-            _scaleSlider(
-              'Overall autonomous performance',
-              _autoPerformance,
-              5,
-              ScoutingFormConfig.fivePointDescriptions,
-              (v) => setState(() => _autoPerformance = v),
-            ),
-            const SizedBox(height: 14),
-            FieldDiagramPicker(
-              title: 'Robot exit path',
-              value: _exitPos,
-              options: ScoutingFormConfig.exitPaths,
-              pathMode: true,
-              onChanged: (v) => setState(() => _exitPos = v),
-            ),
-          ],
-        );
-      case 3:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _yesNo(
-              'Can the robot shoot while moving?',
-              _teleopCanShootMoving,
-              (value) => setState(() => _teleopCanShootMoving = value),
-            ),
-            const SizedBox(height: 14),
-            _scaleSlider(
-              'How many fuels did the robot shoot? (range)',
-              _teleopShoot,
-              10,
-              ScoutingFormConfig.fuelRangeDescriptions,
-              (v) => setState(() => _teleopShoot = v),
-              min: 0,
-            ),
-            const SizedBox(height: 14),
-            ResponsiveCounterPad(
-              label: 'How many cycles did the robot do?',
-              value: _teleopCycles,
-              accentColor: Elysium.accent,
-              onChanged: (v) => setState(() => _teleopCycles = v),
-            ),
-            const SizedBox(height: 14),
-            _scaleSlider(
-              'How many fuels did the robot deliver? (range)',
-              _teleopFuelsDelivered,
-              10,
-              ScoutingFormConfig.fuelRangeDescriptions,
-              (v) => setState(() => _teleopFuelsDelivered = v),
-              min: 0,
-            ),
-            const SizedBox(height: 14),
-            _scaleSlider(
-              'How fast was the robot intake?',
-              _teleopIntakeSpeed,
-              10,
-              ScoutingFormConfig.speedDescriptions,
-              (v) => setState(() => _teleopIntakeSpeed = v),
-            ),
-            const SizedBox(height: 14),
-            _scaleSlider(
-              'How accurate is the robot shooting?',
-              _teleopAccuracy,
-              5,
-              ScoutingFormConfig.accuracyDescriptions,
-              (v) => setState(() => _teleopAccuracy = v),
-            ),
-            const SizedBox(height: 14),
-            _scaleSlider(
-              'Overall teleop performance',
-              _teleopPerformance,
-              10,
-              ScoutingFormConfig.performanceDescriptions,
-              (v) => setState(() => _teleopPerformance = v),
-            ),
-          ],
-        );
+        return _autoStep();
       default:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _yesNo(
-              'Did the robot play defense?',
-              _playedDefense,
-              (value) => setState(() => _playedDefense = value),
-            ),
-            if (_playedDefense) ...[
-              const SizedBox(height: 8),
-              _scaleSlider(
-                'How good was the robot in defense?',
-                _defenseRating,
-                5,
-                ScoutingFormConfig.defenseDescriptions,
-                (v) => setState(() => _defenseRating = v),
-              ),
-            ],
-            const SizedBox(height: 14),
-            _yesNo(
-              'Did the robot deal with defense?',
-              _dealtWithDefense,
-              (value) => setState(() => _dealtWithDefense = value),
-            ),
-            if (_dealtWithDefense) ...[
-              const SizedBox(height: 8),
-              _scaleSlider(
-                'How good was the robot at dealing with defense?',
-                _defenseResilience,
-                5,
-                ScoutingFormConfig.defenseResilienceDescriptions,
-                (v) => setState(() => _defenseResilience = v),
-              ),
-            ],
-            const SizedBox(height: 14),
-            _scaleSlider(
-              'How good was the driver?',
-              _driverSkill,
-              10,
-              ScoutingFormConfig.performanceDescriptions,
-              (v) => setState(() => _driverSkill = v),
-            ),
-            const SizedBox(height: 14),
-            _yesNo(
-              'Did the robot climb?',
-              _climbed,
-              (value) => setState(() => _climbed = value),
-            ),
-            if (_climbed) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Climb level',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 6),
-              _chipGroup(
-                const ['L1', 'L2', 'L3'],
-                _climbLevel,
-                (value) => setState(() => _climbLevel = value),
-              ),
-              const SizedBox(height: 12),
-              ResponsiveCounterPad(
-                label: 'How many seconds did the robot take to climb?',
-                value: _climbTimeSeconds,
-                accentColor: Elysium.accent,
-                extraDeltas: const [-5, 5],
-                onChanged: (v) => setState(() => _climbTimeSeconds = v),
-              ),
-            ],
-            const SizedBox(height: 18),
-            TextField(
-              controller: _notesController,
-              maxLines: 4,
-              decoration: InputDecoration(
-                labelText: LocaleService.instance.text('Notes about the match'),
-                hintText: LocaleService.instance.text(
-                  'Add notes about the robot or match...',
-                ),
-                alignLabelWithHint: true,
-              ),
-            ),
-          ],
-        );
+        return _teleopStep();
     }
   }
 
-  Widget _yesNo(String title, bool value, ValueChanged<bool> onChanged) {
+  // ---------------------------------------------------------------- Pre-Match
+
+  Widget _preMatchStep() {
+    final assignments = _limitedToAssignments
+        ? _myAssignments
+            .where((a) => a.competitionId == _competition!.id)
+            .toList()
+        : const <MatchAssignment>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_limitedToAssignments)
+          DropdownButtonFormField<MatchAssignment>(
+            initialValue:
+                assignments.contains(_selectedAssignment)
+                    ? _selectedAssignment
+                    : null,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Assigned match'),
+            items: assignments
+                .map(
+                  (assignment) => DropdownMenuItem(
+                    value: assignment,
+                    child: Text(_matchLabel(assignment)),
+                  ),
+                )
+                .toList(),
+            onChanged: (assignment) =>
+                setState(() => _selectedAssignment = assignment),
+          )
+        else
+          TextField(
+            controller: _matchController,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              labelText: LocaleService.instance.text('Match Number'),
+              hintText: LocaleService.instance.text('e.g., 14'),
+              prefixIcon: const Icon(Icons.tag_rounded),
+            ),
+          ),
+        _gap,
+        _yesNo(
+          'Did the robot show up to the match?',
+          _robotShowed,
+          (value) => setState(() => _robotShowed = value),
+        ),
+        if (!_robotShowed) ...[
+          const SizedBox(height: 12),
+          const ElysiumCard(
+            padding: EdgeInsets.all(14),
+            child: Text(
+              'Selecting No will submit this match with empty gameplay values and a note that the robot did not show up.',
+            ),
+          ),
+        ] else ...[
+          _gap,
+          StartPositionPicker(
+            title: 'Starting Position',
+            value: _startZone,
+            onChanged: (zone) => setState(() => _startZone = zone),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // --------------------------------------------------------------- Autonomous
+
+  Widget _autoStep() {
+    final auto = _auto;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _yesNo(
+          'Did the robot move during the autonomous period?',
+          auto.moved,
+          (value) => setState(() => auto.moved = value),
+        ),
+        if (auto.moved) ...[
+          _gap,
+          ResponsiveCounterPad(
+            label: 'Number of cycles',
+            value: auto.cycles,
+            accentColor: Elysium.accent,
+            onChanged: (v) => setState(() => auto.cycles = v),
+          ),
+          _gap,
+          _ballsCounter(
+            'Number of balls shot by the robot',
+            auto.ballsShot,
+            (v) => setState(() => auto.ballsShot = v),
+          ),
+          _gap,
+          _yesNo(
+            'Did the robot collect balls during the autonomous period?',
+            auto.collected,
+            (value) => setState(() => auto.collected = value),
+          ),
+          if (auto.collected) ...[
+            const SizedBox(height: 8),
+            _collectSourcesCard(
+              'Where did the robot collect balls from?',
+              auto.collectSources,
+              (source) => setState(
+                () => auto.collectSources = toggleInOrder(
+                  auto.collectSources,
+                  source,
+                  ScoutingFormConfig.collectSources,
+                ),
+              ),
+            ),
+          ],
+          _gap,
+          _yesNo(
+            'Did the robot climb?',
+            auto.climbed,
+            (value) => setState(() => auto.climbed = value),
+          ),
+          if (auto.climbed) ...[
+            const SizedBox(height: 8),
+            _climbLevelCard(
+              auto.climbLevel,
+              (level) => setState(() => auto.climbLevel = level),
+            ),
+          ],
+        ],
+        _gap,
+        _yesNo(
+          'Did the robot alliance win the autonomous period?',
+          auto.allianceWon,
+          (value) => setState(() => auto.allianceWon = value),
+        ),
+      ],
+    );
+  }
+
+  // ----------------------------------------------------------- Teleop + Endgame
+
+  Widget _teleopStep() {
+    final won = _auto.allianceWon ?? false;
+    final order = ScoutingV4Data.phaseOrder(allianceWon: won);
+    var activeIndex = 0;
+    var inactiveIndex = 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ElysiumCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                won
+                    ? 'Alliance won autonomous: the order is'
+                    : 'Alliance did not win autonomous: the order is',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                won
+                    ? ScoutingFormConfig.sequenceWon
+                    : ScoutingFormConfig.sequenceLost,
+                style: const TextStyle(
+                  color: Elysium.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        for (var n = 0; n < order.length; n++) ...[
+          _gap,
+          _phaseHeader(
+            'Phase ${n + 1} · ${order[n] ? 'Active' : 'Inactive'}',
+            order[n] ? Elysium.success : Elysium.warning,
+          ),
+          const SizedBox(height: 8),
+          ...(order[n]
+              ? _activePhaseFields(_activePhases[activeIndex++])
+              : _inactivePhaseFields(_inactivePhases[inactiveIndex++])),
+        ],
+        _gap,
+        _phaseHeader('Endgame', Elysium.primary),
+        const SizedBox(height: 8),
+        ..._endgameFields(_endgame),
+        const SizedBox(height: 18),
+        TextField(
+          controller: _notesController,
+          maxLines: 4,
+          decoration: InputDecoration(
+            labelText: LocaleService.instance.text('Notes about the match'),
+            hintText: LocaleService.instance.text(
+              'Add notes about the robot or match...',
+            ),
+            alignLabelWithHint: true,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _phaseHeader(String title, Color color) => ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          color: color.fade(0.16),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(width: 5, color: color),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  List<Widget> _activePhaseFields(TeleopPhaseV4 phase) => [
+        _yesNo(
+          'Did the robot score during this phase?',
+          phase.scored,
+          (value) => setState(() => phase.scored = value),
+        ),
+        if (phase.scored) ...[
+          _gap,
+          _ballsCounter(
+            'How many balls were shot?',
+            phase.ballsShot,
+            (v) => setState(() => phase.ballsShot = v),
+          ),
+        ],
+        _gap,
+        _collectSourcesCard(
+          'Where were the balls collected from?',
+          phase.collectSources,
+          (source) => setState(
+            () => phase.collectSources = toggleInOrder(
+              phase.collectSources,
+              source,
+              ScoutingFormConfig.collectSources,
+            ),
+          ),
+        ),
+        _gap,
+        _yesNo(
+          'Did the robot face defense?',
+          phase.facedDefense,
+          (value) => setState(() => phase.facedDefense = value),
+        ),
+        if (phase.facedDefense) ...[
+          const SizedBox(height: 8),
+          _scaleSlider(
+            'How well did the robot handle the defense?',
+            phase.defenseHandling,
+            5,
+            ScoutingFormConfig.defenseResilienceDescriptions,
+            (v) => setState(() => phase.defenseHandling = v),
+          ),
+        ],
+      ];
+
+  List<Widget> _inactivePhaseFields(TeleopPhaseV4 phase) => [
+        ElysiumCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'What did the robot do during this phase?',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              _chipGroup(
+                ScoutingFormConfig.inactiveActions,
+                phase.action,
+                (action) => setState(() => phase.action = action),
+              ),
+            ],
+          ),
+        ),
+        if (phase.playedDefense) ...[
+          _gap,
+          _scaleSlider(
+            'How effective was the defense?',
+            phase.defenseEffectiveness,
+            5,
+            ScoutingFormConfig.defenseDescriptions,
+            (v) => setState(() => phase.defenseEffectiveness = v),
+          ),
+        ],
+        if (phase.delivered) ...[
+          _gap,
+          _ballsCounter(
+            'How many balls were delivered?',
+            phase.ballsDelivered,
+            (v) => setState(() => phase.ballsDelivered = v),
+          ),
+        ],
+      ];
+
+  List<Widget> _endgameFields(EndgameV4 endgame) {
+    const actions = ['Shot balls', 'Defense', 'Delivery'];
+    bool isOn(String action) => switch (action) {
+          'Shot balls' => endgame.shot,
+          'Defense' => endgame.defense,
+          _ => endgame.delivery,
+        };
+    void toggle(String action) => setState(() {
+          switch (action) {
+            case 'Shot balls':
+              endgame.shot = !endgame.shot;
+            case 'Defense':
+              endgame.defense = !endgame.defense;
+            default:
+              endgame.delivery = !endgame.delivery;
+          }
+        });
+    return [
+      ElysiumCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'What did the robot do during the Endgame?',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 10),
+            _chips(actions, isOn, toggle),
+          ],
+        ),
+      ),
+      if (endgame.shot) ...[
+        _gap,
+        _ballsCounter(
+          'How many balls were shot?',
+          endgame.ballsShot,
+          (v) => setState(() => endgame.ballsShot = v),
+        ),
+      ],
+      if (endgame.defense) ...[
+        _gap,
+        _scaleSlider(
+          'How effective was the defense?',
+          endgame.defenseEffectiveness,
+          5,
+          ScoutingFormConfig.defenseDescriptions,
+          (v) => setState(() => endgame.defenseEffectiveness = v),
+        ),
+      ],
+      if (endgame.delivery) ...[
+        _gap,
+        _ballsCounter(
+          'How many balls were delivered?',
+          endgame.ballsDelivered,
+          (v) => setState(() => endgame.ballsDelivered = v),
+        ),
+      ],
+      _gap,
+      _yesNo(
+        'Did the robot climb?',
+        endgame.climbed,
+        (value) => setState(() => endgame.climbed = value),
+      ),
+      if (endgame.climbed) ...[
+        const SizedBox(height: 8),
+        _climbLevelCard(
+          endgame.climbLevel,
+          (level) => setState(() => endgame.climbLevel = level),
+        ),
+      ],
+    ];
+  }
+
+  /// Counter for "how many balls": -1 / +1 plus -50, -20, +20, +50.
+  Widget _ballsCounter(
+    String label,
+    int value,
+    ValueChanged<int> onChanged,
+  ) =>
+      ResponsiveCounterPad(
+        label: label,
+        value: value,
+        extraDeltas: ScoutingFormConfig.ballDeltas,
+        onChanged: onChanged,
+      );
+
+  Widget _collectSourcesCard(
+    String title,
+    List<String> selected,
+    ValueChanged<String> onToggle,
+  ) =>
+      ElysiumCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            const Text(
+              'Select all that apply.',
+              style: TextStyle(fontSize: 12, color: Elysium.muted),
+            ),
+            const SizedBox(height: 10),
+            _chips(
+              ScoutingFormConfig.collectSources,
+              selected.contains,
+              onToggle,
+            ),
+          ],
+        ),
+      );
+
+  Widget _climbLevelCard(String selected, ValueChanged<String> onPick) =>
+      ElysiumCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Climb level',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 10),
+            _chipGroup(ScoutingFormConfig.climbLevels, selected, onPick),
+          ],
+        ),
+      );
+
+  Widget _yesNo(String title, bool? value, ValueChanged<bool> onChanged) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     return ElysiumCard(

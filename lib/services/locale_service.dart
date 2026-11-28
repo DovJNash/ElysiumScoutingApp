@@ -152,7 +152,7 @@ class LocaleService extends ChangeNotifier {
     'AUTONOMOUS PERIOD': 'שלב אוטונומי',
     'Auto Game Pieces Scored': 'משחקים שנצברו באוטונומי',
     'How Many Fuels Passed to Alliance Zone':
-        'כמה דלקים הרובוט העביר לאזור הברית',
+        'כמה פיולים הרובוט העביר לאזור הברית',
     'Teleop Game Pieces Scored': 'משחקים שנצברו בטלאופ',
     'Zone Time (seconds)': 'זמן באזור (שניות)',
     'Alliance Zone': 'אזור הברית',
@@ -165,7 +165,7 @@ class LocaleService extends ChangeNotifier {
     'Match Number': 'מספר משחק',
     'General Notes': 'הערות כלליות',
     'Mechanical issues, penalties, endgame, cycle notes...':
-        'תקלות מכניות, עבירות, סוף משחק והערות על מחזורים...',
+        'תקלות מכניות, עבירות, סוף משחק והערות על סייקלים...',
     'Running': 'פועל',
     'Track': 'מדוד',
     'Average': 'ממוצע',
@@ -173,11 +173,11 @@ class LocaleService extends ChangeNotifier {
         'ניקוד אוטונומי וטלאופ (קבוצות מובילות)',
     'Overall Rating (top 10)': 'דירוג כללי (10 המובילות)',
     'Scoring & Alliance-Zone Fuel Telemetry (averages)':
-        'נתוני ניקוד והעברת דלק לאזור הברית (ממוצעים)',
+        'נתוני ניקוד והעברת פיול לאזור הברית (ממוצעים)',
     'Shooting rate (BPS)': 'קצב ירי (כדורים לשנייה)',
     'Shooting mechanics': 'מנגנון ירי',
     'Missed shots': 'החטאות',
-    'Fuel passing to alliance zone': 'העברת דלק לאזור הברית',
+    'Fuel passing to alliance zone': 'העברת פיול לאזור הברית',
     'Driver skills': 'מיומנות נהג',
     'Driving technique': 'טכניקת נהיגה',
     'Defensive style': 'סגנון הגנה',
@@ -186,7 +186,7 @@ class LocaleService extends ChangeNotifier {
         'קצב ירי משוער (כדורים לשנייה)',
     'Shooting Mechanics & Capabilities': 'מנגנון ירי ויכולות',
     'Percentage of Missed Shots (%)': 'אחוז החטאות (%)',
-    'Fuel Passing / Alliance Zone Mechanism': 'העברת דלק / מנגנון אזור הברית',
+    'Fuel Passing / Alliance Zone Mechanism': 'העברת פיול / מנגנון אזור הברית',
     'Robot Storage Capacity': 'קיבולת אחסון הרובוט',
     'Robot Limitations / Constraints': 'מגבלות הרובוט',
     'Driver Skill Assessment (Strengths & Weaknesses)':
@@ -216,7 +216,7 @@ class LocaleService extends ChangeNotifier {
     'Full speed, slows down, or avoids the bump...':
         'מהירות מלאה, האטה או הימנעות מהמכשול...',
     'Field-centric swerve, herding, cycling lanes...':
-        'נהיגת סוורב ביחס למגרש, הובלת כדורים ומסלולי מחזור...',
+        'נהיגת סוורב ביחס למגרש, הובלת כדורים ומסלולי סייקל...',
     'Zone denial, lane blocking, pinning timing, or pure scorer...':
         'חסימת אזורים ומסלולים, תזמון הצמדה או התמקדות בניקוד...',
     'No scouting sessions for this event yet.':
@@ -239,9 +239,9 @@ class LocaleService extends ChangeNotifier {
     'Sync problem': 'בעיה בסנכרון',
     'Team': 'קבוצה',
     'Auto Shot': 'קליעות אוטונומיות',
-    'Auto Fuel': 'דלק אוטונומי',
+    'Auto Fuel': 'פיול אוטונומי',
     'Tele Shot': 'קליעות טלאופ',
-    'Tele Fuel': 'דלק טלאופ',
+    'Tele Fuel': 'פיול טלאופ',
     'Est BPS': 'קצב ירי משוער',
     'Miss %': 'אחוז החטאות',
     'Alliance': 'ברית',
@@ -274,7 +274,7 @@ class LocaleService extends ChangeNotifier {
     'Synced': 'מסונכרן',
     'Waiting for internet': 'ממתין לחיבור לאינטרנט',
     'Match Schedule': 'לוח משחקים',
-    'Qualification': 'מוקדמות',
+    'Qualification': 'קוואל',
     'Red': 'אדום',
     'Blue': 'כחול',
     'Matches': 'משחקים',
@@ -348,17 +348,17 @@ class LocaleService extends ChangeNotifier {
     'Hub': 'האב',
     'Right trench': 'טראנצ ימין',
     'None': 'ללא',
-    'How many fuels did the robot shoot?': 'כמה דלקים הרובוט ירה?',
+    'How many fuels did the robot shoot?': 'כמה פיולים הרובוט ירה?',
     'How many fuels did the robot shoot? (range)':
-        'כמה דלקים הרובוט ירה? (טווח)',
-    'How many cycles did the robot do?': 'כמה מחזורים הרובוט ביצע?',
-    'How many fuels did the robot deliver?': 'כמה דלקים הרובוט העביר?',
+        'כמה פיולים הרובוט ירה? (טווח)',
+    'How many cycles did the robot do?': 'כמה סייקלים הרובוט ביצע?',
+    'How many fuels did the robot deliver?': 'כמה פיולים הרובוט העביר?',
     'How many fuels did the robot deliver? (range)':
-        'כמה דלקים הרובוט העביר? (טווח)',
-    'How fast was the robot intake?': 'מה הייתה מהירות איסוף הדלקים?',
+        'כמה פיולים הרובוט העביר? (טווח)',
+    'How fast was the robot intake?': 'מה הייתה מהירות איסוף הפיולים?',
     'How fast was the intake?': 'מה הייתה מהירות האיסוף?',
-    'Autonomous fuels shot (range)': 'טווח כמות הדלקים שנורו באוטונומי',
-    'Autonomous fuels delivered (range)': 'טווח כמות הדלקים שהועברו באוטונומי',
+    'Autonomous fuels shot (range)': 'טווח כמות הפיולים שנורו באוטונומי',
+    'Autonomous fuels delivered (range)': 'טווח כמות הפיולים שהועברו באוטונומי',
     'Climb time (seconds)': 'זמן טיפוס (בשניות)',
     'Autonomous Exit Path': 'מסלול יציאה באוטונומי',
     'Shooting While Moving': 'ירי תוך כדי תנועה',
@@ -381,57 +381,57 @@ class LocaleService extends ChangeNotifier {
     'Add notes about the robot or match...':
         'הוספת הערות על הרובוט או המשחק...',
     '0–19 fuels; use this lowest band for roughly 10 or fewer.':
-        '0–19 דלקים; יש לבחור בטווח הנמוך הזה עבור כ-10 דלקים או פחות.',
-    '20–49 fuels (20+).': '20–49 דלקים (20 ומעלה).',
-    '50–74 fuels (50+).': '50–74 דלקים (50 ומעלה).',
-    '75–99 fuels.': '75–99 דלקים.',
-    '100–124 fuels.': '100–124 דלקים.',
-    '125–149 fuels.': '125–149 דלקים.',
-    '150–174 fuels.': '150–174 דלקים.',
-    '175–199 fuels.': '175–199 דלקים.',
-    '200–224 fuels.': '200–224 דלקים.',
-    '225–249 fuels.': '225–249 דלקים.',
-    '250 or more fuels.': '250 דלקים או יותר.',
+        '0–19 פיולים; יש לבחור בטווח הנמוך הזה עבור כ-10 פיולים או פחות.',
+    '20–49 fuels (20+).': '20–49 פיולים (20 ומעלה).',
+    '50–74 fuels (50+).': '50–74 פיולים (50 ומעלה).',
+    '75–99 fuels.': '75–99 פיולים.',
+    '100–124 fuels.': '100–124 פיולים.',
+    '125–149 fuels.': '125–149 פיולים.',
+    '150–174 fuels.': '150–174 פיולים.',
+    '175–199 fuels.': '175–199 פיולים.',
+    '200–224 fuels.': '200–224 פיולים.',
+    '225–249 fuels.': '225–249 פיולים.',
+    '250 or more fuels.': '250 פיולים או יותר.',
     'Over 6 seconds per fuel from first contact to secured; frequent misses or driver resets.':
-        'מעל 6 שניות ממגע בדלק ועד קליטתו; יש החטאות רבות או איפוסי נהג.',
+        'מעל 6 שניות ממגע בפיול ועד קליטתו; יש החטאות רבות או איפוסי נהג.',
     '5–6 seconds per fuel; usually needs a pause or reposition before the next pickup.':
-        '5–6 שניות לדלק; לרוב נדרשת עצירה או התאמה מחדש לפני האיסוף הבא.',
+        '5–6 שניות לפיול; לרוב נדרשת עצירה או התאמה מחדש לפני האיסוף הבא.',
     '4–5 seconds per fuel; pickup succeeds, but the robot often slows its route.':
-        '4–5 שניות לדלק; האיסוף מצליח אך הרובוט מאט לעיתים קרובות.',
+        '4–5 שניות לפיול; האיסוף מצליח אך הרובוט מאט לעיתים קרובות.',
     '3–4 seconds per fuel; steady pickup with occasional hesitation or a missed piece.':
-        '3–4 שניות לדלק; איסוף יציב עם היסוס או החטאה מדי פעם.',
+        '3–4 שניות לפיול; איסוף יציב עם היסוס או החטאה מדי פעם.',
     '2–3 seconds per fuel; consistent pickup while maintaining a controlled route.':
-        '2–3 שניות לדלק; איסוף עקבי תוך שמירה על מסלול מבוקר.',
+        '2–3 שניות לפיול; איסוף עקבי תוך שמירה על מסלול מבוקר.',
     '1.5–2 seconds per fuel; quick pickup with only brief alignment corrections.':
-        '1.5–2 שניות לדלק; איסוף מהיר עם תיקוני יישור קצרים בלבד.',
+        '1.5–2 שניות לפיול; איסוף מהיר עם תיקוני יישור קצרים בלבד.',
     '1–1.5 seconds per fuel; fast pickup with little interruption to the cycle.':
-        '1–1.5 שניות לדלק; איסוף מהיר עם הפרעה מועטה למחזור.',
+        '1–1.5 שניות לפיול; איסוף מהיר עם הפרעה מועטה לסייקל.',
     '0.75–1 second per fuel; very rapid pickup, usually without stopping.':
-        '0.75–1 שנייה לדלק; איסוף מהיר מאוד, בדרך כלל ללא עצירה.',
+        '0.75–1 שנייה לפיול; איסוף מהיר מאוד, בדרך כלל ללא עצירה.',
     '0.5–0.75 seconds per fuel; near-continuous intake with rare hesitation.':
-        '0.5–0.75 שניות לדלק; איסוף כמעט רציף עם היסוס נדיר.',
+        '0.5–0.75 שניות לפיול; איסוף כמעט רציף עם היסוס נדיר.',
     'Under 0.5 seconds per fuel; fuel is secured almost immediately on contact.':
-        'פחות מ-0.5 שניות לדלק; הדלק נקלט כמעט מיד במגע.',
+        'פחות מ-0.5 שניות לפיול; הפיול נקלט כמעט מיד במגע.',
     'No useful teleop contribution; no reliable scoring or field task was observed.':
         'אין תרומה שימושית בטלאופ; לא נצפו ניקוד אמין או ביצוע משימה.',
     'Very limited contribution; one task was attempted but repeatedly interrupted.':
         'תרומה מוגבלת מאוד; נעשה ניסיון למשימה אחת אך הוא הופרע שוב ושוב.',
     'Completes a few isolated actions; most cycles are slow, incomplete, or unreliable.':
-        'משלים פעולות בודדות; רוב המחזורים איטיים, חלקיים או לא אמינים.',
+        'משלים פעולות בודדות; רוב הסייקלים איטיים, חלקיים או לא אמינים.',
     'Contributes intermittently; completes some cycles but has noticeable downtime.':
-        'תורם לסירוגין; משלים חלק מהמחזורים אך יש זמן השבתה מורגש.',
+        'תורם לסירוגין; משלים חלק מהסייקלים אך יש זמן השבתה מורגש.',
     'Completes the basic role at an average pace; several cycles succeed with some errors.':
-        'מבצע את התפקיד הבסיסי בקצב ממוצע; כמה מחזורים מצליחים עם טעויות.',
+        'מבצע את התפקיד הבסיסי בקצב ממוצע; כמה סייקלים מצליחים עם טעויות.',
     'Completes most cycles reliably; downtime and missed actions are limited.':
-        'משלים את רוב המחזורים באמינות; זמן ההשבתה והפעולות שהוחמצו מוגבלים.',
+        'משלים את רוב הסייקלים באמינות; זמן ההשבתה והפעולות שהוחמצו מוגבלים.',
     'Maintains a strong pace; scoring or support actions are consistently completed.':
         'שומר על קצב טוב; פעולות הניקוד או התמיכה מתבצעות בעקביות.',
     'Sustains high output; transitions are efficient and failures are uncommon.':
         'שומר על תפוקה גבוהה; המעברים יעילים וכשלים נדירים.',
     'Near-continuous contribution; almost every planned cycle or task is completed.':
-        'תורם כמעט ברציפות; כמעט כל מחזור או משימה מתוכננים מושלמים.',
+        'תורם כמעט ברציפות; כמעט כל סייקל או משימה מתוכננים מושלמים.',
     'Exceptional full-period impact; fast, reliable cycles with virtually no wasted time.':
-        'השפעה יוצאת דופן לאורך כל המשחק; מחזורים מהירים ואמינים כמעט ללא זמן מבוזבז.',
+        'השפעה יוצאת דופן לאורך כל המשחק; סייקלים מהירים ואמינים כמעט ללא זמן מבוזבז.',
     'Under 20% of attempted shots score; count only observed attempts, not passes.':
         'פחות מ-20% מניסיונות הירי קולעים; יש לספור ניסיונות שנצפו ולא מסירות.',
     '20–39% score; fewer than two in five observed attempts reach the target.':
@@ -447,7 +447,7 @@ class LocaleService extends ChangeNotifier {
     'Brief disruption under 10 seconds; an opponent adjusts once but quickly recovers.':
         'הפרעה קצרה של פחות מ-10 שניות; יריב משנה מסלול פעם אחת ומתאושש במהירות.',
     'Moderate disruption for 10–19 seconds; at least one opponent cycle is slowed.':
-        'הפרעה בינונית של 10–19 שניות; לפחות מחזור אחד של היריב מואט.',
+        'הפרעה בינונית של 10–19 שניות; לפחות סייקל אחד של היריב מואט.',
     'Strong disruption for 20–29 seconds; repeated blocking or redirection is visible.':
         'הפרעה משמעותית של 20–29 שניות; נראים חסימה או שינוי מסלול חוזרים.',
     'Sustained disruption for 30 seconds or more; opposing scoring is repeatedly delayed.':
@@ -509,6 +509,120 @@ class LocaleService extends ChangeNotifier {
         'לא הוגדרו קודי גישה לצוות זה.',
     'Choose a Scouter or Strategy user from your team':
         'יש לבחור משתמש סקאוטר או אסטרטגיה מהצוות שלך.',
+    '1. Pre-Match':
+        '1. לפני המשחק',
+    '2. Autonomous':
+        '2. אוטונומי',
+    '3. Teleop + Endgame':
+        '3. טלאופ + אנדגיים',
+    'Right Trench':
+        'טראנצ ימין',
+    'Left Trench':
+        'טראנצ שמאל',
+    'Right Bump':
+        'באמפ ימין',
+    'Left Bump':
+        'באמפ שמאל',
+    'Outpost':
+        'אאוטפוסט',
+    'Depot':
+        'דיפו',
+    'Delivery':
+        'העברה',
+    'Collected balls only':
+        'רק איסוף פיולים',
+    'Nothing':
+        'כלום',
+    'Inactive':
+        'לא פעיל',
+    'Active':
+        'פעיל',
+    'Endgame':
+        'אנדגיים',
+    'Inactive, Active, Inactive, Active, Endgame':
+        'לא פעיל, פעיל, לא פעיל, פעיל, אנדגיים',
+    'Active, Inactive, Active, Inactive, Endgame':
+        'פעיל, לא פעיל, פעיל, לא פעיל, אנדגיים',
+    'Field image could not be loaded.':
+        'לא ניתן לטעון את תמונת המגרש.',
+    'Tap the area where the robot started the match.':
+        'יש ללחוץ על האזור שבו הרובוט התחיל את המשחק.',
+    'Tap the robot starting position on the field image.':
+        'יש לבחור את עמדת ההתחלה של הרובוט בתמונת המגרש.',
+    'Did the robot alliance win the autonomous period?':
+        'האם הברית של הרובוט ניצחה בשלב האוטונומי?',
+    'Did the robot move during the autonomous period?':
+        'האם הרובוט זז במהלך שלב האוטונומי?',
+    'Number of cycles':
+        'מספר סייקלים',
+    'Number of balls shot by the robot':
+        'מספר הפיולים שהרובוט ירה',
+    'Did the robot collect balls during the autonomous period?':
+        'האם הרובוט אסף פיולים במהלך שלב האוטונומי?',
+    'Where did the robot collect balls from?':
+        'מאיפה הרובוט אסף פיולים?',
+    'Select all that apply.':
+        'ניתן לבחור כמה אפשרויות.',
+    'Alliance won autonomous: the order is':
+        'הברית ניצחה באוטונומי: סדר השלבים הוא',
+    'Alliance did not win autonomous: the order is':
+        'הברית לא ניצחה באוטונומי: סדר השלבים הוא',
+    'Did the robot score during this phase?':
+        'האם הרובוט הבקיע בשלב הזה?',
+    'How many balls were shot?':
+        'כמה פיולים נורו?',
+    'Where were the balls collected from?':
+        'מאיפה נאספו הפיולים?',
+    'Did the robot face defense?':
+        'האם הרובוט התמודד עם הגנה?',
+    'How well did the robot handle the defense?':
+        'עד כמה הרובוט התמודד טוב עם ההגנה?',
+    'What did the robot do during this phase?':
+        'מה הרובוט עשה בשלב הזה?',
+    'How effective was the defense?':
+        'עד כמה ההגנה הייתה אפקטיבית?',
+    'How many balls were delivered?':
+        'כמה פיולים הועברו?',
+    'What did the robot do during the Endgame?':
+        'מה הרובוט עשה באנדגיים?',
+    'Shot balls':
+        'ירי פיולים',
+    'Alliance won autonomous':
+        'הברית ניצחה באוטונומי',
+    'Teleop order':
+        'סדר שלבי הטלאופ',
+    'Auto: robot moved':
+        'אוטונומי: הרובוט זז',
+    'Auto: cycles':
+        'אוטונומי: סייקלים',
+    'Auto: balls shot':
+        'אוטונומי: פיולים שנורו',
+    'Auto: collected balls':
+        'אוטונומי: איסוף פיולים',
+    'Auto: collected from':
+        'אוטונומי: נאסף מ',
+    'Auto: climbed':
+        'אוטונומי: טיפוס',
+    'Auto: climb level':
+        'אוטונומי: רמת טיפוס',
+    'Scored':
+        'הבקיע',
+    'Balls shot':
+        'פיולים שנורו',
+    'Collected from':
+        'נאסף מ',
+    'Faced defense':
+        'התמודד עם הגנה',
+    'Handling of defense':
+        'התמודדות עם הגנה',
+    'Action':
+        'פעולה',
+    'Defense effectiveness':
+        'אפקטיביות ההגנה',
+    'Balls delivered':
+        'פיולים שהועברו',
+    'Climbed':
+        'טיפס',
   };
 
   String? _translateDynamic(String value) {
@@ -548,7 +662,7 @@ class LocaleService extends ChangeNotifier {
     if (pit != null) return 'סקאוטינג פיט • קבוצה ${pit.group(1)}';
     final qualification = RegExp(r'^Qualification (\d+)$').firstMatch(value);
     if (qualification != null) {
-      return 'מוקדמות ${qualification.group(1)}';
+      return 'קוואל ${qualification.group(1)}';
     }
     final teamsRegistered =
         RegExp(r'^(\d+) registered teams$').firstMatch(value);
@@ -584,9 +698,9 @@ class LocaleService extends ChangeNotifier {
     final count = RegExp(r'^(\d+) teams$').firstMatch(value);
     if (count != null) return '${count.group(1)} קבוצות';
     final fuels = RegExp(r'^(\d+) fuels?$').firstMatch(value);
-    if (fuels != null) return '${fuels.group(1)} דלקים';
+    if (fuels != null) return '${fuels.group(1)} פיולים';
     final cycles = RegExp(r'^(\d+) cycles completed$').firstMatch(value);
-    if (cycles != null) return '${cycles.group(1)} מחזורים הושלמו';
+    if (cycles != null) return '${cycles.group(1)} סייקלים הושלמו';
     final matches =
         RegExp(r'^(\d+) matches across competitions$').firstMatch(value);
     if (matches != null) {
@@ -604,6 +718,17 @@ class LocaleService extends ChangeNotifier {
       return name == null
           ? 'קבוצה ${teamMatch.group(1)}'
           : 'קבוצה ${teamMatch.group(1)} ($name)';
+    }
+    final phase =
+        RegExp(r'^Phase (\d) · (Active|Inactive)(?: · (.+))?$').firstMatch(value);
+    if (phase != null) {
+      final head = 'שלב ${phase.group(1)} · ${_he[phase.group(2)]}';
+      final rest = phase.group(3);
+      return rest == null ? head : '$head · ${text(rest)}';
+    }
+    final endgameRow = RegExp(r'^Endgame · (.+)$').firstMatch(value);
+    if (endgameRow != null) {
+      return '${_he['Endgame']} · ${text(endgameRow.group(1)!)}';
     }
     final match = RegExp(r'^Match (\d+)$').firstMatch(value);
     if (match != null) return 'משחק ${match.group(1)}';

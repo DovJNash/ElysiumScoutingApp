@@ -1,13 +1,49 @@
 /// Form schemas, step titles and option lists. Edit this file when the game
 /// changes - no screen code needs to be touched.
 class ScoutingFormConfig {
-  static const List<String> startPositions = [
-    'Left trench',
-    'Left bump',
-    'Hub',
-    'Right bump',
-    'Right trench',
+  /// Image used by the Pre-Match starting-position picker.
+  static const String startFieldImage = 'assets/images/start_position_field.png';
+  static const double startFieldImageWidth = 1010;
+  static const double startFieldImageHeight = 1557;
+
+  /// Tappable areas of [startFieldImage] (pixels of that image). The names
+  /// are the labels printed on the image and are what gets stored.
+  static const List<StartZone> startZones = [
+    StartZone('Right Trench', 80, 90, 233, 367),
+    StartZone('Right Bump', 228, 370, 355, 624),
+    StartZone('Hub', 231, 630, 357, 887),
+    StartZone('Left Bump', 228, 893, 357, 1148),
+    StartZone('Left Trench', 80, 1152, 237, 1446),
   ];
+
+  static List<String> get startPositions =>
+      startZones.map((zone) => zone.name).toList();
+
+  /// Where the robot can collect balls (Autonomous and Teleop).
+  static const List<String> collectSources = [
+    'Alliance Zone',
+    'Neutral Zone',
+    'Outpost',
+    'Depot',
+  ];
+
+  static const List<String> climbLevels = ['L1', 'L2', 'L3'];
+
+  /// What a robot can do while its alliance is inactive.
+  static const List<String> inactiveActions = [
+    'Defense',
+    'Delivery',
+    'Collected balls only',
+    'Nothing',
+  ];
+
+  /// Counter buttons for "how many balls" questions (besides +1 / -1).
+  static const List<int> ballDeltas = [-50, -20, 20, 50];
+
+  static const String sequenceWon =
+      'Inactive, Active, Inactive, Active, Endgame';
+  static const String sequenceLost =
+      'Active, Inactive, Active, Inactive, Endgame';
 
   static const List<String> exitPaths = [
     'Left trench',
@@ -19,11 +55,9 @@ class ScoutingFormConfig {
   ];
 
   static const List<String> stepTitles = [
-    '1. Match Setup',
-    '2. Robot Attendance',
-    '3. Autonomous',
-    '4. Teleop',
-    '5. Defense & Climb',
+    '1. Pre-Match',
+    '2. Autonomous',
+    '3. Teleop + Endgame',
   ];
 
   static const int minRating = 0;
@@ -123,6 +157,17 @@ class ScoutingFormConfig {
 
   static String cycleDescription(int count) =>
       '$count ${count == 1 ? 'cycle' : 'cycles'} completed';
+}
+
+/// A tappable rectangle on the Pre-Match field image, in image pixels.
+class StartZone {
+  final String name;
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+
+  const StartZone(this.name, this.left, this.top, this.right, this.bottom);
 }
 
 class SuperScoutingFieldSchema {
