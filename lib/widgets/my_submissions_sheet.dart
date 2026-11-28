@@ -68,8 +68,11 @@ void showMySubmissionsSheet(BuildContext context, {required bool superMode}) {
                                   context,
                                   title:
                                       '${e.competition} • Match ${e.matchNum} • Team ${e.teamNum}',
-                                  subtitle:
-                                      'Auto ${e.fuelValue(e.autoShoot)} | '
+                                  subtitle: e.isV4
+                                      ? 'Auto ${e.autoShoot} | '
+                                          'Teleop ${e.teleopShoot} | '
+                                          '${e.climbed ? 'Climb ${e.climbLevel}' : 'No climb'}'
+                                      : 'Auto ${e.fuelValue(e.autoShoot)} | '
                                           'Teleop ${e.fuelValue(e.teleopShoot)} | '
                                           'Driver ${e.driverSkill}/10',
                                   synced: e.isSynced,

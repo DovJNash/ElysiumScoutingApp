@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:frc_scouting_app/models/pit_scouting_entry.dart';
 import 'package:frc_scouting_app/models/scouting_entry.dart';
 import 'package:frc_scouting_app/models/scouting_form_config.dart';
+import 'package:frc_scouting_app/models/scouting_v4.dart';
 import 'package:frc_scouting_app/models/team_model.dart';
 import 'package:frc_scouting_app/models/user_model.dart';
 import 'package:frc_scouting_app/screens/auth_screen.dart';
@@ -15,6 +16,7 @@ import 'package:frc_scouting_app/services/tba_service.dart';
 import 'package:frc_scouting_app/services/match_assignment_service.dart';
 import 'package:frc_scouting_app/theme/elysium_theme.dart';
 import 'package:frc_scouting_app/widgets/pit_data_view.dart';
+import 'package:frc_scouting_app/widgets/start_position_picker.dart';
 
 void main() {
   test('dark mode changes in memory before saving the preference', () async {
@@ -410,5 +412,131 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Two-piece auto'), findsOneWidget);
     expect(find.text('Leave only'), findsOneWidget);
+  });
+
+  group('Scouting form V4', () {
+    ScoutingV4Data buildForm({required bool allianceWon}) {
+      final active = [
+        TeleopPhaseV4(active: true)
+          ..scored = true
+          ..ballsShot = 20
+          ..facedDefense = true
+          ..defenseHandling = 4,
+        TeleopPhaseV4(active: true)
+          ..scored = true
+          ..ballsShot = 51,
+      ];
+      final inactive = [
+        TeleopPhaseV4(active: false)
+          ..action = 'Defense'
+          ..defenseEffectiveness = 4,
+        TeleopPhaseV4(active: false)
+          ..action = 'Delivery'
+          ..ballsDelivered = 21,
+      ];
+      var a = 0;
+      var i = 0;
+      return ScoutingV4Data(
+        startZone: 'Hub',
+        auto: AutoV4()
+          ..moved = true
+          ..cycles = 2
+          ..ballsShot = 41
+          ..climbed = true
+          ..climbLevel = 'L2'
+          ..allianceWon = allianceWon,
+        phases: [
+          for (final isActive
+              in ScoutingV4Data.phaseOrder(allianceWon: allianceWon))
+            isActive ? active[a++] : inactive[i++],
+        ],
+        endgame: EndgameV4()
+          ..shot = true
+          ..ballsShot = 7
+          ..climbed = true
+          ..climbLevel = 'L3',
+      );
+    }
+
+    test('teleop order depends on the autonomous result', () {
+      expect(ScoutingV4Data.phaseOrder(allianceWon: true),
+          [false, true, false, true]);
+      expect(ScoutingV4Data.phaseOrder(allianceWon: false),
+          [true, false, true, false]);
+      expect(buildForm(allianceWon: true).sequenceLabel,
+          'Inactive, Active, Inactive, Active, Endgame');
+      expect(buildForm(allianceWon: false).sequenceLabel,
+          'Active, Inactive, Active, Inactive, Endgame');
+    });
+
+    test('form data round-trips through JSON and fills the legacy values', () {
+      final form = buildForm(allianceWon: true);
+      final back = ScoutingV4Data.tryDecode(form.encode())!;
+      expect(back.encode(), form.encode());
+      expect(back.autoBallsShot, 41);
+      expect(back.teleopBallsShot, 20 + 51 + 7);
+      expect(back.teleopBallsDelivered, 21);
+      expect(back.playedDefense, isTrue);
+      expect(back.defenseRating, 4);
+      expect(back.facedDefense, isTrue);
+      expect(back.endgameClimbLevel, 'L3');
+      expect(ScoutingV4Data.tryDecode(''), isNull);
+      expect(ScoutingV4Data.tryDecode('not json'), isNull);
+    });
+
+    test('answers hidden by a "No" are not stored', () {
+      final auto = AutoV4()
+        ..moved = false
+        ..ballsShot = 99
+        ..climbed = true;
+      expect(auto.toJson()['ballsShot'], 0);
+      expect(auto.toJson()['climbed'], isFalse);
+    });
+
+    test('scouting entry keeps the V4 data and shows it in the details', () {
+      final form = buildForm(allianceWon: false);
+      final entry = ScoutingEntry.fromMap({
+        'ID': 'v4-1',
+        'uniqueKey': 'k',
+        'competition': '2027isde1',
+        'scouterId': 's',
+        'scouterName': 'Scout',
+        'teamNum': 1937,
+        'matchNum': 3,
+        'v4Data': form.encode(),
+      });
+      expect(entry.isV4, isTrue);
+      expect(entry.toSupabaseMap()['v4Data'], form.encode());
+      expect(entry.detailRows()['Phase 1 · Active · Scored'], 'Yes');
+      expect(entry.detailRows()['Endgame · Climb level'], 'L3');
+      expect(
+        ScoutingEntry.fromMap({'ID': 'old', 'uniqueKey': 'k2'}).isV4,
+        isFalse,
+      );
+    });
+
+    test('tapping the field image picks the labelled zone', () {
+      StartZone? at(double x, double y) =>
+          StartPositionPicker.zoneAt(Offset(x, y));
+      expect(at(150, 200)?.name, 'Right Trench');
+      expect(at(290, 500)?.name, 'Right Bump');
+      expect(at(290, 760)?.name, 'Hub');
+      expect(at(290, 1020)?.name, 'Left Bump');
+      expect(at(150, 1300)?.name, 'Left Trench');
+      expect(at(700, 700), isNull); // empty part of the field
+    });
+
+    test('Hebrew uses the requested wording', () async {
+      SharedPreferences.setMockInitialValues({});
+      await LocaleService.instance.setLocale(const Locale('he'));
+      final he = LocaleService.instance;
+      expect(he.text('Qualification 5'), 'קוואל 5');
+      expect(he.text('How many cycles did the robot do?'),
+          'כמה סייקלים הרובוט ביצע?');
+      expect(he.text('3 fuels'), '3 פיולים');
+      expect(he.text('Phase 2 · Active · Balls shot'),
+          'שלב 2 · פעיל · פיולים שנורו');
+      expect(he.text('Endgame · Climb level'), 'אנדגיים · רמת טיפוס');
+    });
   });
 }

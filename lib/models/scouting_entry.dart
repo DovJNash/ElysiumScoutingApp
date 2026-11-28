@@ -1,4 +1,6 @@
 import 'scouting_form_config.dart';
+import 'scouting_v4.dart';
+import '../services/locale_service.dart';
 
 class ScoutingEntry {
   final String id;
@@ -42,6 +44,9 @@ class ScoutingEntry {
   final int standDefence;
   final int driverSkill;
   final String notes;
+
+  /// Scouting form V4 answers as JSON ('' for forms from older versions).
+  final String v4Data;
   final int durationSeconds;
   final String createdAt;
   final bool isSynced;
@@ -88,6 +93,7 @@ class ScoutingEntry {
     required this.standDefence,
     required this.driverSkill,
     required this.notes,
+    this.v4Data = '',
     required this.durationSeconds,
     required this.createdAt,
     this.isSynced = true,
@@ -152,6 +158,7 @@ class ScoutingEntry {
         standDefence: standDefence,
         driverSkill: driverSkill,
         notes: notes,
+        v4Data: v4Data,
         durationSeconds: durationSeconds,
         createdAt: createdAt,
         isSynced: isSynced ?? this.isSynced,
@@ -200,6 +207,7 @@ class ScoutingEntry {
         'standDefence': standDefence,
         'driverSkill': driverSkill,
         'notes': notes,
+        'v4Data': v4Data,
         'durationSeconds': durationSeconds,
         'createdAt': createdAt,
       };
@@ -269,6 +277,7 @@ class ScoutingEntry {
       standDefence: i('standDefence', 1),
       driverSkill: i('driverSkill', 1),
       notes: (m['notes'] ?? '').toString(),
+      v4Data: (m['v4Data'] ?? '').toString(),
       durationSeconds: i('durationSeconds', 60),
       createdAt: (m['createdAt'] ?? DateTime.now().toUtc().toIso8601String())
           .toString(),
@@ -276,7 +285,30 @@ class ScoutingEntry {
     );
   }
 
-  Map<String, String> detailRows() => {
+  /// The V4 form answers, or null for forms from older versions.
+  ScoutingV4Data? get v4 => ScoutingV4Data.tryDecode(v4Data);
+
+  bool get isV4 => v4 != null;
+
+  Map<String, String> detailRows() {
+    final v4Form = v4;
+    if (v4Form == null) return _legacyDetailRows();
+    return {
+      'Competition': competition,
+      'Match': matchLevel == 'qm'
+          ? 'Qualification $matchNum'
+          : '${matchLevel.toUpperCase()} $matchSet-$matchNum',
+      'Team': '$teamNum',
+      'Scouter': scouterName,
+      'Robot showed up': robotShowed ? 'Yes' : 'No',
+      ...v4Form.detailRows(LocaleService.instance.text),
+      'Notes': notes.isEmpty ? '-' : notes,
+      'Form time': '${durationSeconds}s',
+      'Synced': isSynced ? 'Yes' : 'Waiting for internet',
+    };
+  }
+
+  Map<String, String> _legacyDetailRows() => {
         'Competition': competition,
         'Match': matchLevel == 'qm'
             ? 'Qualification $matchNum'

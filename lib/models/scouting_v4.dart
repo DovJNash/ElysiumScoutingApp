@@ -1,0 +1,321 @@
+import 'dart:convert';
+
+import 'scouting_form_config.dart';
+
+/// Scouting form V4 data (Pre-Match, Autonomous, Teleop + Endgame).
+///
+/// The whole V4 form is stored as one JSON document in the `v4Data` column of
+/// the Scouting table. The older numeric columns are still filled from this
+/// data (see [ScoutingV4Data.teleopBallsShot] and friends) so rankings,
+/// analytics and old screens keep working.
+
+List<String> _stringList(Object? value) =>
+    value is List ? value.map((e) => e.toString()).toList() : <String>[];
+
+int _int(Object? value, int fallback) => (value as num?)?.toInt() ?? fallback;
+
+bool _bool(Object? value, bool fallback) => value is bool ? value : fallback;
+
+/// Keeps picked sources in the order of [ScoutingFormConfig.collectSources].
+List<String> toggleInOrder(
+  List<String> current,
+  String value,
+  List<String> order,
+) {
+  final next = current.toSet();
+  if (!next.add(value)) next.remove(value);
+  return order.where(next.contains).toList();
+}
+
+class AutoV4 {
+  AutoV4();
+
+  bool moved = false;
+  int cycles = 0;
+  int ballsShot = 0;
+  bool collected = false;
+  List<String> collectSources = [];
+  bool climbed = false;
+  String climbLevel = ScoutingFormConfig.climbLevels.first;
+
+  /// `null` until the scouter answers; the Teleop order depends on it.
+  bool? allianceWon;
+
+  Map<String, dynamic> toJson() => {
+        'moved': moved,
+        'cycles': moved ? cycles : 0,
+        'ballsShot': moved ? ballsShot : 0,
+        'collected': moved && collected,
+        'collectSources': moved && collected ? collectSources : <String>[],
+        'climbed': moved && climbed,
+        'climbLevel': moved && climbed ? climbLevel : '',
+        'allianceWon': allianceWon ?? false,
+      };
+
+  factory AutoV4.fromJson(Map<String, dynamic> m) => AutoV4()
+    ..moved = _bool(m['moved'], false)
+    ..cycles = _int(m['cycles'], 0)
+    ..ballsShot = _int(m['ballsShot'], 0)
+    ..collected = _bool(m['collected'], false)
+    ..collectSources = _stringList(m['collectSources'])
+    ..climbed = _bool(m['climbed'], false)
+    ..climbLevel = (m['climbLevel'] ?? '').toString()
+    ..allianceWon = _bool(m['allianceWon'], false);
+}
+
+/// One Teleop phase. [active] phases use the scoring fields, inactive phases
+/// use [action] and its follow-up. Fields of the other kind are ignored.
+class TeleopPhaseV4 {
+  final bool active;
+  TeleopPhaseV4({required this.active});
+
+  // Active phase.
+  bool scored = false;
+  int ballsShot = 0;
+  List<String> collectSources = [];
+  bool facedDefense = false;
+  int defenseHandling = 3; // 1..5, how well it handled defense
+
+  // Inactive phase.
+  String action = ScoutingFormConfig.inactiveActions.last; // Nothing
+  int defenseEffectiveness = 3; // 1..5
+  int ballsDelivered = 0;
+
+  bool get playedDefense => !active && action == 'Defense';
+  bool get delivered => !active && action == 'Delivery';
+
+  Map<String, dynamic> toJson() => active
+      ? {
+          'type': 'Active',
+          'scored': scored,
+          'ballsShot': scored ? ballsShot : 0,
+          'collectSources': collectSources,
+          'facedDefense': facedDefense,
+          'defenseHandling': facedDefense ? defenseHandling : 0,
+        }
+      : {
+          'type': 'Inactive',
+          'action': action,
+          'defenseEffectiveness': action == 'Defense' ? defenseEffectiveness : 0,
+          'ballsDelivered': action == 'Delivery' ? ballsDelivered : 0,
+        };
+
+  factory TeleopPhaseV4.fromJson(Map<String, dynamic> m) {
+    final phase = TeleopPhaseV4(active: m['type'] != 'Inactive');
+    if (phase.active) {
+      phase
+        ..scored = _bool(m['scored'], false)
+        ..ballsShot = _int(m['ballsShot'], 0)
+        ..collectSources = _stringList(m['collectSources'])
+        ..facedDefense = _bool(m['facedDefense'], false)
+        ..defenseHandling = _int(m['defenseHandling'], 3);
+    } else {
+      phase
+        ..action = (m['action'] ?? 'Nothing').toString()
+        ..defenseEffectiveness = _int(m['defenseEffectiveness'], 3)
+        ..ballsDelivered = _int(m['ballsDelivered'], 0);
+    }
+    return phase;
+  }
+}
+
+class EndgameV4 {
+  EndgameV4();
+
+  bool shot = false;
+  int ballsShot = 0;
+  bool defense = false;
+  int defenseEffectiveness = 3; // 1..5
+  bool delivery = false;
+  int ballsDelivered = 0;
+  bool climbed = false;
+  String climbLevel = ScoutingFormConfig.climbLevels.first;
+
+  Map<String, dynamic> toJson() => {
+        'shot': shot,
+        'ballsShot': shot ? ballsShot : 0,
+        'defense': defense,
+        'defenseEffectiveness': defense ? defenseEffectiveness : 0,
+        'delivery': delivery,
+        'ballsDelivered': delivery ? ballsDelivered : 0,
+        'climbed': climbed,
+        'climbLevel': climbed ? climbLevel : '',
+      };
+
+  factory EndgameV4.fromJson(Map<String, dynamic> m) => EndgameV4()
+    ..shot = _bool(m['shot'], false)
+    ..ballsShot = _int(m['ballsShot'], 0)
+    ..defense = _bool(m['defense'], false)
+    ..defenseEffectiveness = _int(m['defenseEffectiveness'], 3)
+    ..delivery = _bool(m['delivery'], false)
+    ..ballsDelivered = _int(m['ballsDelivered'], 0)
+    ..climbed = _bool(m['climbed'], false)
+    ..climbLevel = (m['climbLevel'] ?? '').toString();
+}
+
+class ScoutingV4Data {
+  static const int version = 4;
+
+  final String startZone;
+  final AutoV4 auto;
+
+  /// The four Teleop phases in the order they are played.
+  final List<TeleopPhaseV4> phases;
+  final EndgameV4 endgame;
+
+  const ScoutingV4Data({
+    required this.startZone,
+    required this.auto,
+    required this.phases,
+    required this.endgame,
+  });
+
+  /// `true` = Active, `false` = Inactive, then the Endgame.
+  /// Alliance won autonomous: Inactive, Active, Inactive, Active, Endgame.
+  /// Otherwise: Active, Inactive, Active, Inactive, Endgame.
+  static List<bool> phaseOrder({required bool allianceWon}) =>
+      allianceWon ? const [false, true, false, true] : const [true, false, true, false];
+
+  bool get allianceWonAuto => auto.allianceWon ?? false;
+
+  String get sequenceLabel => allianceWonAuto
+      ? ScoutingFormConfig.sequenceWon
+      : ScoutingFormConfig.sequenceLost;
+
+  Map<String, dynamic> toJson() => {
+        'version': version,
+        'startZone': startZone,
+        'auto': auto.toJson(),
+        'phases': phases.map((p) => p.toJson()).toList(),
+        'endgame': endgame.toJson(),
+      };
+
+  String encode() => json.encode(toJson());
+
+  static ScoutingV4Data? tryDecode(String raw) {
+    if (raw.trim().isEmpty) return null;
+    try {
+      final m = json.decode(raw);
+      if (m is! Map) return null;
+      return ScoutingV4Data.fromJson(Map<String, dynamic>.from(m));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  factory ScoutingV4Data.fromJson(Map<String, dynamic> m) => ScoutingV4Data(
+        startZone: (m['startZone'] ?? '').toString(),
+        auto: AutoV4.fromJson(Map<String, dynamic>.from(m['auto'] as Map? ?? {})),
+        phases: [
+          for (final p in (m['phases'] as List? ?? const []))
+            TeleopPhaseV4.fromJson(Map<String, dynamic>.from(p as Map)),
+        ],
+        endgame: EndgameV4.fromJson(
+          Map<String, dynamic>.from(m['endgame'] as Map? ?? {}),
+        ),
+      );
+
+  // ---- values mirrored into the older numeric columns ----
+
+  int get autoBallsShot => auto.moved ? auto.ballsShot : 0;
+
+  int get teleopBallsShot =>
+      phases
+          .where((p) => p.active && p.scored)
+          .fold<int>(0, (sum, p) => sum + p.ballsShot) +
+      (endgame.shot ? endgame.ballsShot : 0);
+
+  int get teleopBallsDelivered =>
+      phases
+          .where((p) => p.delivered)
+          .fold<int>(0, (sum, p) => sum + p.ballsDelivered) +
+      (endgame.delivery ? endgame.ballsDelivered : 0);
+
+  bool get playedDefense =>
+      phases.any((p) => p.playedDefense) || endgame.defense;
+
+  /// Average defense effectiveness (1..5) over every defense action, else 0.
+  int get defenseRating {
+    final values = [
+      for (final p in phases)
+        if (p.playedDefense) p.defenseEffectiveness,
+      if (endgame.defense) endgame.defenseEffectiveness,
+    ];
+    if (values.isEmpty) return 0;
+    return (values.reduce((a, b) => a + b) / values.length).round();
+  }
+
+  bool get facedDefense => phases.any((p) => p.active && p.facedDefense);
+
+  /// Average handling of defense (1..5) over the phases that faced it, else 0.
+  int get defenseResilience {
+    final values = [
+      for (final p in phases)
+        if (p.active && p.facedDefense) p.defenseHandling,
+    ];
+    if (values.isEmpty) return 0;
+    return (values.reduce((a, b) => a + b) / values.length).round();
+  }
+
+  bool get endgameClimbed => endgame.climbed;
+  String get endgameClimbLevel => endgame.climbed ? endgame.climbLevel : '';
+
+  // ---- read-only details for the form dialogs ----
+
+  /// Rows for the entry detail dialog. [tr] translates one label or value.
+  Map<String, String> detailRows(String Function(String) tr) {
+    String yn(bool v) => v ? 'Yes' : 'No';
+    String list(List<String> v) => v.isEmpty ? '-' : v.map(tr).join(', ');
+    final rows = <String, String>{
+      'Start position': startZone.isEmpty ? '-' : startZone,
+      'Auto: robot moved': yn(auto.moved),
+    };
+    if (auto.moved) {
+      rows['Auto: cycles'] = '${auto.cycles}';
+      rows['Auto: balls shot'] = '${auto.ballsShot}';
+      rows['Auto: collected balls'] = yn(auto.collected);
+      if (auto.collected) {
+        rows['Auto: collected from'] = list(auto.collectSources);
+      }
+      rows['Auto: climbed'] = yn(auto.climbed);
+      if (auto.climbed) rows['Auto: climb level'] = auto.climbLevel;
+    }
+    rows['Alliance won autonomous'] = yn(allianceWonAuto);
+    rows['Teleop order'] = sequenceLabel;
+
+    for (var i = 0; i < phases.length; i++) {
+      final p = phases[i];
+      final head = 'Phase ${i + 1} · ${p.active ? 'Active' : 'Inactive'}';
+      if (p.active) {
+        rows['$head · Scored'] = yn(p.scored);
+        if (p.scored) rows['$head · Balls shot'] = '${p.ballsShot}';
+        rows['$head · Collected from'] = list(p.collectSources);
+        rows['$head · Faced defense'] = yn(p.facedDefense);
+        if (p.facedDefense) {
+          rows['$head · Handling of defense'] = '${p.defenseHandling}/5';
+        }
+      } else {
+        rows['$head · Action'] = p.action;
+        if (p.playedDefense) {
+          rows['$head · Defense effectiveness'] = '${p.defenseEffectiveness}/5';
+        }
+        if (p.delivered) rows['$head · Balls delivered'] = '${p.ballsDelivered}';
+      }
+    }
+
+    rows['Endgame · Shot balls'] = yn(endgame.shot);
+    if (endgame.shot) rows['Endgame · Balls shot'] = '${endgame.ballsShot}';
+    rows['Endgame · Defense'] = yn(endgame.defense);
+    if (endgame.defense) {
+      rows['Endgame · Defense effectiveness'] =
+          '${endgame.defenseEffectiveness}/5';
+    }
+    rows['Endgame · Delivery'] = yn(endgame.delivery);
+    if (endgame.delivery) {
+      rows['Endgame · Balls delivered'] = '${endgame.ballsDelivered}';
+    }
+    rows['Endgame · Climbed'] = yn(endgame.climbed);
+    if (endgame.climbed) rows['Endgame · Climb level'] = endgame.climbLevel;
+    return rows;
+  }
+}
