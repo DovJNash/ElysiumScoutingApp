@@ -184,3 +184,20 @@ Every account deletes only the forms it submitted itself; a Leader can also dele
 - To use the supplied REBUILT field image, place it at `assets/images/FE-2026-_REBUILT_Playing_Field_With_Fuel_With_Background.png`; until that file is added, the field picker falls back to its built-in schematic.
 - Leader access-code and assignment mutations require an internet connection and are verified by Supabase using the Leader's password. Previously loaded assignments remain available offline, and match scouting continues to save locally before syncing.
 - Deleting an account also deletes that account's submitted match, Super Scouting, and Pit forms and its assignments.
+
+## Future features & fixes V4
+- [x] Scouting form is split into three sections: **Pre-Match**, **Autonomous** and **Teleop + Endgame**.
+- [x] Pre-Match: the starting position is picked by tapping the zone on the labelled field image (Right Trench, Right Bump, Hub, Left Bump, Left Trench).
+- [x] Autonomous: moved? -> cycles (+1/-1), balls shot (+1/+20/+50/-1/-20/-50), collected balls? -> from where (Alliance Zone, Neutral Zone, Outpost, Depot), climbed? -> L1/L2/L3; then "did the alliance win autonomous?".
+- [x] Teleop follows the autonomous result: alliance won -> Inactive, Active, Inactive, Active, Endgame; otherwise Active, Inactive, Active, Inactive, Endgame.
+- [x] Active phase: scored? -> balls shot, where the balls were collected from, faced defense? -> how well it was handled.
+- [x] Inactive phase: Defense (how effective), Delivery (how many balls), Collected balls only, or Nothing.
+- [x] Endgame: shot balls (how many), defense (how effective), delivery (how many balls), climbed? -> level.
+- [x] Hebrew wording: "פיול" instead of "דלק", "קוואל" instead of "מוקדמות", "סייקלים" instead of "מחזורים".
+
+### V4 notes
+- **Run the updated `supabase_setup.sql` once** (it is additive, no reset needed): it adds the `v4Data` column to the `Scouting` table. Without it, V4 forms cannot be uploaded. The local offline database upgrades itself (version 4).
+- The V4 answers are stored as one JSON document in `v4Data`. The older numeric columns are still filled from it (balls shot, climb, defense, ...), so rankings, analytics and forms from earlier versions keep working. Old forms are still shown with their old layout.
+- The field image is `assets/images/start_position_field.png`. The tappable areas are listed in `ScoutingFormConfig.startZones` (pixel rectangles of that image); change them there if the image changes.
+- The old exit-path and driver-rating questions are no longer part of the match form. Super Scouting is unchanged.
+
