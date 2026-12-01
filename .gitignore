@@ -52,3 +52,9 @@ app.*.map.json
 /team_role_codes_seed.private.sql
 
 .env
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example
