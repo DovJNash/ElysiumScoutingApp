@@ -1,24 +1,23 @@
 import 'package:flutter/material.dart' hide Text;
-import 'package:uuid/uuid.dart';
 
-import '../models/scouting_form_config.dart';
-import '../models/super_scouting_entry.dart';
 import '../models/team_model.dart';
+import '../services/app_navigation.dart';
 import '../services/auth_service.dart';
-import '../services/sync_service.dart';
+import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
-import '../services/data_repository.dart';
 import '../widgets/analytics_dashboard.dart';
 import '../widgets/entry_detail_dialog.dart';
+import '../widgets/home_button.dart';
 import '../widgets/my_submissions_sheet.dart';
 import '../widgets/sync_status_badge.dart';
+import '../widgets/tba_refresh_button.dart';
 import '../widgets/team_picker.dart';
-import '../services/locale_service.dart';
 import '../widgets/match_schedule_page.dart';
-import '../models/pit_scouting_entry.dart';
-import '../services/pit_scouting_service.dart';
 import '../widgets/localized_text.dart';
+import '../widgets/pit_scouting_form.dart';
 import '../widgets/profile_page.dart';
+import '../widgets/super_scouting_page.dart';
+import 'scouter_home_screen.dart';
 
 class StrategyHomeScreen extends StatefulWidget {
   const StrategyHomeScreen({super.key});
@@ -35,35 +34,45 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
   bool _loadingCompetitions = true;
 
   CompetitionInfo? _comp;
-  TeamInfo? _team;
-  DateTime? _startedAt;
-  bool _submitting = false;
 
   CompetitionInfo? _pitComp;
   TeamInfo? _pitTeam;
-  DateTime? _pitStartedAt;
-  bool _pitSubmitting = false;
-  final Map<String, TextEditingController> _pit = {
-    'autonomous': TextEditingController(),
-    'strengths': TextEditingController(),
-    'difficulties': TextEditingController(),
-    'defense': TextEditingController(),
-    'notes': TextEditingController(),
-  };
-
-  final Map<String, TextEditingController> _c = {
-    for (final f in SuperScoutingFormConfig.fields)
-      f.key: TextEditingController(),
-  };
 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this)
+    _tabs = TabController(length: 5, vsync: this)
       ..addListener(() {
         if (!_tabs.indexIsChanging) setState(() {});
       });
+    AppNavigation.homeRequests.addListener(_onHomeRequested);
+    TbaService.instance.refreshTick.addListener(_onTbaRefreshed);
     _loadCompetitions();
+  }
+
+  /// Home button: first tab, no competition chosen (not the login screen).
+  Future<void> _onHomeRequested() async {
+    if (!mounted) return;
+    if (_comp != null || _pitTeam != null) {
+      final leave = await confirmDialog(
+        context,
+        title: 'Go back to the start?',
+        message: 'A form you have not submitted yet will be lost.',
+        confirmLabel: 'Go back',
+      );
+      if (!leave || !mounted) return;
+    }
+    _tabs.animateTo(0);
+    setState(() {
+      _comp = null;
+      _pitComp = null;
+      _pitTeam = null;
+    });
+  }
+
+  /// "Refresh TBA data" button: load the competitions (and teams) again.
+  void _onTbaRefreshed() {
+    if (mounted) _loadCompetitions();
   }
 
   Future<void> _loadCompetitions() async {
@@ -77,7 +86,6 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
       _loadingCompetitions = false;
       if (_comp != null && !_competitions.any((item) => item.id == _comp!.id)) {
         _comp = null;
-        _team = null;
       }
       if (_pitComp != null &&
           !_competitions.any((item) => item.id == _pitComp!.id)) {
@@ -92,7 +100,7 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
           const Expanded(child: SectionTitle('Choose a season')),
           DropdownButton<int>(
             value: _year,
-            items: const [2026, 2027]
+            items: CompetitionRepository.seasons
                 .map((year) =>
                     DropdownMenuItem(value: year, child: Text('$year')))
                 .toList(),
@@ -111,13 +119,9 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
 
   @override
   void dispose() {
+    AppNavigation.homeRequests.removeListener(_onHomeRequested);
+    TbaService.instance.refreshTick.removeListener(_onTbaRefreshed);
     _tabs.dispose();
-    for (final c in _c.values) {
-      c.dispose();
-    }
-    for (final c in _pit.values) {
-      c.dispose();
-    }
     super.dispose();
   }
 
@@ -129,94 +133,8 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
       return;
     }
     setState(() {
-      if (_team != null) {
-        _team = null;
-      } else if (_comp != null) {
-        _comp = null;
-      }
+      if (_comp != null) _comp = null;
     });
-  }
-
-  Future<void> _submit() async {
-    if (_submitting) return;
-    final user = AuthService.instance.currentUser!;
-    final comp = _comp!;
-    final team = _team!;
-
-    final uniqueKey = SuperScoutingEntry.buildUniqueKey(
-      competition: comp.id,
-      teamNum: team.number,
-      scouterId: user.id,
-    );
-    final exists = DataRepository.instance.superScouting.any(
-      (e) => e.uniqueKey == uniqueKey,
-    );
-    if (exists) {
-      final overwrite = await confirmDialog(
-        context,
-        title: 'Report already exists',
-        message:
-            'You already wrote a Super Scouting report for Team ${team.number} at this event. Replace it?',
-        confirmLabel: 'Replace',
-      );
-      if (!overwrite) return;
-    }
-    setState(() => _submitting = true);
-
-    final duration = _startedAt == null
-        ? 90
-        : DateTime.now().difference(_startedAt!).inSeconds.clamp(5, 3600);
-    String t(String k) => _c[k]!.text.trim();
-
-    final entry = SuperScoutingEntry(
-      id: const Uuid().v4(),
-      uniqueKey: uniqueKey,
-      competition: comp.id,
-      scouterId: user.id,
-      scouterName: user.name,
-      teamNum: team.number,
-      auto: t('auto'),
-      autoExitPath: t('autoExitPath'),
-      bps: t('bps'),
-      shootingLimits: t('shootingLimits'),
-      missPercent: t('missPercent'),
-      intakeSpeed: t('intakeSpeed'),
-      robotCap: t('RobotCap'),
-      robotLimits: t('robotLimits'),
-      driverSkills: t('driverSkills'),
-      penalties: t('penalties'),
-      bumpSpeed: t('bumpSpeed'),
-      driverTechnique: t('DriverTechnique'),
-      defenceStyle: t('defenceStyle'),
-      shootingWhileMoving: t('shootingWhileMoving'),
-      climbCapability: t('climbCapability'),
-      durationSeconds: duration,
-      createdAt: DateTime.now().toUtc().toIso8601String(),
-      isSynced: false,
-    );
-
-    bool synced = false;
-    try {
-      synced = await SyncService.instance.submitSuperScouting(entry);
-    } catch (_) {}
-
-    for (final c in _c.values) {
-      c.clear();
-    }
-    if (!mounted) return;
-    setState(() {
-      _submitting = false;
-      _team = null;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          synced
-              ? 'Super Scouting for Team ${team.number} saved & synced!'
-              : 'Saved on this device. It will upload when internet returns.',
-        ),
-      ),
-    );
   }
 
   @override
@@ -229,9 +147,11 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
       },
       child: Scaffold(
         appBar: AppBar(
+          leading: const HomeButton(),
           title: ElysiumAppBarTitle('Strategy • ${user.name}'),
           actions: [
             const SyncStatusBadge(),
+            const TbaRefreshButton(),
             IconButton(
               tooltip: 'Submitted forms',
               onPressed: () => showMySubmissionsSheet(context, superMode: true),
@@ -248,10 +168,11 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('Match Schedule')),
-                    body: const MatchSchedulePage(
-                      filterToMyAssignments: true,
+                    appBar: AppBar(
+                      title: const Text('Match Schedule'),
+                      actions: const [HomeButton()],
                     ),
+                    body: const MatchSchedulePage(),
                   ),
                 ),
               ),
@@ -272,6 +193,10 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
               Tab(icon: Icon(Icons.bar_chart_rounded), text: 'Data'),
               Tab(icon: Icon(Icons.calendar_month_rounded), text: 'Schedule'),
               Tab(icon: Icon(Icons.handyman_rounded), text: 'Pit Scouting'),
+              Tab(
+                icon: Icon(Icons.sports_score_rounded),
+                text: 'Match Scouting',
+              ),
             ],
           ),
         ),
@@ -280,53 +205,12 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
           children: [
             _superTab(),
             const AnalyticsDashboard(),
-            const MatchSchedulePage(filterToMyAssignments: true),
+            const MatchSchedulePage(),
             _pitTab(),
+            // Matches a Leader assigned to this account for the match form.
+            const ScouterHomeScreen(embedded: true),
           ],
         ),
-      ),
-    );
-  }
-
-  Future<void> _submitPit() async {
-    if (_pitSubmitting || _pitComp == null || _pitTeam == null) return;
-    final user = AuthService.instance.currentUser!;
-    setState(() => _pitSubmitting = true);
-    final duration = _pitStartedAt == null
-        ? 90
-        : DateTime.now().difference(_pitStartedAt!).inSeconds.clamp(5, 3600);
-    final entry = PitScoutingEntry(
-      id: const Uuid().v4(),
-      uniqueKey: PitScoutingEntry.buildUniqueKey(
-        competition: _pitComp!.id,
-        teamNum: _pitTeam!.number,
-        scouterId: user.id,
-      ),
-      competition: _pitComp!.id,
-      scouterId: user.id,
-      scouterName: user.name,
-      teamNum: _pitTeam!.number,
-      autonomousTypes: _pit['autonomous']!.text.trim(),
-      strengths: _pit['strengths']!.text.trim(),
-      difficulties: _pit['difficulties']!.text.trim(),
-      defense: _pit['defense']!.text.trim(),
-      otherNotes: _pit['notes']!.text.trim(),
-      durationSeconds: duration,
-      createdAt: DateTime.now().toUtc().toIso8601String(),
-      isSynced: false,
-    );
-    await PitScoutingService.instance.submit(entry);
-    if (!mounted) return;
-    for (final controller in _pit.values) {
-      controller.clear();
-    }
-    setState(() {
-      _pitSubmitting = false;
-      _pitTeam = null;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Pit scouting saved locally and synced when available'),
       ),
     );
   }
@@ -364,103 +248,15 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
         competition: _pitComp!,
         accent: Elysium.primary,
         onBack: () => setState(() => _pitComp = null),
-        onSelected: (team) => setState(() {
-          for (final controller in _pit.values) {
-            controller.clear();
-          }
-          _pitTeam = team;
-          _pitStartedAt = DateTime.now();
-        }),
+        onSelected: (team) => setState(() => _pitTeam = team),
       );
     }
-    final team = _pitTeam!;
-    final theme = Theme.of(context);
-    final fields = [
-      (
-        'autonomous',
-        'Autonomous types',
-        'Describe the robot autonomous routines and reliability',
-      ),
-      (
-        'strengths',
-        'What the team does well',
-        'Describe its strongest scoring, cycling or defense capabilities',
-      ),
-      (
-        'difficulties',
-        'What is difficult for the team',
-        'Describe weaknesses, limitations and failure points',
-      ),
-      (
-        'defense',
-        'How the team plays defense',
-        'Describe defensive style, pressure and reliability',
-      ),
-      (
-        'notes',
-        'How is the team different',
-        'Anything else that makes this robot distinct',
-      ),
-    ];
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(bottom: BorderSide(color: theme.dividerColor)),
-          ),
-          child: Row(
-            children: [
-              TextButton.icon(
-                onPressed: () => setState(() => _pitTeam = null),
-                icon: const Icon(Icons.arrow_back_rounded),
-                label: const Text('Back'),
-              ),
-              TeamLogo(team: team, size: 32),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Pit scouting • Team ${team.number}',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              ...fields.map(
-                (field) => Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: TextField(
-                    controller: _pit[field.$1],
-                    maxLines: 4,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(
-                      labelText: LocaleService.instance.text(field.$2),
-                      hintText: LocaleService.instance.text(field.$3),
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(
-                height: 52,
-                child: ElevatedButton.icon(
-                  onPressed: _pitSubmitting ? null : _submitPit,
-                  icon: const Icon(Icons.cloud_upload_rounded),
-                  label: Text(
-                    _pitSubmitting ? 'Submitting...' : 'Submit Pit Scouting',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+    return PitScoutingForm(
+      key: ValueKey('${_pitComp!.id}_${_pitTeam!.number}'),
+      competition: _pitComp!,
+      team: _pitTeam!,
+      onBack: () => setState(() => _pitTeam = null),
+      onSubmitted: () => setState(() => _pitTeam = null),
     );
   }
 
@@ -494,89 +290,10 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
       );
     }
 
-    if (_team == null) {
-      return TeamPicker(
-        competition: _comp!,
-        accent: Elysium.primary,
-        onBack: () => setState(() => _comp = null),
-        onSelected: (t) => setState(() {
-          for (final c in _c.values) {
-            c.clear(); // never carry the previous team's text over
-          }
-          _team = t;
-          _startedAt = DateTime.now();
-        }),
-      );
-    }
-
-    final team = _team!;
-    final theme = Theme.of(context);
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(bottom: BorderSide(color: theme.dividerColor)),
-          ),
-          child: Row(
-            children: [
-              TextButton.icon(
-                onPressed: _goBack,
-                icon: const Icon(Icons.arrow_back_rounded),
-                label: const Text('Back'),
-              ),
-              TeamLogo(team: team, size: 32),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${team.number} (${team.name})',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              ...SuperScoutingFormConfig.fields.map(
-                (f) => Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: TextField(
-                    controller: _c[f.key],
-                    maxLines: f.maxLines,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(
-                      labelText: LocaleService.instance.text(f.label),
-                      hintText: LocaleService.instance.text(f.hint),
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              SizedBox(
-                height: 52,
-                child: ElevatedButton.icon(
-                  onPressed: _submitting ? null : _submit,
-                  icon: const Icon(Icons.cloud_upload_rounded),
-                  label: Text(
-                    _submitting ? 'Submitting...' : 'Submit Super Scouting',
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-          ),
-        ),
-      ],
+    return SuperScoutingPage(
+      key: ValueKey(_comp!.id),
+      competition: _comp!,
+      onExit: () => setState(() => _comp = null),
     );
   }
 }

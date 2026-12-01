@@ -4,10 +4,12 @@ import 'package:flutter/material.dart' hide Text;
 import '../models/team_model.dart';
 import '../services/analytics_service.dart';
 import '../services/data_repository.dart';
+import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'team_picker.dart';
 import 'localized_text.dart';
+import 'official_data_view.dart';
 import 'pit_data_view.dart';
 
 /// Live analytics used by Strategy (Data tab) and Leader (Data tab).
@@ -25,60 +27,138 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   List<CompetitionInfo> _competitions = [];
   CompetitionInfo? _selected;
 
-  /// false = match / super scouting analytics, true = pit scouting forms.
-  bool _showPit = false;
+  /// Season whose competitions are listed (only used without a fixed
+  /// competition).
+  int _year = CompetitionRepository.seasons.last;
+  bool _loadingCompetitions = true;
+
+  /// 0 = scouting data (match / super scouting analytics), 1 = pit scouting
+  /// forms, 2 = official data (the TBA ranking table).
+  int _view = 0;
 
   @override
   void initState() {
     super.initState();
-    CompetitionRepository.loadCompetitions().then((c) {
-      if (mounted) {
-        setState(() {
-          _competitions = c;
-          _selected = c.isNotEmpty ? c.first : null;
-        });
-      }
+    TbaService.instance.refreshTick.addListener(_onTbaRefreshed);
+    _loadCompetitions();
+  }
+
+  @override
+  void dispose() {
+    TbaService.instance.refreshTick.removeListener(_onTbaRefreshed);
+    super.dispose();
+  }
+
+  void _onTbaRefreshed() {
+    if (mounted) _loadCompetitions(keepSelection: true);
+  }
+
+  Future<void> _loadCompetitions({bool keepSelection = false}) async {
+    setState(() => _loadingCompetitions = true);
+    final competitions = await CompetitionRepository.loadCompetitions(
+      year: _year,
+    );
+    if (!mounted) return;
+    final previous = _selected?.id;
+    setState(() {
+      _competitions = competitions;
+      _selected = keepSelection
+          ? competitions.where((c) => c.id == previous).firstOrNull ??
+              (competitions.isNotEmpty ? competitions.first : null)
+          : (competitions.isNotEmpty ? competitions.first : null);
+      _loadingCompetitions = false;
     });
   }
+
+  /// Season + competition pickers (shown when no competition is fixed).
+  Widget _selector(ThemeData theme) => Container(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          border: Border(bottom: BorderSide(color: theme.dividerColor)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            const Icon(Icons.filter_list_rounded, color: Elysium.primary),
+            const SizedBox(width: 10),
+            DropdownButton<int>(
+              value: _year,
+              underline: const SizedBox.shrink(),
+              dropdownColor: theme.colorScheme.surface,
+              items: CompetitionRepository.seasons
+                  .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                  .toList(),
+              onChanged: _loadingCompetitions
+                  ? null
+                  : (year) {
+                      if (year == null || year == _year) return;
+                      setState(() {
+                        _year = year;
+                        _selected = null;
+                        _competitions = [];
+                      });
+                      _loadCompetitions();
+                    },
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _competitions.isEmpty
+                  ? Text(
+                      _loadingCompetitions
+                          ? 'Loading...'
+                          : 'No competitions found for this season.',
+                      style: const TextStyle(color: Elysium.muted),
+                    )
+                  : DropdownButton<CompetitionInfo>(
+                      value: _selected,
+                      isExpanded: true,
+                      dropdownColor: theme.colorScheme.surface,
+                      underline: const SizedBox.shrink(),
+                      items: _competitions
+                          .map(
+                            (c) => DropdownMenuItem(
+                              value: c,
+                              child: Text(c.name),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _selected = v);
+                      },
+                    ),
+            ),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final comp = widget.fixedCompetition ?? _selected;
-    if (comp == null) return const Center(child: CircularProgressIndicator());
     final theme = Theme.of(context);
+    if (comp == null) {
+      if (widget.fixedCompetition != null) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      return Column(
+        children: [
+          _selector(theme),
+          Expanded(
+            child: Center(
+              child: _loadingCompetitions
+                  ? const CircularProgressIndicator()
+                  : const Text(
+                      'Choose another season to see its data.',
+                      style: TextStyle(color: Elysium.muted),
+                    ),
+            ),
+          ),
+        ],
+      );
+    }
 
     return Column(
       children: [
-        if (widget.fixedCompetition == null)
-          Container(
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
-              border: Border(bottom: BorderSide(color: theme.dividerColor)),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                const Icon(Icons.filter_list_rounded, color: Elysium.primary),
-                const SizedBox(width: 10),
-                const Text('Competition', style: TextStyle(fontWeight: FontWeight.w800)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: DropdownButton<CompetitionInfo>(
-                    value: _selected,
-                    isExpanded: true,
-                    dropdownColor: theme.colorScheme.surface,
-                    underline: const SizedBox.shrink(),
-                    items: _competitions
-                        .map((c) => DropdownMenuItem(value: c, child: Text(c.name)))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setState(() => _selected = v);
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
+        if (widget.fixedCompetition == null) _selector(theme),
         Container(
           width: double.infinity,
           decoration: BoxDecoration(
@@ -91,23 +171,31 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             children: [
               ChoiceChip(
                 avatar: const Icon(Icons.bar_chart_rounded, size: 18),
-                label: const Text('Match data'),
-                selected: !_showPit,
-                onSelected: (_) => setState(() => _showPit = false),
+                label: const Text('Scouting data'),
+                selected: _view == 0,
+                onSelected: (_) => setState(() => _view = 0),
               ),
               ChoiceChip(
                 avatar: const Icon(Icons.handyman_rounded, size: 18),
                 label: const Text('Pit data'),
-                selected: _showPit,
-                onSelected: (_) => setState(() => _showPit = true),
+                selected: _view == 1,
+                onSelected: (_) => setState(() => _view = 1),
+              ),
+              ChoiceChip(
+                avatar: const Icon(Icons.emoji_events_rounded, size: 18),
+                label: const Text('Official data'),
+                selected: _view == 2,
+                onSelected: (_) => setState(() => _view = 2),
               ),
             ],
           ),
         ),
         Expanded(
-          child: _showPit
+          child: _view == 1
               ? PitDataView(key: ValueKey(comp.id), competition: comp)
-              : ListenableBuilder(
+              : _view == 2
+                  ? OfficialDataView(key: ValueKey(comp.id), competition: comp)
+                  : ListenableBuilder(
             listenable: DataRepository.instance,
             builder: (context, _) {
               final repo = DataRepository.instance;

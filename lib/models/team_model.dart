@@ -69,7 +69,19 @@ class CompetitionInfo {
 }
 
 class CompetitionRepository {
+  /// Seasons the app can show (season pickers, schedule, data). The TBA proxy
+  /// (supabase/functions/tba-proxy) must allow the same years.
+  static const List<int> seasons = [2026, 2027];
+
   static final Map<int, List<CompetitionInfo>> _baseCache = {};
+
+  /// Forget the downloaded competitions so the next load asks TBA again
+  /// ("Refresh TBA data" button).
+  static void invalidate() {
+    _fetchedAt.clear();
+    _baseCache.clear();
+    _customFetchedAt = null;
+  }
 
   /// When [_cached] was last downloaded from TBA. Every screen asks for the
   /// competitions when it opens; within this time they share one download
@@ -83,6 +95,19 @@ class CompetitionRepository {
   static final List<CompetitionInfo> _custom = [];
   static DateTime? _customFetchedAt;
   static const String _customPrefsKey = 'elysium_custom_competitions';
+
+  /// Whether [id] is a Leader-made competition (not a TBA event). Only
+  /// knows the competitions loaded so far; see [customCompetitions].
+  static bool isCustom(String id) => _custom.any((c) => c.id == id);
+
+  /// The Leader-made competitions (refreshed from Supabase at most every few
+  /// minutes, or read from the device cache when offline).
+  static Future<List<CompetitionInfo>> customCompetitions() async {
+    try {
+      await _refreshCustom();
+    } catch (_) {}
+    return List.unmodifiable(_custom);
+  }
 
   static void addCompetition(CompetitionInfo competition) {
     _custom

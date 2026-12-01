@@ -6,6 +6,8 @@ import 'package:frc_scouting_app/models/pit_scouting_entry.dart';
 import 'package:frc_scouting_app/models/scouting_entry.dart';
 import 'package:frc_scouting_app/models/scouting_form_config.dart';
 import 'package:frc_scouting_app/models/scouting_v4.dart';
+import 'package:frc_scouting_app/models/super_scouting_entry.dart';
+import 'package:frc_scouting_app/models/super_scouting_v5.dart';
 import 'package:frc_scouting_app/models/team_model.dart';
 import 'package:frc_scouting_app/models/user_model.dart';
 import 'package:frc_scouting_app/screens/auth_screen.dart';
@@ -464,9 +466,9 @@ void main() {
       expect(ScoutingV4Data.phaseOrder(allianceWon: false),
           [true, false, true, false]);
       expect(buildForm(allianceWon: true).sequenceLabel,
-          'Inactive, Active, Inactive, Active, Endgame');
+          'Transition, Inactive, Active, Inactive, Active, Endgame');
       expect(buildForm(allianceWon: false).sequenceLabel,
-          'Active, Inactive, Active, Inactive, Endgame');
+          'Transition, Active, Inactive, Active, Inactive, Endgame');
     });
 
     test('form data round-trips through JSON and fills the legacy values', () {
@@ -537,6 +539,172 @@ void main() {
       expect(he.text('Phase 2 · Active · Balls shot'),
           'שלב 2 · פעיל · פיולים שנורו');
       expect(he.text('Endgame · Climb level'), 'אנדגיים · רמת טיפוס');
+    });
+  });
+
+  group('Fixes & Changes V5', () {
+    test('an assignment keeps the robot the scouter has to watch', () {
+      const assignment = MatchAssignment(
+        competitionId: '2027isde1',
+        matchLevel: 'qm',
+        setNumber: 1,
+        matchNumber: 2,
+        teamNumber: 7845,
+      );
+      expect(assignment.hasTeam, isTrue);
+      final back = MatchAssignment.fromMap(assignment.toMap());
+      expect(back.teamNumber, 7845);
+      // Older assignments only named the match.
+      final legacy = MatchAssignment.fromMap({
+        'competition_id': '2027isde1',
+        'match_level': 'qm',
+        'set_number': 1,
+        'match_number': 3,
+      });
+      expect(legacy.teamNumber, 0);
+      expect(legacy.hasTeam, isFalse);
+    });
+
+    test('Super Scouting V5 round-trips and fills the older columns', () {
+      final form = SuperV5Data()
+        ..shooting = true
+        ..bps = 4
+        ..accuracy = 2
+        ..climbing = true
+        ..climbLevel = 'L2'
+        ..containerEmptied = 3
+        ..broke = true
+        ..brokeNote = 'Intake chain snapped.';
+      final back = SuperV5Data.tryDecode(form.encode())!;
+      expect(back.encode(), form.encode());
+      final legacy = back.legacyColumns();
+      expect(legacy['bps'], startsWith('12.5'));
+      expect(legacy['missPercent'], startsWith('70%'));
+      expect(legacy['climbCapability'], 'Yes, L2');
+      // Answers hidden behind a "No" are not stored.
+      expect(SuperV5Data().toJson()['bps'], 0);
+      expect(SuperV5Data.tryDecode(''), isNull);
+    });
+
+    test('a Super Scouting report shows the V5 answers in the details', () {
+      final form = SuperV5Data()..shooting = true;
+      final entry = SuperScoutingEntry.fromMap({
+        'ID': 's1',
+        'uniqueKey': 'k',
+        'competition': '2027isde1',
+        'scouterId': 'u',
+        'scouterName': 'Scout',
+        'teamNum': 1937,
+        'v5Data': form.encode(),
+      });
+      expect(entry.toSupabaseMap()['v5Data'], form.encode());
+      expect(entry.detailRows()['Shooting'], 'Yes');
+      expect(entry.detailRows().containsKey('Shooting rate (BPS)'), isTrue);
+    });
+
+    test('a pit form keeps its short paragraphs', () {
+      final answers = {
+        'ballsInContainer': '40, loaded from the top',
+        'bps': '8 sustained',
+        'climbing': 'L1 and L2',
+      };
+      final entry = PitScoutingEntry.fromMap({
+        'id': 'p1',
+        'uniqueKey': 'k',
+        'competition': '2027isde1',
+        'scouterId': 'u',
+        'scouterName': 'Scout',
+        'teamNum': 1937,
+        'v5Data': PitScoutingEntry.encodeV5(answers),
+      });
+      expect(entry.v5Fields!['bps'], '8 sustained');
+      expect(entry.v5Fields!['autonomous'], '');
+      expect(entry.detailRows()['BPS (balls per second)'], '8 sustained');
+      expect(entry.toSupabaseMap()['v5Data'], entry.v5Data);
+      // Forms from older versions have no V5 answers.
+      expect(
+        PitScoutingEntry.fromMap({'id': 'old', 'uniqueKey': 'k2'}).v5Fields,
+        isNull,
+      );
+    });
+
+    test('pit form: swerve type is only kept for a swerve drive', () {
+      Map<String, String> read(String drive) => PitScoutingEntry.fromMap({
+            'id': 'p',
+            'uniqueKey': 'k',
+            'v5Data': PitScoutingEntry.encodeV5({
+              'driveType': drive,
+              'swerveType': 'MK4i',
+              'driveMotors': 'Kraken, NEO',
+              'climbing': 'L1, L2',
+              'crossBump': 'Yes',
+            }),
+          }).v5Fields!;
+      expect(read('Tank')['swerveType'], '');
+      expect(read('Swerve')['swerveType'], 'MK4i');
+      final tank = PitScoutingEntry.fromMap({
+        'id': 'p',
+        'uniqueKey': 'k',
+        'v5Data': PitScoutingEntry.encodeV5({'driveType': 'Tank'}),
+      });
+      expect(tank.detailRows().containsKey('Which swerve type?'), isFalse);
+      expect(tank.detailRows()['Drive type'], 'Tank');
+    });
+
+    test('every season in the pickers is one the TBA proxy allows', () {
+      expect(CompetitionRepository.seasons, [2026, 2027]);
+    });
+
+    test('the official ranking is read with the columns TBA reports', () {
+      final rankings = TbaRankings.fromJson({
+        'rankings': [
+          {
+            'rank': 2,
+            'team_key': 'frc1937',
+            'dq': 0,
+            'matches_played': 6,
+            'record': {'wins': 4, 'losses': 2, 'ties': 0},
+            'sort_orders': [2.5, 30.25],
+            'extra_stats': [15],
+          },
+          {
+            'rank': 1,
+            'team_key': 'frc254',
+            'dq': 1,
+            'matches_played': 6,
+            'record': {'wins': 6, 'losses': 0, 'ties': 0},
+            'sort_orders': [3.0, 41.5],
+            'extra_stats': [18],
+          },
+        ],
+        'sort_order_info': [
+          {'name': 'Ranking Score', 'precision': 2},
+          {'name': 'Avg Match', 'precision': 2},
+        ],
+        'extra_stats_info': [
+          {'name': 'Total Ranking Points', 'precision': 0},
+        ],
+      });
+      expect(rankings.sortColumns, ['Ranking Score', 'Avg Match']);
+      expect(rankings.extraColumns, ['Total Ranking Points']);
+      expect(rankings.rows.first.teamNumber, 254); // sorted by rank
+      expect(rankings.rows.first.sortValues, ['3.00', '41.50']);
+      expect(rankings.rows.last.record, '4-2-0');
+      expect(rankings.rows.last.extraValues, ['15']);
+    });
+
+    test('Hebrew has the V5 wording', () async {
+      SharedPreferences.setMockInitialValues({});
+      await LocaleService.instance.setLocale(const Locale('he'));
+      final he = LocaleService.instance;
+      expect(he.text('Quals 2'), 'קוואל 2');
+      expect(he.text('Official data'), 'נתונים רשמיים');
+      expect(he.text('Scouting data'), 'נתוני סקאוטינג');
+      expect(he.text('Home'), 'בית');
+      expect(
+        he.text('Does the robot shoot?'),
+        'האם הרובוט יורה?',
+      );
     });
   });
 }

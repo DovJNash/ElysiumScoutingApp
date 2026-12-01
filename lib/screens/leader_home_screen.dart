@@ -7,27 +7,30 @@ import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
 import '../models/team_model.dart';
 import '../services/analytics_service.dart';
+import '../services/app_navigation.dart';
 import '../services/auth_service.dart';
+import '../services/tba_service.dart';
 import '../services/data_repository.dart';
+import '../services/schedule_service.dart';
 import '../services/sync_service.dart';
 import '../theme/elysium_theme.dart';
 import '../widgets/analytics_dashboard.dart';
 import '../widgets/entry_detail_dialog.dart';
+import '../widgets/home_button.dart';
 import '../widgets/sync_status_badge.dart';
+import '../widgets/tba_refresh_button.dart';
 import '../services/locale_service.dart';
 import '../widgets/match_schedule_page.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../models/pit_scouting_entry.dart';
-import '../services/pit_scouting_service.dart';
 import '../widgets/team_picker.dart';
 import '../widgets/create_competition_page.dart';
 import '../widgets/super_scouting_page.dart';
 
-import 'package:uuid/uuid.dart';
 
 import '../widgets/localized_text.dart';
+import '../widgets/pit_scouting_form.dart';
 import '../widgets/profile_page.dart';
 import '../widgets/leader_operations_page.dart';
 
@@ -47,18 +50,45 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
   @override
   void initState() {
     super.initState();
+    AppNavigation.homeRequests.addListener(_onHomeRequested);
+    TbaService.instance.refreshTick.addListener(_onTbaRefreshed);
     _loadCompetitions();
   }
 
-  Future<void> _loadCompetitions() async {
+  @override
+  void dispose() {
+    AppNavigation.homeRequests.removeListener(_onHomeRequested);
+    TbaService.instance.refreshTick.removeListener(_onTbaRefreshed);
+    super.dispose();
+  }
+
+  /// The tab controller of the current build (set in [build]).
+  TabController? _tabController;
+
+  /// Home button: first tab (not the login screen).
+  void _onHomeRequested() {
+    if (mounted) _tabController?.animateTo(0);
+  }
+
+  /// "Refresh TBA data" button: load the competitions (and teams) again and
+  /// keep the competition that is selected.
+  void _onTbaRefreshed() {
+    if (mounted) _loadCompetitions(keepSelection: true);
+  }
+
+  Future<void> _loadCompetitions({bool keepSelection = false}) async {
     setState(() => _loadingCompetitions = true);
     final competitions = await CompetitionRepository.loadCompetitions(
       year: _year,
     );
     if (!mounted) return;
+    final previous = _comp?.id;
     setState(() {
       _competitions = competitions;
-      _comp = competitions.isNotEmpty ? competitions.first : null;
+      _comp = keepSelection
+          ? competitions.where((c) => c.id == previous).firstOrNull ??
+              (competitions.isNotEmpty ? competitions.first : null)
+          : (competitions.isNotEmpty ? competitions.first : null);
       _loadingCompetitions = false;
     });
   }
@@ -131,13 +161,27 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
       notice = 'No connection: the competition exists only on this device '
           'until it is created again while online.';
     }
+    if (notice == null) {
+      // Quals: every team gets its random qualification matches right away.
+      try {
+        final quals = await ScheduleService.instance.generateQuals(competition);
+        notice = 'Competition created with ${quals.length} '
+            'qualification matches';
+      } catch (error) {
+        final message = error is PostgrestException
+            ? error.message
+            : error.toString().replaceFirst('Exception: ', '');
+        notice = 'Competition created, but the quals could not be generated '
+            '($message). Generate them from the Schedule tab.';
+      }
+    }
     if (!mounted || !context.mounted) return;
     setState(() {
       _competitions = [..._competitions, competition];
       _comp = competition;
     });
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(notice ?? 'Competition created')));
+        .showSnackBar(SnackBar(content: Text(notice)));
   }
 
   @override
@@ -149,6 +193,7 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
       child: Builder(
         builder: (context) {
           final tabs = DefaultTabController.of(context);
+          _tabController = tabs;
           return AnimatedBuilder(
             animation: tabs,
             builder: (context, _) => PopScope(
@@ -158,9 +203,11 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
               },
               child: Scaffold(
                 appBar: AppBar(
+                  leading: const HomeButton(),
                   title: ElysiumAppBarTitle('Lead • ${leader.name}'),
                   actions: [
                     const SyncStatusBadge(),
+                    const TbaRefreshButton(),
                     IconButton(
                       tooltip: 'Leader tools',
                       onPressed: () => Navigator.of(context).push(
@@ -191,6 +238,7 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
                           builder: (_) => Scaffold(
                             appBar: AppBar(
                               title: const Text('Match Schedule'),
+                              actions: const [HomeButton()],
                             ),
                             body: const MatchSchedulePage(),
                           ),
@@ -261,7 +309,7 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
                               children: [
                                 DropdownButton<int>(
                                   value: _year,
-                                  items: const [2026, 2027]
+                                  items: CompetitionRepository.seasons
                                       .map(
                                         (year) => DropdownMenuItem(
                                           value: year,
@@ -473,113 +521,30 @@ class _LeaderPitTab extends StatefulWidget {
 
 class _LeaderPitTabState extends State<_LeaderPitTab> {
   TeamInfo? _team;
-  final _controllers = <String, TextEditingController>{
-    'autonomous': TextEditingController(),
-    'strengths': TextEditingController(),
-    'difficulties': TextEditingController(),
-    'defense': TextEditingController(),
-    'notes': TextEditingController(),
-  };
-  bool _submitting = false;
 
   @override
-  void dispose() {
-    for (final controller in _controllers.values) {
-      controller.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (_submitting || _team == null) return;
-    setState(() => _submitting = true);
-    final user = AuthService.instance.currentUser!;
-    final entry = PitScoutingEntry(
-      id: const Uuid().v4(),
-      uniqueKey: PitScoutingEntry.buildUniqueKey(
-        competition: widget.competition.id,
-        teamNum: _team!.number,
-        scouterId: user.id,
-      ),
-      competition: widget.competition.id,
-      scouterId: user.id,
-      scouterName: user.name,
-      teamNum: _team!.number,
-      autonomousTypes: _controllers['autonomous']!.text.trim(),
-      strengths: _controllers['strengths']!.text.trim(),
-      difficulties: _controllers['difficulties']!.text.trim(),
-      defense: _controllers['defense']!.text.trim(),
-      otherNotes: _controllers['notes']!.text.trim(),
-      durationSeconds: 90,
-      createdAt: DateTime.now().toUtc().toIso8601String(),
-      isSynced: false,
-    );
-    await PitScoutingService.instance.submit(entry);
-    if (!mounted) return;
-    setState(() {
-      _submitting = false;
-      _team = null;
-    });
+  void didUpdateWidget(covariant _LeaderPitTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.competition.id != widget.competition.id) _team = null;
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_team == null) {
+    final team = _team;
+    if (team == null) {
       return TeamPicker(
         competition: widget.competition,
         accent: Elysium.primary,
         onBack: () {},
-        onSelected: (team) => setState(() => _team = team),
+        onSelected: (picked) => setState(() => _team = picked),
       );
     }
-    final fields = [
-      ('autonomous', 'Autonomous types'),
-      ('strengths', 'What the team does well'),
-      ('difficulties', 'What is difficult for the team'),
-      ('defense', 'How the team plays defense'),
-      ('notes', 'How is the team different'),
-    ];
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Row(
-          children: [
-            TextButton.icon(
-              onPressed: () => setState(() => _team = null),
-              icon: const Icon(Icons.arrow_back_rounded),
-              label: const Text('Choose another team'),
-            ),
-            Expanded(
-              child: Text(
-                'Pit Scouting • Team ${_team!.number}',
-                textAlign: TextAlign.end,
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
-        ),
-        ...fields.map(
-          (field) => Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: TextField(
-              controller: _controllers[field.$1],
-              maxLines: 4,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                labelText: LocaleService.instance.text(field.$2),
-                alignLabelWithHint: true,
-              ),
-            ),
-          ),
-        ),
-        SizedBox(
-          height: 52,
-          child: ElevatedButton(
-            onPressed: _submitting ? null : _submit,
-            child: Text(_submitting ? 'Submitting...' : 'Submit Pit Scouting'),
-          ),
-        ),
-      ],
+    return PitScoutingForm(
+      key: ValueKey('${widget.competition.id}_${team.number}'),
+      competition: widget.competition,
+      team: team,
+      onBack: () => setState(() => _team = null),
+      onSubmitted: () => setState(() => _team = null),
     );
   }
 }

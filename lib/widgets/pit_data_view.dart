@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 import '../models/pit_scouting_entry.dart';
+import '../models/scouting_form_config.dart';
 import '../models/team_model.dart';
 import '../services/locale_service.dart';
 import '../services/pit_scouting_service.dart';
@@ -250,12 +251,21 @@ class _PitDataViewState extends State<PitDataView> {
 
   Widget _formCard(PitScoutingEntry entry) {
     final theme = Theme.of(context);
+    final v5 = entry.v5Fields;
     final fields = <(String, String)>[
-      ('Autonomous types', entry.autonomousTypes),
-      ('What the team does well', entry.strengths),
-      ('What is difficult for the team', entry.difficulties),
-      ('How the team plays defense', entry.defense),
-      ('How is the team different', entry.otherNotes),
+      if (v5 != null) ...[
+        for (final field in PitScoutingV5Config.fields)
+          if (PitScoutingEntry.isAsked(field, v5))
+            (field.label, v5[field.key] ?? ''),
+        for (final field in PitScoutingV5Config.legacyFields)
+          if ((v5[field.key] ?? '').isNotEmpty) (field.label, v5[field.key]!),
+      ] else ...[
+        ('Autonomous types', entry.autonomousTypes),
+        ('What the team does well', entry.strengths),
+        ('What is difficult for the team', entry.difficulties),
+        ('How the team plays defense', entry.defense),
+        ('How is the team different', entry.otherNotes),
+      ],
     ];
     final when = _when(entry.createdAt);
     return Container(

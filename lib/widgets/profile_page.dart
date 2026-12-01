@@ -7,6 +7,7 @@ import '../services/locale_service.dart';
 import '../services/pit_scouting_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
+import 'home_button.dart';
 import 'localized_text.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -93,7 +94,10 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
+      appBar: AppBar(
+        title: const Text('Profile'),
+        actions: const [HomeButton()],
+      ),
       body: ListenableBuilder(
         listenable: Listenable.merge([
           DataRepository.instance,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 import '../models/team_model.dart';
 import '../services/locale_service.dart';
+import '../services/quals_generator.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
@@ -119,8 +120,9 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
       return;
     }
     final numbers = _chosenNumbers.toList()..sort();
-    if (numbers.isEmpty) {
-      _warn('Choose at least one team.');
+    if (numbers.length < QualsGenerator.minTeams) {
+      _warn('A competition needs at least ${QualsGenerator.minTeams} teams '
+          '(${numbers.length} chosen).');
       return;
     }
     final byNumber = {for (final team in _teams) team.number: team};
@@ -178,8 +180,13 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
                 child: ElevatedButton.icon(
                   onPressed: _create,
                   icon: const Icon(Icons.add_business_rounded),
-                  label: Text('Create competition ($count '
-                      '${count == 1 ? 'team' : 'teams'})'),
+                  label: Text(
+                    count < QualsGenerator.minTeams
+                        ? 'Choose at least ${QualsGenerator.minTeams} teams '
+                            '($count chosen)'
+                        : 'Create competition ($count teams, '
+                            '${QualsGenerator.matchCount(count)} quals)',
+                  ),
                 ),
               ),
             ),

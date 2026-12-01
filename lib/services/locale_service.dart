@@ -35,6 +35,74 @@ class LocaleService extends ChangeNotifier {
   bool get _isHebrew => _locale.languageCode == 'he';
 
   static const Map<String, String> _he = {
+    'Transition':
+        'מעבר',
+    'Transition · Hub active for both alliances':
+        'מעבר · ההאב פעיל לשתי הבריתות',
+    'Did the robot play defense while the Hub was active?':
+        'האם הרובוט שיחק הגנה כשההאב היה פעיל?',
+    'Played defense':
+        'שיחק הגנה',
+    'Fouls':
+        'עבירות',
+    'Did the robot commit any fouls?':
+        'האם הרובוט ביצע עבירות?',
+    'Unsure':
+        'לא בטוח',
+    'Describe the fouls':
+        'תיאור העבירות',
+    'In a sentence: what happened and when...':
+        'במשפט: מה קרה ומתי...',
+    'Briefly describe the fouls.':
+        'יש לתאר בקצרה את העבירות.',
+    'Description':
+        'תיאור',
+    'To-do list':
+        'רשימת משימות',
+    'All done! Every assigned match has been submitted.':
+        'הכול הושלם! כל המשחקים שהוקצו לך נשלחו.',
+    'Match scouting':
+        'סקאוטינג משחק',
+    'This Strategy member can do match scouting or Super Scouting. Choose the type, then tap a robot.':
+        'חבר אסטרטגיה יכול לבצע סקאוטינג משחק או סקאוטינג מתקדם. יש לבחור את הסוג ואז ללחוץ על רובוט.',
+    'Official data comes from The Blue Alliance, so it is only available for TBA events, not for competitions created in the app.':
+        'הנתונים הרשמיים מגיעים מ-The Blue Alliance, ולכן הם זמינים רק לאירועי TBA ולא לתחרויות שנוצרו באפליקציה.',
+    'Choose the match you are watching':
+        'בחירת המשחק שבו צופים',
+    'Your assigned matches':
+        'המשחקים שהוקצו לך',
+    'All matches':
+        'כל המשחקים',
+    'Choose the robot to Super Scout':
+        'בחירת הרובוט לסקאוטינג מתקדם',
+    'Red alliance':
+        'הברית האדומה',
+    'Blue alliance':
+        'הברית הכחולה',
+    'Your assigned robot':
+        'הרובוט שהוקצה לך',
+    'Surrogate':
+        'מחליף',
+    'Match not listed? Enter its number':
+        'המשחק לא ברשימה? הזינו את מספרו',
+    'No match schedule is available for this competition yet.':
+        'עדיין אין לוח משחקים לתחרות הזו.',
+    'Qualification match number':
+        'מספר משחק קוואל',
+    'Generate quals':
+        'יצירת קוואלים',
+    'Regenerate quals':
+        'יצירת קוואלים מחדש',
+    'Generating quals...':
+        'יוצר קוואלים...',
+    'Regenerate quals?':
+        'ליצור קוואלים מחדש?',
+    'Regenerate':
+        'יצירה מחדש',
+    'No qualification matches generated yet.':
+        'עדיין לא נוצרו משחקי קוואל.',
+    '* surrogate: plays to fill the match, the result does not count for that team.':
+        '* מחליף: משחק כדי להשלים את המשחק, והתוצאה לא נספרת לקבוצה הזו.',
     'SCOUTING SYSTEM': 'מערכת סקאוטינג',
     'LOG IN': 'כניסה',
     'SIGN UP': 'הרשמה',
@@ -539,10 +607,10 @@ class LocaleService extends ChangeNotifier {
         'פעיל',
     'Endgame':
         'אנדגיים',
-    'Inactive, Active, Inactive, Active, Endgame':
-        'לא פעיל, פעיל, לא פעיל, פעיל, אנדגיים',
-    'Active, Inactive, Active, Inactive, Endgame':
-        'פעיל, לא פעיל, פעיל, לא פעיל, אנדגיים',
+    'Transition, Inactive, Active, Inactive, Active, Endgame':
+        'מעבר, לא פעיל, פעיל, לא פעיל, פעיל, אנדגיים',
+    'Transition, Active, Inactive, Active, Inactive, Endgame':
+        'מעבר, פעיל, לא פעיל, פעיל, לא פעיל, אנדגיים',
     'Field image could not be loaded.':
         'לא ניתן לטעון את תמונת המגרש.',
     'Tap the area where the robot started the match.':
@@ -623,6 +691,256 @@ class LocaleService extends ChangeNotifier {
         'פיולים שהועברו',
     'Climbed':
         'טיפס',
+    'Choose a match, then tap the robot this person should scout in it. Unassigned matches stay hidden from that account.':
+        'בחרו משחק ואז לחצו על הרובוט שהאדם הזה צריך לסקאוטל בו. משחקים שלא הוקצו נשארים מוסתרים מהחשבון.',
+    'Assigned (no robot)':
+        'הוקצה (ללא רובוט)',
+    'Tap to choose a robot':
+        'לחצו כדי לבחור רובוט',
+    'The match schedule is not available yet.':
+        'לוח המשחקים עדיין לא זמין.',
+    'Which robot do you scout?':
+        'איזה רובוט אתם מסקאוטים?',
+    'Tap a match to start scouting the outlined robot.':
+        'לחצו על משחק כדי להתחיל לסקאוטל את הרובוט המסומן.',
+    'No matches have been assigned to you in this competition.':
+        'לא הוקצו לכם משחקים בתחרות הזו.',
+    'Does the robot shoot?':
+        'האם הרובוט יורה?',
+    'Shooting rate (balls per second)':
+        'קצב ירי (פיולים בשנייה)',
+    'Shooting accuracy':
+        'דיוק ירי',
+    'Shooting while moving':
+        'ירי בתנועה',
+    'Shooting details (optional)':
+        'פרטי ירי (אופציונלי)',
+    'In a sentence: mechanism, range, anything unusual...':
+        'במשפט: מנגנון, טווח, כל דבר חריג...',
+    'Collection speed':
+        'מהירות איסוף',
+    'Does the robot climb?':
+        'האם הרובוט מטפס?',
+    'Times the robot emptied its container':
+        'כמה פעמים הרובוט רוקן את המכל',
+    'Does the robot switch to a defensive role?':
+        'האם הרובוט עובר לתפקיד הגנה?',
+    'How does it play defense?':
+        'איך הוא משחק הגנה?',
+    'In a sentence or two: when it switches and how effective it is...':
+        'במשפט או שניים: מתי הוא עובר ומה היעילות שלו...',
+    'Does the robot face defense?':
+        'האם הרובוט מתמודד עם הגנה?',
+    'How does it deal with defense?':
+        'איך הוא מתמודד עם הגנה?',
+    'In a sentence or two: does it get stuck, escape, adapt...':
+        'במשפט או שניים: האם הוא נתקע, מתחמק, מסתגל...',
+    'How is the robot driving?':
+        'איך הנהיגה של הרובוט?',
+    'Did the robot break?':
+        'האם הרובוט התקלקל?',
+    'What broke?':
+        'מה התקלקל?',
+    'In a sentence: what failed and when...':
+        'במשפט: מה נכשל ומתי...',
+    'Slow: about 2–5 balls per second.':
+        'איטי: כ-2–5 פיולים בשנייה.',
+    'Moderate: about 5–8 balls per second.':
+        'בינוני: כ-5–8 פיולים בשנייה.',
+    'Good: about 8–11 balls per second.':
+        'טוב: כ-8–11 פיולים בשנייה.',
+    'Fast: about 11–14 balls per second.':
+        'מהיר: כ-11–14 פיולים בשנייה.',
+    'Very fast: 14 or more balls per second.':
+        'מהיר מאוד: 14 פיולים בשנייה ומעלה.',
+    'Rarely scores: most shots miss (under about 20% go in).':
+        'כמעט לא קולע: רוב הירי מחטיא (פחות מכ-20% נכנסים).',
+    'Low accuracy: about 20–40% of the shots go in.':
+        'דיוק נמוך: כ-20–40% מהירי נכנס.',
+    'Mixed: about 40–60% of the shots go in.':
+        'מעורב: כ-40–60% מהירי נכנס.',
+    'Good: about 60–80% of the shots go in.':
+        'טוב: כ-60–80% מהירי נכנס.',
+    'Excellent: more than 80% of the shots go in.':
+        'מצוין: מעל 80% מהירי נכנס.',
+    'Cannot shoot while moving: it has to stop first.':
+        'לא יכול לירות בתנועה: חייב לעצור קודם.',
+    'Tries to shoot while moving but almost always misses.':
+        'מנסה לירות בתנועה אבל כמעט תמיד מחטיא.',
+    'Hits some shots while driving slowly.':
+        'קולע חלק מהירי בנסיעה איטית.',
+    'Reliable shots while driving at a moderate speed.':
+        'ירי אמין בנסיעה במהירות בינונית.',
+    'Accurate even while driving at full speed.':
+        'מדויק גם בנסיעה במהירות מלאה.',
+    'Very slow: takes a long time to pick up even a few balls.':
+        'איטי מאוד: לוקח הרבה זמן לאסוף אפילו כמה פיולים.',
+    'Slow: needs several seconds and good positioning to fill up.':
+        'איטי: צריך כמה שניות ומיקום טוב כדי להתמלא.',
+    'Average: picks balls up steadily without losing much time.':
+        'ממוצע: אוסף פיולים בקצב יציב בלי לבזבז הרבה זמן.',
+    'Fast: fills up quickly while driving through the balls.':
+        'מהיר: מתמלא מהר תוך כדי נסיעה דרך הפיולים.',
+    'Very fast: picks up a full load almost instantly.':
+        'מהיר מאוד: אוסף מטען מלא כמעט מיד.',
+    'Struggles to drive: slow, loses control or collides often.':
+        'מתקשה לנהוג: איטי, מאבד שליטה או מתנגש הרבה.',
+    'Shaky: gets where it needs to but wastes time and makes mistakes.':
+        'לא יציב: מגיע לאן שצריך אבל מבזבז זמן ועושה טעויות.',
+    'Solid: drives its routes without major mistakes.':
+        'יציב: נוהג במסלולים בלי טעויות גדולות.',
+    'Good: smooth, quick and avoids contact well.':
+        'טוב: חלק, מהיר ונמנע ממגע היטב.',
+    'Excellent: precise, fast and confident even under pressure.':
+        'מצוין: מדויק, מהיר ובטוח גם תחת לחץ.',
+    'Shooting':
+        'ירי',
+    'Shooting details':
+        'פרטי ירי',
+    'Climbing':
+        'טיפוס',
+    'Times the container was emptied':
+        'כמה פעמים המכל רוקן',
+    'Switches to a defensive role':
+        'עובר לתפקיד הגנה',
+    'Defensive role details':
+        'פרטי תפקיד ההגנה',
+    'Faces defense':
+        'מתמודד עם הגנה',
+    'Facing defense details':
+        'פרטי ההתמודדות עם הגנה',
+    'Driving':
+        'נהיגה',
+    'Robot broke':
+        'הרובוט התקלקל',
+    'Breakage details':
+        'פרטי התקלה',
+    'Number of balls in the container':
+        'מספר הפיולים במכל',
+    'How many balls the container holds, and how they are loaded...':
+        'כמה פיולים המכל מחזיק ואיך הם נטענים...',
+    'BPS (balls per second)':
+        'BPS (פיולים בשנייה)',
+    'How fast the robot shoots, burst and sustained...':
+        'כמה מהר הרובוט יורה, בפרץ וברצף...',
+    'How accurate the robot is, and how it was measured...':
+        'כמה הרובוט מדויק ואיך זה נמדד...',
+    'Shooting accuracy: distance':
+        'דיוק ירי: מרחק',
+    'From which distances it shoots, and how accurate it is from each...':
+        'מאילו מרחקים הוא יורה ומה הדיוק מכל מרחק...',
+    'Shooting accuracy: while moving':
+        'דיוק ירי: בתנועה',
+    'Whether it shoots while driving, and how accurate it is...':
+        'האם הוא יורה תוך כדי נסיעה ומה הדיוק...',
+    'Climbing (which stages)':
+        'טיפוס (אילו שלבים)',
+    'Which levels it can climb (L1, L2, L3) and how reliably...':
+        'אילו רמות הוא מטפס (L1, L2, L3) ובאיזו אמינות...',
+    'Crossing the bump / trench':
+        'חציית הבאמפ / הטראנצ׳',
+    'Which of them it can cross, how fast, and any risk...':
+        'איזה מהם הוא יכול לחצות, באיזו מהירות ואם יש סיכון...',
+    'Autonomous type':
+        'סוג אוטונומי',
+    'Describe the autonomous routines, paths and reliability...':
+        'תארו את שגרות האוטונומי, המסלולים והאמינות...',
+    'Scouting data':
+        'נתוני סקאוטינג',
+    'Official data':
+        'נתונים רשמיים',
+    'Official ranking':
+        'דירוג רשמי',
+    'Source: The Blue Alliance':
+        'מקור: The Blue Alliance',
+    'Showing the last saved copy.':
+        'מוצג העותק האחרון ששמור.',
+    '* Extra statistic reported by The Blue Alliance.':
+        '* נתון נוסף שמדווח על ידי The Blue Alliance.',
+    'Retry':
+        'נסו שוב',
+    'The server does not know the rankings request yet. Deploy the updated tba-proxy function (supabase functions deploy tba-proxy).':
+        'השרת עדיין לא מכיר את בקשת הדירוג. יש לפרוס את פונקציית tba-proxy המעודכנת (supabase functions deploy tba-proxy).',
+    'The Blue Alliance has no ranking for this competition yet.':
+        'ל-The Blue Alliance אין עדיין דירוג לתחרות הזו.',
+    'Could not load the official ranking. Check your internet connection.':
+        'לא ניתן לטעון את הדירוג הרשמי. בדקו את החיבור לאינטרנט.',
+    'The official ranking is not available yet. It appears once qualification matches have been played.':
+        'הדירוג הרשמי עדיין לא זמין. הוא מופיע לאחר שמשחקי הקוואל נערכו.',
+    'Home':
+        'בית',
+    'Refresh TBA data':
+        'רענון נתוני TBA',
+    'TBA data refreshed.':
+        'נתוני TBA רועננו.',
+    'Could not reach The Blue Alliance. Showing the saved data.':
+        'לא ניתן להתחבר ל-The Blue Alliance. מוצגים הנתונים השמורים.',
+    'Leave this form?':
+        'לעזוב את הטופס?',
+    'The answers you entered for this match will be lost.':
+        'התשובות שהזנתם למשחק הזה יאבדו.',
+    'Leave':
+        'עזיבה',
+    'Go back to the start?':
+        'לחזור להתחלה?',
+    'A form you have not submitted yet will be lost.':
+        'טופס שעוד לא נשלח יאבד.',
+    'Go back':
+        'חזרה',
+    'No competitions found for this season.':
+        'לא נמצאו תחרויות לעונה הזו.',
+    'Choose another season to see its data.':
+        'בחרו עונה אחרת כדי לראות את הנתונים שלה.',
+    'Loading...':
+        'טוען...',
+    'Drive type':
+        'סוג הנעה',
+    'Tank':
+        'טנק',
+    'Swerve':
+        'סוורב',
+    'Which swerve type?':
+        'איזה סוג סוורב?',
+    'Module or brand, for example MK4i, MAXSwerve...':
+        'מודול או יצרן, למשל MK4i, MAXSwerve...',
+    'Drive motors':
+        'מנועי הנעה',
+    'Kraken':
+        'קראקן',
+    'NEO':
+        'NEO',
+    'Falcon':
+        'פלקון',
+    'Intake locations':
+        'מיקומי איסוף',
+    'Floor':
+        'רצפה',
+    'Shooter type':
+        'סוג מערכת ירי',
+    'Single':
+        'יחיד',
+    'Double':
+        'כפול',
+    'Wide':
+        'רחב',
+    'Turret':
+        'צריחון',
+    'Conveyance / transport mechanism':
+        'מנגנון העברה / הובלה',
+    'Spindle':
+        'ספינדל',
+    'Rollers':
+        'רולרים',
+    'Belts':
+        'רצועות',
+    'Conveyance details':
+        'פרטי מנגנון ההעברה',
+    'Other mechanisms, how it is built...':
+        'מנגנונים נוספים, איך הוא בנוי...',
+    'Can cross the bump':
+        'יכול לעבור על הבאמפ',
+    'Can pass under the trench':
+        'יכול לעבור מתחת לטראנצ׳',
   };
 
   String? _translateDynamic(String value) {
@@ -719,6 +1037,10 @@ class LocaleService extends ChangeNotifier {
           ? 'קבוצה ${teamMatch.group(1)}'
           : 'קבוצה ${teamMatch.group(1)} ($name)';
     }
+    final quals = RegExp(r'^Quals (\d+)$').firstMatch(value);
+    if (quals != null) return 'קוואל ${quals.group(1)}';
+    final scouts = RegExp(r'^Scouts (\d+)$').firstMatch(value);
+    if (scouts != null) return 'סקאוטינג ל-${scouts.group(1)}';
     final phase =
         RegExp(r'^Phase (\d) · (Active|Inactive)(?: · (.+))?$').firstMatch(value);
     if (phase != null) {
@@ -726,6 +1048,21 @@ class LocaleService extends ChangeNotifier {
       final rest = phase.group(3);
       return rest == null ? head : '$head · ${text(rest)}';
     }
+    final transitionRow = RegExp(r'^Transition · (.+)$').firstMatch(value);
+    if (transitionRow != null) {
+      return '${_he['Transition']} · ${text(transitionRow.group(1)!)}';
+    }
+    final foulsRow = RegExp(r'^Fouls · (.+)$').firstMatch(value);
+    if (foulsRow != null) {
+      return '${_he['Fouls']} · ${text(foulsRow.group(1)!)}';
+    }
+    final superScouts = RegExp(r'^Super Scouts (\d+)$').firstMatch(value);
+    if (superScouts != null) {
+      return 'סקאוטינג מתקדם ל-${superScouts.group(1)}';
+    }
+    final submitted =
+        RegExp(r'^Already submitted \((\d+)\)$').firstMatch(value);
+    if (submitted != null) return 'כבר נשלחו (${submitted.group(1)})';
     final endgameRow = RegExp(r'^Endgame · (.+)$').firstMatch(value);
     if (endgameRow != null) {
       return '${_he['Endgame']} · ${text(endgameRow.group(1)!)}';

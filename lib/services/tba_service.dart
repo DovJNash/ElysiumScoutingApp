@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -74,6 +76,148 @@ class TbaEvent {
   String get label => city.isEmpty ? name : '$name — $city';
 }
 
+/// One row of the official TBA ranking table.
+class TbaRankingRow {
+  final int rank;
+  final int teamNumber;
+  final int wins;
+  final int losses;
+  final int ties;
+  final int dq;
+  final int played;
+
+  /// Values of the ranking columns (same order as [TbaRankings.sortColumns]).
+  final List<String> sortValues;
+
+  /// Values of the extra columns (same order as [TbaRankings.extraColumns]).
+  final List<String> extraValues;
+
+  const TbaRankingRow({
+    required this.rank,
+    required this.teamNumber,
+    required this.wins,
+    required this.losses,
+    required this.ties,
+    required this.dq,
+    required this.played,
+    required this.sortValues,
+    required this.extraValues,
+  });
+
+  String get record => '$wins-$losses-$ties';
+}
+
+/// The official ranking table of an event, as TBA reports it. The column
+/// names (e.g. "Ranking Score", "Avg Auto Fuel") come from TBA, so the table
+/// always matches what TBA shows for that season's game.
+class TbaRankings {
+  final List<String> sortColumns;
+  final List<String> extraColumns;
+  final List<TbaRankingRow> rows;
+
+  const TbaRankings({
+    required this.sortColumns,
+    required this.extraColumns,
+    required this.rows,
+  });
+
+  static String _format(Object? value, int precision) {
+    if (value is num) {
+      return precision <= 0 && value == value.roundToDouble()
+          ? value.round().toString()
+          : value.toStringAsFixed(precision < 0 ? 0 : precision);
+    }
+    return value?.toString() ?? '';
+  }
+
+  factory TbaRankings.fromJson(Map<String, dynamic> json) {
+    List<Map<String, dynamic>> info(String key) =>
+        ((json[key] as List<dynamic>?) ?? const [])
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+    final sortInfo = info('sort_order_info');
+    final extraInfo = info('extra_stats_info');
+
+    List<String> values(Object? raw, List<Map<String, dynamic>> columns) {
+      final list = raw as List<dynamic>? ?? const [];
+      return [
+        for (var i = 0; i < columns.length; i++)
+          i < list.length
+              ? _format(list[i], (columns[i]['precision'] as num?)?.toInt() ?? 0)
+              : '',
+      ];
+    }
+
+    final rows = <TbaRankingRow>[];
+    for (final raw in (json['rankings'] as List<dynamic>? ?? const [])) {
+      final row = Map<String, dynamic>.from(raw as Map);
+      final record = Map<String, dynamic>.from(
+        (row['record'] as Map?) ?? const {},
+      );
+      rows.add(
+        TbaRankingRow(
+          rank: (row['rank'] as num?)?.toInt() ?? 0,
+          teamNumber: int.tryParse(
+                (row['team_key'] ?? '').toString().replaceFirst('frc', ''),
+              ) ??
+              0,
+          wins: (record['wins'] as num?)?.toInt() ?? 0,
+          losses: (record['losses'] as num?)?.toInt() ?? 0,
+          ties: (record['ties'] as num?)?.toInt() ?? 0,
+          dq: (row['dq'] as num?)?.toInt() ?? 0,
+          played: (row['matches_played'] as num?)?.toInt() ?? 0,
+          sortValues: values(row['sort_orders'], sortInfo),
+          extraValues: values(row['extra_stats'], extraInfo),
+        ),
+      );
+    }
+    rows.sort((a, b) => a.rank.compareTo(b.rank));
+    return TbaRankings(
+      sortColumns: [for (final c in sortInfo) (c['name'] ?? '').toString()],
+      extraColumns: [for (final c in extraInfo) (c['name'] ?? '').toString()],
+      rows: rows,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'sortColumns': sortColumns,
+        'extraColumns': extraColumns,
+        'rows': [
+          for (final r in rows)
+            {
+              'rank': r.rank,
+              'team': r.teamNumber,
+              'w': r.wins,
+              'l': r.losses,
+              't': r.ties,
+              'dq': r.dq,
+              'played': r.played,
+              'sort': r.sortValues,
+              'extra': r.extraValues,
+            },
+        ],
+      };
+
+  factory TbaRankings.fromCacheJson(Map<String, dynamic> json) => TbaRankings(
+        sortColumns: List<String>.from(json['sortColumns'] as List),
+        extraColumns: List<String>.from(json['extraColumns'] as List),
+        rows: [
+          for (final raw in json['rows'] as List)
+            TbaRankingRow(
+              rank: (raw['rank'] as num).toInt(),
+              teamNumber: (raw['team'] as num).toInt(),
+              wins: (raw['w'] as num).toInt(),
+              losses: (raw['l'] as num).toInt(),
+              ties: (raw['t'] as num).toInt(),
+              dq: (raw['dq'] as num).toInt(),
+              played: (raw['played'] as num).toInt(),
+              sortValues: List<String>.from(raw['sort'] as List),
+              extraValues: List<String>.from(raw['extra'] as List),
+            ),
+        ],
+      );
+}
+
 class TbaMatch {
   final String key;
   final String competitionKey;
@@ -86,6 +230,10 @@ class TbaMatch {
   final int? redScore;
   final int? blueScore;
 
+  /// Robots that only fill a slot in this match (generated quals). Their
+  /// result does not count for them.
+  final List<int> surrogateTeams;
+
   const TbaMatch({
     required this.key,
     required this.competitionKey,
@@ -97,16 +245,28 @@ class TbaMatch {
     required this.scheduledAt,
     required this.redScore,
     required this.blueScore,
+    this.surrogateTeams = const [],
   });
+
+  List<int> get allTeams => [...redTeams, ...blueTeams];
+
+  /// "Qualification 12" / "SF 2-1".
+  String get title => matchLevel == 'qm'
+      ? 'Qualification $matchNumber'
+      : '${matchLevel.toUpperCase()} $setNumber-$matchNumber';
 
   factory TbaMatch.fromJson(Map<String, dynamic> json) {
     int matchNum(Map<String, dynamic> m) =>
         (m['match_number'] as num?)?.toInt() ?? 0;
     int setNum(Map<String, dynamic> m) =>
         (m['set_number'] as num?)?.toInt() ?? 1;
-    List<int> alliance(Map<String, dynamic> alliances, String color) {
+    List<int> alliance(
+      Map<String, dynamic> alliances,
+      String color, [
+      String field = 'team_keys',
+    ]) {
       final teamKeys =
-          (alliances[color]?['team_keys'] as List<dynamic>? ?? const []);
+          (alliances[color]?[field] as List<dynamic>? ?? const []);
       return teamKeys
           .map(
             (key) => int.tryParse(key.toString().replaceFirst('frc', '')) ?? 0,
@@ -142,6 +302,10 @@ class TbaMatch {
           : DateTime.fromMillisecondsSinceEpoch(timestamp * 1000),
       redScore: redScore,
       blueScore: blueScore,
+      surrogateTeams: [
+        ...alliance(alliances, 'red', 'surrogate_team_keys'),
+        ...alliance(alliances, 'blue', 'surrogate_team_keys'),
+      ],
     );
   }
 
@@ -168,10 +332,18 @@ class TbaMatch {
         'alliances': {
           'red': {
             'team_keys': redTeams.map((n) => 'frc$n').toList(),
+            'surrogate_team_keys': [
+              for (final n in surrogateTeams)
+                if (redTeams.contains(n)) 'frc$n',
+            ],
             'score': redScore,
           },
           'blue': {
             'team_keys': blueTeams.map((n) => 'frc$n').toList(),
+            'surrogate_team_keys': [
+              for (final n in surrogateTeams)
+                if (blueTeams.contains(n)) 'frc$n',
+            ],
             'score': blueScore,
           },
         },
@@ -181,6 +353,11 @@ class TbaMatch {
 class TbaService {
   TbaService._();
   static final instance = TbaService._();
+
+  /// Increased by the "Refresh TBA data" button. Screens that show TBA data
+  /// (schedule, assigned matches, rankings, competition lists) listen to it
+  /// and load again.
+  final ValueNotifier<int> refreshTick = ValueNotifier<int>(0);
 
   Future<List<TbaTeam>> teamsAtEvent(String eventKey) async {
     final cached = await cachedTeams(eventKey);
@@ -356,6 +533,38 @@ class TbaService {
     }
   }
 
+  /// Official ranking table of an event. Falls back to the last copy saved on
+  /// this device when TBA cannot be reached.
+  Future<TbaRankings?> rankingsAtEvent(String eventKey) async {
+    final prefs = await SharedPreferences.getInstance();
+    final cacheKey = 'tba_rankings_$eventKey';
+    try {
+      final result = await _get('/event/$eventKey/rankings');
+      if (result is! Map) return await cachedRankings(eventKey);
+      final rankings = TbaRankings.fromJson(Map<String, dynamic>.from(result));
+      if (rankings.rows.isEmpty) return await cachedRankings(eventKey);
+      await prefs.setString(cacheKey, json.encode(rankings.toJson()));
+      return rankings;
+    } catch (_) {
+      final cached = await cachedRankings(eventKey);
+      if (cached != null) return cached;
+      rethrow;
+    }
+  }
+
+  Future<TbaRankings?> cachedRankings(String eventKey) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('tba_rankings_$eventKey');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return TbaRankings.fromCacheJson(
+        Map<String, dynamic>.from(json.decode(raw) as Map),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<List<TbaTeam>> cachedTeams(String eventKey) async =>
       (await _readCache('teams_$eventKey'))
           .map((e) => TbaTeam.fromJson(e))
@@ -373,6 +582,10 @@ class TbaService {
       response = await Supabase.instance.client.functions.invoke(
           TbaConfig.functionName,
           body: {'path': path}).timeout(const Duration(seconds: 25));
+    } on FunctionException catch (error) {
+      // supabase_flutter throws (instead of returning) on a non-2xx answer,
+      // e.g. 400 when the deployed tba-proxy does not allow this path yet.
+      throw Exception('TBA request failed (${error.status}) for $path');
     } on Exception catch (error) {
       final message = error.toString();
       if (message.contains('Requested function was not found')) {

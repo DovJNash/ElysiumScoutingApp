@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'scouting_form_config.dart';
+
 class PitScoutingEntry {
   final String id;
   final String uniqueKey;
@@ -10,6 +14,10 @@ class PitScoutingEntry {
   final String difficulties;
   final String defense;
   final String otherNotes;
+
+  /// Pit form V5 answers: JSON map of question key -> short paragraph
+  /// ('' for forms from older versions).
+  final String v5Data;
   final int durationSeconds;
   final String createdAt;
   final bool isSynced;
@@ -26,6 +34,7 @@ class PitScoutingEntry {
     required this.difficulties,
     required this.defense,
     required this.otherNotes,
+    this.v5Data = '',
     required this.durationSeconds,
     required this.createdAt,
     this.isSynced = true,
@@ -50,6 +59,7 @@ class PitScoutingEntry {
         'difficulties': difficulties,
         'defense': defense,
         'other_notes': otherNotes,
+        'v5Data': v5Data,
         'durationSeconds': durationSeconds,
         'createdAt': createdAt,
         'isSynced': isSynced,
@@ -70,6 +80,7 @@ class PitScoutingEntry {
       difficulties: s('difficulties'),
       defense: s('defense'),
       otherNotes: s('other_notes'),
+      v5Data: s('v5Data'),
       durationSeconds: (m['durationSeconds'] as num?)?.toInt() ?? 60,
       createdAt: s('createdAt'),
       isSynced: overrideSynced ??
@@ -77,7 +88,59 @@ class PitScoutingEntry {
     );
   }
 
-  Map<String, String> detailRows() => {
+  /// Answers of the V5 form by question key, or null for older forms.
+  Map<String, String>? get v5Fields {
+    if (v5Data.trim().isEmpty) return null;
+    try {
+      final decoded = json.decode(v5Data);
+      if (decoded is! Map) return null;
+      return {
+        for (final field in [
+          ...PitScoutingV5Config.fields,
+          ...PitScoutingV5Config.legacyFields,
+        ])
+          field.key: (decoded[field.key] ?? '').toString(),
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Whether [field] was asked in a form with these [answers].
+  static bool isAsked(PitScoutingFieldSchema field, Map<String, String> answers) =>
+      field.showWhenKey == null ||
+      answers[field.showWhenKey] == field.showWhenValue;
+
+  bool _isAsked(PitScoutingFieldSchema field, Map<String, String> answers) =>
+      isAsked(field, answers);
+
+  static String encodeV5(Map<String, String> answers) => json.encode({
+        for (final field in PitScoutingV5Config.fields)
+          field.key: isAsked(field, answers)
+              ? (answers[field.key] ?? '').trim()
+              : '',
+      });
+
+  Map<String, String> detailRows() {
+    final v5 = v5Fields;
+    if (v5 != null) {
+      return {
+        'Competition': competition,
+        'Team': '$teamNum',
+        'Scouter': scouterName,
+        for (final field in PitScoutingV5Config.fields)
+          if (_isAsked(field, v5))
+            field.label: (v5[field.key] ?? '').isEmpty ? '-' : v5[field.key]!,
+        for (final field in PitScoutingV5Config.legacyFields)
+          if ((v5[field.key] ?? '').isNotEmpty) field.label: v5[field.key]!,
+        'Form time': '${durationSeconds}s',
+        'Synced': isSynced ? 'Yes' : 'Waiting for internet',
+      };
+    }
+    return _legacyDetailRows();
+  }
+
+  Map<String, String> _legacyDetailRows() => {
         'Competition': competition,
         'Team': '$teamNum',
         'Scouter': scouterName,

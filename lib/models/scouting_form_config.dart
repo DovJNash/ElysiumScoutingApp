@@ -38,12 +38,15 @@ class ScoutingFormConfig {
   ];
 
   /// Counter buttons for "how many balls" questions (besides +1 / -1).
-  static const List<int> ballDeltas = [-50, -20, 20, 50];
+  static const List<int> ballDeltas = [-10, -5, 5, 10];
 
   static const String sequenceWon =
-      'Inactive, Active, Inactive, Active, Endgame';
+      'Transition, Inactive, Active, Inactive, Active, Endgame';
   static const String sequenceLost =
-      'Active, Inactive, Active, Inactive, Endgame';
+      'Transition, Active, Inactive, Active, Inactive, Endgame';
+
+  /// "Did the robot commit any fouls?"
+  static const List<String> foulAnswers = ['Yes', 'No', 'Unsure'];
 
   static const List<String> exitPaths = [
     'Left trench',
@@ -182,6 +185,213 @@ class SuperScoutingFieldSchema {
     required this.hint,
     this.maxLines = 2,
   });
+}
+
+/// 1-5 slider descriptions of the Super Scouting form (V5).
+class SuperScoutingV5Config {
+  static const List<String> bpsDescriptions = [
+    'Slow: about 2–5 balls per second.',
+    'Moderate: about 5–8 balls per second.',
+    'Good: about 8–11 balls per second.',
+    'Fast: about 11–14 balls per second.',
+    'Very fast: 14 or more balls per second.',
+  ];
+
+  /// Middle of each BPS band, used for the team averages.
+  static const List<double> bpsMidpoints = [3.5, 6.5, 9.5, 12.5, 15];
+
+  static const List<String> accuracyDescriptions = [
+    'Rarely scores: most shots miss (under about 20% go in).',
+    'Low accuracy: about 20–40% of the shots go in.',
+    'Mixed: about 40–60% of the shots go in.',
+    'Good: about 60–80% of the shots go in.',
+    'Excellent: more than 80% of the shots go in.',
+  ];
+
+  /// Share of shots that miss for each accuracy level (team averages).
+  static const List<int> missPercents = [90, 70, 50, 30, 10];
+
+  static const List<String> movingShotDescriptions = [
+    'Cannot shoot while moving: it has to stop first.',
+    'Tries to shoot while moving but almost always misses.',
+    'Hits some shots while driving slowly.',
+    'Reliable shots while driving at a moderate speed.',
+    'Accurate even while driving at full speed.',
+  ];
+
+  static const List<String> collectionDescriptions = [
+    'Very slow: takes a long time to pick up even a few balls.',
+    'Slow: needs several seconds and good positioning to fill up.',
+    'Average: picks balls up steadily without losing much time.',
+    'Fast: fills up quickly while driving through the balls.',
+    'Very fast: picks up a full load almost instantly.',
+  ];
+
+  static const List<String> drivingDescriptions = [
+    'Struggles to drive: slow, loses control or collides often.',
+    'Shaky: gets where it needs to but wastes time and makes mistakes.',
+    'Solid: drives its routes without major mistakes.',
+    'Good: smooth, quick and avoids contact well.',
+    'Excellent: precise, fast and confident even under pressure.',
+  ];
+}
+
+/// How a Pit Scouting question is answered.
+enum PitFieldKind {
+  /// Digits only.
+  number,
+
+  /// One short line.
+  text,
+
+  /// A short paragraph.
+  paragraph,
+
+  /// Choose one of [PitScoutingFieldSchema.options].
+  single,
+
+  /// Choose any of [PitScoutingFieldSchema.options].
+  multi,
+
+  /// Can / cannot (stored as Yes / No).
+  toggle,
+}
+
+class PitScoutingFieldSchema {
+  final String key;
+  final String label;
+  final String hint;
+  final PitFieldKind kind;
+  final List<String> options;
+
+  /// The question is only asked when the answer of [showWhenKey] is
+  /// [showWhenValue] (e.g. the swerve type only for a swerve drive).
+  final String? showWhenKey;
+  final String? showWhenValue;
+
+  const PitScoutingFieldSchema(
+    this.key,
+    this.label,
+    this.kind, {
+    this.hint = '',
+    this.options = const [],
+    this.showWhenKey,
+    this.showWhenValue,
+  });
+}
+
+/// Pit Scouting form (V5). Answers are stored as text: a choice is its name,
+/// several choices are joined with ", ", a toggle is Yes / No.
+class PitScoutingV5Config {
+  /// The option that excludes every other one in a multiple choice question.
+  static const String none = 'Nothing';
+
+  static const List<PitScoutingFieldSchema> fields = [
+    PitScoutingFieldSchema(
+      'driveType',
+      'Drive type',
+      PitFieldKind.single,
+      options: ['Tank', 'Swerve'],
+    ),
+    PitScoutingFieldSchema(
+      'swerveType',
+      'Which swerve type?',
+      PitFieldKind.text,
+      hint: 'Module or brand, for example MK4i, MAXSwerve...',
+      showWhenKey: 'driveType',
+      showWhenValue: 'Swerve',
+    ),
+    PitScoutingFieldSchema(
+      'driveMotors',
+      'Drive motors',
+      PitFieldKind.multi,
+      options: ['Kraken', 'NEO', 'Falcon'],
+    ),
+    PitScoutingFieldSchema(
+      'intakeLocations',
+      'Intake locations',
+      PitFieldKind.multi,
+      options: ['Floor', 'Depot', 'Outpost'],
+    ),
+    PitScoutingFieldSchema(
+      'shooterType',
+      'Shooter type',
+      PitFieldKind.single,
+      options: ['Single', 'Double', 'Wide', 'Turret'],
+    ),
+    PitScoutingFieldSchema(
+      'conveyance',
+      'Conveyance / transport mechanism',
+      PitFieldKind.single,
+      options: ['Spindle', 'Rollers', 'Belts'],
+    ),
+    PitScoutingFieldSchema(
+      'conveyanceDetails',
+      'Conveyance details',
+      PitFieldKind.paragraph,
+      hint: 'Other mechanisms, how it is built...',
+    ),
+    PitScoutingFieldSchema(
+      'ballsInContainer',
+      'Number of balls in the container',
+      PitFieldKind.number,
+    ),
+    PitScoutingFieldSchema(
+      'bps',
+      'BPS (balls per second)',
+      PitFieldKind.paragraph,
+      hint: 'How fast the robot shoots, burst and sustained...',
+    ),
+    PitScoutingFieldSchema(
+      'accuracyDistance',
+      'Shooting accuracy: distance',
+      PitFieldKind.paragraph,
+      hint: 'From which distances it shoots, and how accurate it is from each...',
+    ),
+    PitScoutingFieldSchema(
+      'accuracyMoving',
+      'Shooting accuracy: while moving',
+      PitFieldKind.paragraph,
+      hint: 'Whether it shoots while driving, and how accurate it is...',
+    ),
+    PitScoutingFieldSchema(
+      'climbing',
+      'Climbing (which stages)',
+      PitFieldKind.multi,
+      options: ['Nothing', 'L1', 'L2', 'L3'],
+    ),
+    PitScoutingFieldSchema(
+      'crossBump',
+      'Can cross the bump',
+      PitFieldKind.toggle,
+    ),
+    PitScoutingFieldSchema(
+      'crossTrench',
+      'Can pass under the trench',
+      PitFieldKind.toggle,
+    ),
+    PitScoutingFieldSchema(
+      'autonomous',
+      'Autonomous type',
+      PitFieldKind.paragraph,
+      hint: 'Describe the autonomous routines, paths and reliability...',
+    ),
+  ];
+
+  /// Questions of the first V5 form that no longer exist. They are only shown
+  /// for forms that were already filled in.
+  static const List<PitScoutingFieldSchema> legacyFields = [
+    PitScoutingFieldSchema(
+      'accuracy',
+      'Shooting accuracy',
+      PitFieldKind.paragraph,
+    ),
+    PitScoutingFieldSchema(
+      'crossing',
+      'Crossing the bump / trench',
+      PitFieldKind.paragraph,
+    ),
+  ];
 }
 
 class SuperScoutingFormConfig {
