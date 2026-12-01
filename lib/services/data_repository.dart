@@ -3,14 +3,18 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
+import 'auth_service.dart';
 import 'local_db_service.dart';
 
 /// Single source of truth for every screen.
 ///
 /// Screens never talk to Supabase directly: this class keeps the local cache in
-/// step with the server (realtime "something changed" signal + paged download)
-/// and notifies listeners, so every dashboard also works offline with the
-/// last data it received.
+/// step with the server (paged download on every sync) and notifies
+/// listeners, so every dashboard also works offline with the last data it
+/// received.
+///
+/// The form tables are private: rows come from the team_* database functions,
+/// which check the signed-in account and only return its own team's forms.
 class DataRepository extends ChangeNotifier {
   static final DataRepository instance = DataRepository._internal();
   DataRepository._internal();
@@ -23,70 +27,36 @@ class DataRepository extends ChangeNotifier {
   List<ScoutingEntry> scouting = [];
   List<SuperScoutingEntry> superScouting = [];
 
-  RealtimeChannel? _channel;
-  Timer? _debounce;
   bool _pulling = false;
   bool _pullAgain = false;
 
   Future<void> start() async {
     await reload();
-    subscribe();
     unawaited(pullRemote());
   }
 
-  /// (Re)opens the realtime channel. Its payload is only used as a
-  /// "something changed" signal; the data itself is downloaded in pages so the
-  /// 1000-row API limit can never truncate it.
-  void subscribe() {
-    _unsubscribe();
-    try {
-      _channel = _client
-          .channel('elysium-live-data')
-          .onPostgresChanges(
-            event: PostgresChangeEvent.all,
-            schema: 'public',
-            table: 'Scouting',
-            callback: (_) => _schedulePull(),
-          )
-          .onPostgresChanges(
-            event: PostgresChangeEvent.all,
-            schema: 'public',
-            table: 'SuperScouting',
-            callback: (_) => _schedulePull(),
-          )
-          .subscribe();
-    } catch (_) {
-      // Offline at start-up: the periodic sync downloads the data later.
-    }
-  }
-
-  void _unsubscribe() {
-    final c = _channel;
-    _channel = null;
-    if (c != null) {
-      try {
-        unawaited(_client.removeChannel(c).catchError((_) => 'error'));
-      } catch (_) {}
-    }
-  }
-
-  void _schedulePull() {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 600), () => pullRemote());
-  }
-
-  Future<List<Map<String, dynamic>>> _selectAll(String table) async {
+  /// Every row a team_* function returns, in pages so the 1000-row API limit
+  /// can never truncate it.
+  Future<List<Map<String, dynamic>>> _selectAll(
+    String function,
+    ({String userId, String password}) account,
+  ) async {
     const page = 1000;
     final all = <Map<String, dynamic>>[];
     var from = 0;
     while (true) {
       final rows = await _client
-          .from(table)
-          .select()
+          .rpc(
+            function,
+            params: {
+              'p_user_id': account.userId,
+              'p_password': account.password,
+            },
+          )
           .order('ID', ascending: true)
           .range(from, from + page - 1)
           .timeout(_timeout);
-      all.addAll(List<Map<String, dynamic>>.from(rows));
+      all.addAll(List<Map<String, dynamic>>.from(rows as List));
       if (rows.length < page) break;
       from += page;
     }
@@ -116,10 +86,12 @@ class DataRepository extends ChangeNotifier {
   }
 
   Future<void> _pullOnce() async {
+    final account = await AuthService.instance.credentials();
+    if (account == null) return; // signed out: keep the cached data
     for (var attempt = 0; attempt < 3; attempt++) {
       final version = _db.writeVersion;
-      final s = await _selectAll('Scouting');
-      final ss = await _selectAll('SuperScouting');
+      final s = await _selectAll('team_scouting', account);
+      final ss = await _selectAll('team_super_scouting', account);
       final a = await _db.replaceSyncedScouting(s, version);
       final b = await _db.replaceSyncedSuperScouting(ss, version);
       if (a && b) break; // otherwise a local write happened: download again
@@ -146,10 +118,4 @@ class DataRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  @override
-  void dispose() {
-    _unsubscribe();
-    _debounce?.cancel();
-    super.dispose();
-  }
 }
