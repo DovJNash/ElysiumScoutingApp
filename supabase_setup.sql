@@ -224,22 +224,17 @@ begin
 exception when duplicate_object then null;
 end $$;
 
-grant select on public.team_catalog, public.competitions, public.match_schedules,
-  public."Scouting", public."SuperScouting", public.pit_scouting
+grant select on public.team_catalog, public.competitions, public.match_schedules
   to anon, authenticated;
 grant insert, update, delete on public.competitions, public.match_schedules,
   public.team_catalog to authenticated;
 
--- Match / super scouting forms: the app only INSERTs them. Deleting goes
--- through delete_scouting_record / delete_super_scouting_record (which check
--- who is asking), so nobody can edit or wipe rows with the public key.
-grant insert on public."Scouting", public."SuperScouting" to anon, authenticated;
-revoke update, delete on public."Scouting", public."SuperScouting"
+-- Scouting data is private to each team. Nobody can read or write the form
+-- tables with the public key: the app goes through the team_* / submit_* /
+-- delete_* functions below, which check the account's password and only
+-- show forms written by members of the same team.
+revoke all on public."Scouting", public."SuperScouting", public.pit_scouting
   from anon, authenticated;
-
--- Pit forms are written with upsert (insert + update), never deleted.
-grant insert, update on public.pit_scouting to anon, authenticated;
-revoke delete on public.pit_scouting from anon, authenticated;
 revoke all on public.app_users from anon, authenticated;
 revoke all on public.match_assignments from anon, authenticated;
 
@@ -336,8 +331,9 @@ $$;
 --   * a Leader, for forms submitted by an account of the Leader's own team.
 -- (This used to compare the SCOUTED robot's number with the leader's team,
 -- so a leader could only delete forms about their own robot.)
+drop function if exists public.delete_scouting_record(text, text);
 create or replace function public.delete_scouting_record(
-  p_record_id text, p_requester_id text
+  p_record_id text, p_requester_id text, p_password text
 )
 returns boolean
 language plpgsql
@@ -349,7 +345,8 @@ declare
   v_owner text;
   v_owner_team integer;
 begin
-  select * into v_user from public.app_users where id = p_requester_id;
+  select * into v_user from public.app_users
+  where id = p_requester_id and password = p_password;
   if not found then
     return false;
   end if;
@@ -372,8 +369,9 @@ begin
 end;
 $$;
 
+drop function if exists public.delete_super_scouting_record(text, text);
 create or replace function public.delete_super_scouting_record(
-  p_record_id text, p_requester_id text
+  p_record_id text, p_requester_id text, p_password text
 )
 returns boolean
 language plpgsql
@@ -385,7 +383,8 @@ declare
   v_owner text;
   v_owner_team integer;
 begin
-  select * into v_user from public.app_users where id = p_requester_id;
+  select * into v_user from public.app_users
+  where id = p_requester_id and password = p_password;
   if not found then
     return false;
   end if;
@@ -456,9 +455,13 @@ revoke all on function public.app_signup(text, text, text, text, text, integer, 
 grant execute on function public.app_login(text, text) to anon, authenticated;
 grant execute on function public.app_signup(text, text, text, text, text, integer, text)
   to anon, authenticated;
-grant execute on function public.delete_scouting_record(text, text)
+revoke all on function public.delete_scouting_record(text, text, text)
+  from public;
+revoke all on function public.delete_super_scouting_record(text, text, text)
+  from public;
+grant execute on function public.delete_scouting_record(text, text, text)
   to anon, authenticated;
-grant execute on function public.delete_super_scouting_record(text, text)
+grant execute on function public.delete_super_scouting_record(text, text, text)
   to anon, authenticated;
 revoke all on function public.create_competition(text, text, text, text, integer[])
   from public;
@@ -858,6 +861,191 @@ grant execute on function public.profile_update(text, text, text, text)
 grant execute on function public.profile_delete_account(text, text)
   to anon, authenticated;
 
+-- ------------------------------------------------------------------------
+-- Scouting data lockdown: read and write forms only through these functions.
+-- ------------------------------------------------------------------------
+
+-- The verified account (id + password), or an error.
+create or replace function public.app_verified_user(
+  p_user_id text,
+  p_password text
+)
+returns public.app_users
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users%rowtype;
+begin
+  select * into v_user
+  from public.app_users
+  where id = p_user_id and password = p_password;
+  if not found then
+    raise exception 'Invalid account credentials' using errcode = '28000';
+  end if;
+  return v_user;
+end;
+$$;
+revoke all on function public.app_verified_user(text, text) from public, anon, authenticated;
+
+-- Forms written by members of the requester's team.
+create or replace function public.team_scouting(p_user_id text, p_password text)
+returns setof public."Scouting"
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return query
+  select s.* from public."Scouting" s
+  join public.app_users u on u.id = s."scouterId"
+  where u.team_number = v_user.team_number;
+end;
+$$;
+
+create or replace function public.team_super_scouting(p_user_id text, p_password text)
+returns setof public."SuperScouting"
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return query
+  select s.* from public."SuperScouting" s
+  join public.app_users u on u.id = s."scouterId"
+  where u.team_number = v_user.team_number;
+end;
+$$;
+
+create or replace function public.team_pit_scouting(p_user_id text, p_password text)
+returns setof public.pit_scouting
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return query
+  select s.* from public.pit_scouting s
+  join public.app_users u on u.id = s."scouterId"
+  where u.team_number = v_user.team_number;
+end;
+$$;
+
+-- Saves one of your own forms. A newer form for the same team/match (same
+-- uniqueKey) replaces your earlier one; resending the same form is harmless.
+create or replace function public.submit_scouting(
+  p_user_id text, p_password text, p_row jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public."Scouting";
+begin
+  perform public.app_verified_user(p_user_id, p_password);
+  v_row := jsonb_populate_record(null::public."Scouting", p_row);
+  if v_row."scouterId" is distinct from p_user_id then
+    raise exception 'You can only submit your own forms' using errcode = '42501';
+  end if;
+  delete from public."Scouting"
+  where "scouterId" = p_user_id
+    and ("ID" = v_row."ID" or "uniqueKey" = v_row."uniqueKey");
+  insert into public."Scouting" select (v_row).*;
+  return true;
+end;
+$$;
+
+create or replace function public.submit_super_scouting(
+  p_user_id text, p_password text, p_row jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public."SuperScouting";
+begin
+  perform public.app_verified_user(p_user_id, p_password);
+  v_row := jsonb_populate_record(null::public."SuperScouting", p_row);
+  if v_row."scouterId" is distinct from p_user_id then
+    raise exception 'You can only submit your own forms' using errcode = '42501';
+  end if;
+  delete from public."SuperScouting"
+  where "scouterId" = p_user_id
+    and ("ID" = v_row."ID" or "uniqueKey" = v_row."uniqueKey");
+  insert into public."SuperScouting" select (v_row).*;
+  return true;
+end;
+$$;
+
+create or replace function public.submit_pit_scouting(
+  p_user_id text, p_password text, p_row jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.pit_scouting;
+begin
+  perform public.app_verified_user(p_user_id, p_password);
+  v_row := jsonb_populate_record(null::public.pit_scouting, p_row);
+  if v_row."scouterId" is distinct from p_user_id then
+    raise exception 'You can only submit your own forms' using errcode = '42501';
+  end if;
+  delete from public.pit_scouting
+  where "scouterId" = p_user_id
+    and (id = v_row.id or "uniqueKey" = v_row."uniqueKey");
+  insert into public.pit_scouting select (v_row).*;
+  return true;
+end;
+$$;
+
+revoke all on function public.team_scouting(text, text) from public;
+revoke all on function public.team_super_scouting(text, text) from public;
+revoke all on function public.team_pit_scouting(text, text) from public;
+revoke all on function public.submit_scouting(text, text, jsonb) from public;
+revoke all on function public.submit_super_scouting(text, text, jsonb) from public;
+revoke all on function public.submit_pit_scouting(text, text, jsonb) from public;
+grant execute on function public.team_scouting(text, text) to anon, authenticated;
+grant execute on function public.team_super_scouting(text, text) to anon, authenticated;
+grant execute on function public.team_pit_scouting(text, text) to anon, authenticated;
+grant execute on function public.submit_scouting(text, text, jsonb) to anon, authenticated;
+grant execute on function public.submit_super_scouting(text, text, jsonb) to anon, authenticated;
+grant execute on function public.submit_pit_scouting(text, text, jsonb) to anon, authenticated;
+
+-- Realtime used to broadcast every new form to anyone listening. The app
+-- now refreshes on its regular sync instead.
+do $$
+declare
+  v_table text;
+begin
+  foreach v_table in array array['Scouting', 'SuperScouting', 'pit_scouting'] loop
+    if exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = v_table
+    ) then
+      execute format('alter publication supabase_realtime drop table public.%I', v_table);
+    end if;
+  end loop;
+end $$;
+
 select routine_name
 from information_schema.routines
 where routine_schema = 'public'
@@ -866,6 +1054,12 @@ where routine_schema = 'public'
     'app_signup',
     'delete_scouting_record',
     'delete_super_scouting_record',
+    'team_scouting',
+    'team_super_scouting',
+    'team_pit_scouting',
+    'submit_scouting',
+    'submit_super_scouting',
+    'submit_pit_scouting',
     'create_competition',
     'leader_save_quals',
     'leader_update_team_role_codes',

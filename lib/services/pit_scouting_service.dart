@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/pit_scouting_entry.dart';
+import 'auth_service.dart';
 
 class PitScoutingService extends ChangeNotifier {
   PitScoutingService._();
@@ -46,17 +47,22 @@ class PitScoutingService extends ChangeNotifier {
   Future<Object?> syncPending() async {
     Object? error;
     var uploaded = 0;
+    final account = await AuthService.instance.credentials();
     for (final entry in entries.where((e) => !e.isSynced).toList()) {
+      // Another account's form on this device waits for that account.
+      if (account == null || account.userId != entry.scouterId) continue;
       try {
         // uniqueKey is unique per scouter + team + competition, so a second
-        // form for the same team REPLACES the first one instead of failing.
-        await _client
-            .from('pit_scouting')
-            .upsert(
-              entry.copyWith(isSynced: true).toSupabaseMap(),
-              onConflict: 'uniqueKey',
-            )
-            .timeout(const Duration(seconds: 20));
+        // form for the same team REPLACES the first one (done by the
+        // database function, which also checks the password).
+        await _client.rpc(
+          'submit_pit_scouting',
+          params: {
+            'p_user_id': account.userId,
+            'p_password': account.password,
+            'p_row': entry.copyWith(isSynced: true).toSupabaseMap(),
+          },
+        ).timeout(const Duration(seconds: 20));
         uploaded++;
         // Only mark it synced if the user did not replace it meanwhile.
         if (entries.any((e) => e.id == entry.id)) {
@@ -70,13 +76,19 @@ class PitScoutingService extends ChangeNotifier {
     return error ?? await pull();
   }
 
+  /// Downloads the pit forms of the signed-in account's team.
   Future<Object?> pull() async {
     try {
-      final rows = await _client
-          .from('pit_scouting')
-          .select()
-          .timeout(const Duration(seconds: 20));
-      final remote = List<Map<String, dynamic>>.from(rows)
+      final account = await AuthService.instance.credentials();
+      if (account == null) return null; // signed out: keep the cache
+      final rows = await _client.rpc(
+        'team_pit_scouting',
+        params: {
+          'p_user_id': account.userId,
+          'p_password': account.password,
+        },
+      ).timeout(const Duration(seconds: 20));
+      final remote = List<Map<String, dynamic>>.from(rows as List)
           .map((row) => PitScoutingEntry.fromMap(row, overrideSynced: true))
           .toList();
       final unsynced = entries.where((entry) => !entry.isSynced).toList();

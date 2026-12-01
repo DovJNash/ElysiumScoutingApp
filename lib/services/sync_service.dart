@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
 import '../models/user_model.dart';
+import 'auth_service.dart';
 import 'data_repository.dart';
 import 'local_db_service.dart';
 import 'pit_scouting_service.dart';
@@ -54,10 +55,8 @@ class SyncService extends ChangeNotifier {
     _connectivitySub =
         Connectivity().onConnectivityChanged.listen((results) async {
       final nowOnline = _online(results);
-      final restored = !_isOnline && nowOnline;
       _isOnline = nowOnline;
       notifyListeners();
-      if (restored) _repo.subscribe();
       if (nowOnline) await syncAll();
     });
 
@@ -209,17 +208,27 @@ class SyncService extends ChangeNotifier {
   Future<void> _syncOnce() async {
     String? error;
 
+    // Every database call is checked against the signed-in account. Forms
+    // and deletions of another account on this device wait until it signs
+    // in again.
+    final account = await AuthService.instance.credentials();
+
     // 1. Deletions (the role is enforced again by the database function).
     for (final del in await _localDb.getPendingDeletions()) {
       final recordId = del['recordId'] as String;
       final tableName = del['tableName'] as String;
       final requesterId = del['requesterId'] as String;
+      if (account == null || account.userId != requesterId) continue;
       try {
         final allowed = await _supabase.rpc(
           tableName == 'Scouting'
               ? 'delete_scouting_record'
               : 'delete_super_scouting_record',
-          params: {'p_record_id': recordId, 'p_requester_id': requesterId},
+          params: {
+            'p_record_id': recordId,
+            'p_requester_id': requesterId,
+            'p_password': account.password,
+          },
         ).timeout(_timeout);
         await _localDb.removePendingDeletion(recordId);
         if (allowed == false) {
@@ -240,30 +249,18 @@ class SyncService extends ChangeNotifier {
 
     // 2. Upload forms one by one so a single failure never blocks the rest.
     for (final item in await _localDb.getUnsyncedScouting()) {
+      if (account == null || account.userId != item.scouterId) continue;
       try {
-        await _upload(
-          table: 'Scouting',
-          deleteFunction: 'delete_scouting_record',
-          row: item.toSupabaseMap(),
-          id: item.id,
-          uniqueKey: item.uniqueKey,
-          ownerId: item.scouterId,
-        );
+        await _submit('submit_scouting', item.toSupabaseMap(), account);
         await _localDb.markScoutingSynced(item.id);
       } catch (e) {
         error ??= _describe(e);
       }
     }
     for (final item in await _localDb.getUnsyncedSuperScouting()) {
+      if (account == null || account.userId != item.scouterId) continue;
       try {
-        await _upload(
-          table: 'SuperScouting',
-          deleteFunction: 'delete_super_scouting_record',
-          row: item.toSupabaseMap(),
-          id: item.id,
-          uniqueKey: item.uniqueKey,
-          ownerId: item.scouterId,
-        );
+        await _submit('submit_super_scouting', item.toSupabaseMap(), account);
         await _localDb.markSuperScoutingSynced(item.id);
       } catch (e) {
         error ??= _describe(e);
@@ -281,41 +278,22 @@ class SyncService extends ChangeNotifier {
     _lastError = error;
   }
 
-  /// Inserts one form. The table only allows INSERT (nobody can overwrite
-  /// somebody else's row), so replacing your own earlier form for the same
-  /// team/match is done as "delete my old row, insert the new one".
-  Future<void> _upload({
-    required String table,
-    required String deleteFunction,
-    required Map<String, dynamic> row,
-    required String id,
-    required String uniqueKey,
-    required String ownerId,
-  }) async {
-    try {
-      await _supabase.from(table).insert(row).timeout(_timeout);
-      return;
-    } on PostgrestException catch (e) {
-      if (e.code != '23505') rethrow; // 23505 = unique violation
-    }
-
-    final existing = await _supabase
-        .from(table)
-        .select('ID')
-        .eq('uniqueKey', uniqueKey)
-        .maybeSingle()
-        .timeout(_timeout);
-
-    if (existing != null) {
-      final existingId = existing['ID'].toString();
-      if (existingId == id) return; // an earlier attempt already arrived
-      await _supabase.rpc(
-        deleteFunction,
-        params: {'p_record_id': existingId, 'p_requester_id': ownerId},
+  /// Saves one of the signed-in account's forms through the database
+  /// function, which checks the password, replaces that account's earlier
+  /// form for the same team/match and ignores a form that already arrived.
+  Future<void> _submit(
+    String function,
+    Map<String, dynamic> row,
+    ({String userId, String password}) account,
+  ) =>
+      _supabase.rpc(
+        function,
+        params: {
+          'p_user_id': account.userId,
+          'p_password': account.password,
+          'p_row': row,
+        },
       ).timeout(_timeout);
-    }
-    await _supabase.from(table).insert(row).timeout(_timeout);
-  }
 
   @override
   void dispose() {

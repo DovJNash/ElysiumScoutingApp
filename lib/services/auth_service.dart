@@ -86,6 +86,16 @@ class AuthService extends ChangeNotifier {
     await prefs.setString(_profilesKey, json.encode(profiles));
   }
 
+  /// The signed-in account's id and password, for the database functions
+  /// that only show or accept data of that account's team. Null when signed
+  /// out (or the password is not saved on this device).
+  Future<({String userId, String password})?> credentials() async {
+    final user = _currentUser;
+    final password = await currentPassword();
+    if (user == null || password == null) return null;
+    return (userId: user.id, password: password);
+  }
+
   Future<String?> currentPassword() async {
     final user = _currentUser;
     if (user == null) return null;
