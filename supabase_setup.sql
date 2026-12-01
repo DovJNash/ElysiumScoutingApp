@@ -66,6 +66,10 @@ create table if not exists public.match_schedules (
   updated_at timestamptz not null default now(),
   unique (competition_id, match_level, set_number, match_number)
 );
+-- Quals: robots that only fill an empty slot in a generated qualification
+-- match (their result does not count for them).
+alter table public.match_schedules
+  add column if not exists surrogate_team_numbers integer[] not null default '{}';
 
 create table if not exists public."Scouting" (
   "ID" text primary key,
@@ -165,7 +169,8 @@ create table if not exists public."SuperScouting" (
 alter table public."SuperScouting"
   add column if not exists "autoExitPath" text not null default '',
   add column if not exists "shootingWhileMoving" text not null default '',
-  add column if not exists "climbCapability" text not null default '';
+  add column if not exists "climbCapability" text not null default '',
+  add column if not exists "v5Data" text not null default '';
 
 create table if not exists public.pit_scouting (
   id text primary key,
@@ -183,6 +188,13 @@ create table if not exists public.pit_scouting (
   "createdAt" text not null,
   "isSynced" boolean not null default true
 );
+-- Pit form V5 (balls in container, BPS, accuracy, climbing, bump/trench,
+-- autonomous) as one JSON document.
+alter table public.pit_scouting
+  add column if not exists "v5Data" text not null default '';
+-- Match form V4 (Pre-Match / Autonomous / Teleop + Endgame) as one JSON document.
+alter table public."Scouting"
+  add column if not exists "v4Data" text not null default '';
 
 create table if not exists public.match_assignments (
   id bigint generated always as identity primary key,
@@ -195,6 +207,22 @@ create table if not exists public.match_assignments (
   assigned_at timestamptz not null default now(),
   unique (assigned_to, competition_id, match_level, set_number, match_number)
 );
+-- V5: the robot (team) the scouter watches in that match. 0 = older
+-- assignments that only named the match, and Super Scouts who watch the
+-- whole match.
+alter table public.match_assignments
+  add column if not exists team_number integer not null default 0;
+-- What the person does in that match: 'scouting' (the match form) or
+-- 'super' (Super Scouting). Strategy accounts can get either.
+alter table public.match_assignments
+  add column if not exists kind text not null default 'scouting';
+do $$
+begin
+  alter table public.match_assignments
+    add constraint match_assignments_kind_check
+    check (kind in ('scouting', 'super'));
+exception when duplicate_object then null;
+end $$;
 
 grant select on public.team_catalog, public.competitions, public.match_schedules,
   public."Scouting", public."SuperScouting", public.pit_scouting
@@ -396,6 +424,7 @@ set search_path = public
 as $$
 declare
   v_user public.app_users%rowtype;
+  v_teams integer[];
 begin
   select * into v_user
   from public.app_users
@@ -403,19 +432,20 @@ begin
   if not found or v_user.role <> 'Leader' then
     raise exception 'Only a verified Leader can create a competition';
   end if;
+  v_teams := array(
+    select distinct n from unnest(coalesce(p_team_numbers, '{}')) n order by n
+  );
   if trim(coalesce(p_id, '')) = ''
      or trim(coalesce(p_name, '')) = ''
-     or coalesce(array_length(p_team_numbers, 1), 0) = 0
-     or exists (select 1 from unnest(p_team_numbers) n where n <= 0) then
-    raise exception 'Enter a competition ID, name, and at least one valid team';
+     or exists (select 1 from unnest(v_teams) n where n <= 0) then
+    raise exception 'Enter a competition ID, name, and valid team numbers';
+  end if;
+  -- Quals: every competition needs at least 12 teams.
+  if coalesce(array_length(v_teams, 1), 0) < 12 then
+    raise exception 'A competition needs at least 12 teams';
   end if;
   insert into public.competitions(id, name, team_numbers, created_by)
-  values (
-    trim(p_id),
-    trim(p_name),
-    array(select distinct n from unnest(p_team_numbers) n order by n),
-    p_requester_id
-  );
+  values (trim(p_id), trim(p_name), v_teams, p_requester_id);
   return true;
 end;
 $$;
@@ -433,6 +463,99 @@ grant execute on function public.delete_super_scouting_record(text, text)
 revoke all on function public.create_competition(text, text, text, text, integer[])
   from public;
 grant execute on function public.create_competition(text, text, text, text, integer[])
+  to anon, authenticated;
+
+-- Quals: the app generates the random qualification schedule (every team
+-- plays 10 counted matches) and saves it here. Replaces the competition's
+-- earlier quals and clears the quals assignments of the Leader's team, since
+-- they pointed at the old schedule.
+-- p_matches: [{"match_number":1,"red":[..3],"blue":[..3],"surrogates":[..]}]
+drop function if exists public.leader_save_quals(text, text, text, jsonb);
+create or replace function public.leader_save_quals(
+  p_requester_id text,
+  p_password text,
+  p_competition_id text,
+  p_matches jsonb
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users%rowtype;
+  v_comp public.competitions%rowtype;
+  v_match jsonb;
+  v_number integer;
+  v_red integer[];
+  v_blue integer[];
+  v_surrogates integer[];
+  v_count integer := 0;
+begin
+  select * into v_user
+  from public.app_users
+  where id = p_requester_id and password = p_password;
+  if not found or v_user.role <> 'Leader' then
+    raise exception 'Only a verified Leader can generate qualification matches';
+  end if;
+  select * into v_comp from public.competitions where id = p_competition_id;
+  if not found then
+    raise exception 'Competition not found';
+  end if;
+  if coalesce(v_comp.created_by, '') = '' or not exists (
+    select 1 from public.app_users c
+    where c.id = v_comp.created_by and c.team_number = v_user.team_number
+  ) then
+    raise exception 'Only a Leader of the team that created this competition can generate its quals';
+  end if;
+  if coalesce(array_length(v_comp.team_numbers, 1), 0) < 12 then
+    raise exception 'A competition needs at least 12 teams';
+  end if;
+  if jsonb_typeof(p_matches) is distinct from 'array'
+     or jsonb_array_length(p_matches) = 0 then
+    raise exception 'No qualification matches to save';
+  end if;
+
+  delete from public.match_schedules
+  where competition_id = p_competition_id and match_level = 'qm';
+  delete from public.match_assignments a
+  where a.competition_id = p_competition_id
+    and a.match_level = 'qm'
+    and exists (
+      select 1 from public.app_users u
+      where u.id = a.assigned_to and u.team_number = v_user.team_number
+    );
+
+  for v_match in select value from jsonb_array_elements(p_matches) loop
+    v_number := (v_match->>'match_number')::integer;
+    v_red := array(select x::integer from jsonb_array_elements_text(v_match->'red') x);
+    v_blue := array(select x::integer from jsonb_array_elements_text(v_match->'blue') x);
+    v_surrogates := array(
+      select x::integer
+      from jsonb_array_elements_text(coalesce(v_match->'surrogates', '[]'::jsonb)) x
+    );
+    if v_number is null or v_number <= 0
+       or coalesce(array_length(v_red, 1), 0) <> 3
+       or coalesce(array_length(v_blue, 1), 0) <> 3
+       or not ((v_red || v_blue) <@ v_comp.team_numbers)
+       or not (v_surrogates <@ (v_red || v_blue)) then
+      raise exception 'Invalid qualification match %', coalesce(v_number::text, '?');
+    end if;
+    insert into public.match_schedules(
+      id, competition_id, match_number, match_level, set_number,
+      red_team_numbers, blue_team_numbers, surrogate_team_numbers, updated_at
+    ) values (
+      p_competition_id || '_qm' || v_number, p_competition_id, v_number, 'qm', 1,
+      v_red, v_blue, v_surrogates, now()
+    );
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+revoke all on function public.leader_save_quals(text, text, text, jsonb) from public;
+grant execute on function public.leader_save_quals(text, text, text, jsonb)
   to anon, authenticated;
 
 create or replace function public.leader_update_team_role_codes(
@@ -497,6 +620,11 @@ begin
 end;
 $$;
 
+drop function if exists public.leader_set_match_assignment(text, text, text, text, text, integer, integer, boolean);
+drop function if exists public.leader_set_match_assignment(text, text, text, text, text, integer, integer, boolean, integer);
+drop function if exists public.my_match_assignments(text, text);
+drop function if exists public.leader_member_match_assignments(text, text, text);
+
 create or replace function public.leader_set_match_assignment(
   p_requester_id text,
   p_password text,
@@ -505,7 +633,9 @@ create or replace function public.leader_set_match_assignment(
   p_match_level text,
   p_set_number integer,
   p_match_number integer,
-  p_assigned boolean
+  p_assigned boolean,
+  p_team_number integer default 0,
+  p_kind text default 'scouting'
 )
 returns boolean
 language plpgsql
@@ -531,17 +661,28 @@ begin
   if trim(coalesce(p_competition_id, '')) = ''
      or p_match_number <= 0
      or p_set_number <= 0
+     or coalesce(p_team_number, 0) < 0
+     or coalesce(p_kind, 'scouting') not in ('scouting', 'super')
      or p_match_level not in ('qm', 'ef', 'qf', 'sf', 'f') then
     raise exception 'Invalid match assignment';
   end if;
+  if coalesce(p_kind, 'scouting') = 'super'
+     and (v_assignee.role <> 'Strategy' or coalesce(p_team_number, 0) <= 0) then
+    raise exception 'Super Scouting is assigned to a Strategy user, for one robot';
+  end if;
   if p_assigned then
     insert into public.match_assignments(
-      assigned_to, competition_id, match_level, set_number, match_number, assigned_by
+      assigned_to, competition_id, match_level, set_number, match_number,
+      assigned_by, team_number, kind
     ) values (
-      p_assigned_to, p_competition_id, p_match_level, p_set_number, p_match_number, p_requester_id
+      p_assigned_to, p_competition_id, p_match_level, p_set_number, p_match_number,
+      p_requester_id, coalesce(p_team_number, 0), coalesce(p_kind, 'scouting')
     )
     on conflict (assigned_to, competition_id, match_level, set_number, match_number)
-    do update set assigned_by = excluded.assigned_by, assigned_at = now();
+    do update set assigned_by = excluded.assigned_by,
+                  team_number = excluded.team_number,
+                  kind = excluded.kind,
+                  assigned_at = now();
   else
     delete from public.match_assignments a
     where a.assigned_to = p_assigned_to
@@ -566,7 +707,9 @@ returns table(
   competition_id text,
   match_level text,
   set_number integer,
-  match_number integer
+  match_number integer,
+  team_number integer,
+  kind text
 )
 language plpgsql
 security definer
@@ -580,7 +723,8 @@ begin
     raise exception 'Invalid account credentials';
   end if;
   return query
-  select a.competition_id, a.match_level, a.set_number, a.match_number
+  select a.competition_id, a.match_level, a.set_number, a.match_number,
+         a.team_number, a.kind
   from public.match_assignments a
   where a.assigned_to = p_user_id
   order by a.competition_id, a.match_level, a.set_number, a.match_number;
@@ -596,7 +740,9 @@ returns table(
   competition_id text,
   match_level text,
   set_number integer,
-  match_number integer
+  match_number integer,
+  team_number integer,
+  kind text
 )
 language plpgsql
 security definer
@@ -618,7 +764,8 @@ begin
     raise exception 'The selected user is not a member of your team';
   end if;
   return query
-  select a.competition_id, a.match_level, a.set_number, a.match_number
+  select a.competition_id, a.match_level, a.set_number, a.match_number,
+         a.team_number, a.kind
   from public.match_assignments a
   where a.assigned_to = p_assigned_to
   order by a.competition_id, a.match_level, a.set_number, a.match_number;
@@ -689,7 +836,7 @@ $$;
 revoke all on function public.leader_update_team_role_codes(text, text, text, text)
   from public;
 revoke all on function public.leader_team_members(text, text) from public;
-revoke all on function public.leader_set_match_assignment(text, text, text, text, text, integer, integer, boolean)
+revoke all on function public.leader_set_match_assignment(text, text, text, text, text, integer, integer, boolean, integer, text)
   from public;
 revoke all on function public.my_match_assignments(text, text) from public;
 revoke all on function public.leader_member_match_assignments(text, text, text)
@@ -700,7 +847,7 @@ grant execute on function public.leader_update_team_role_codes(text, text, text,
   to anon, authenticated;
 grant execute on function public.leader_team_members(text, text)
   to anon, authenticated;
-grant execute on function public.leader_set_match_assignment(text, text, text, text, text, integer, integer, boolean)
+grant execute on function public.leader_set_match_assignment(text, text, text, text, text, integer, integer, boolean, integer, text)
   to anon, authenticated;
 grant execute on function public.my_match_assignments(text, text)
   to anon, authenticated;
@@ -720,6 +867,7 @@ where routine_schema = 'public'
     'delete_scouting_record',
     'delete_super_scouting_record',
     'create_competition',
+    'leader_save_quals',
     'leader_update_team_role_codes',
     'leader_team_members',
     'leader_set_match_assignment',

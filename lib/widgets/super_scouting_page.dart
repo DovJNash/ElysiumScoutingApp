@@ -3,24 +3,33 @@ import 'package:uuid/uuid.dart';
 
 import '../models/scouting_form_config.dart';
 import '../models/super_scouting_entry.dart';
+import '../models/super_scouting_v5.dart';
 import '../models/team_model.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
 import '../services/locale_service.dart';
+import '../models/user_model.dart';
+import '../services/match_assignment_service.dart';
+import '../services/schedule_service.dart';
 import '../services/sync_service.dart';
+import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
-import 'field_diagram_picker.dart';
 import 'localized_text.dart';
 import 'responsive_counter_pad.dart';
 import 'team_picker.dart';
 
-/// Super Scouting form (team picker -> text form -> submit) for one fixed
-/// competition. Used as a tab by the Leader, the same form the Strategy role
-/// fills in on its own "Super Scouting" tab.
+/// Super Scouting for one fixed competition: match (heat) -> robot of that
+/// match -> form -> submit. The matches a Leader assigned to this Super
+/// Scout are listed first. Used as a tab by the Leader and by the Strategy
+/// role.
+///
+/// [onExit] is called by the match list's back button (e.g. to return to the
+/// competition list); it does nothing by default.
 class SuperScoutingPage extends StatefulWidget {
   final CompetitionInfo competition;
-  const SuperScoutingPage({super.key, required this.competition});
+  final VoidCallback? onExit;
+  const SuperScoutingPage({super.key, required this.competition, this.onExit});
 
   @override
   State<SuperScoutingPage> createState() => _SuperScoutingPageState();
@@ -28,69 +37,192 @@ class SuperScoutingPage extends StatefulWidget {
 
 class _SuperScoutingPageState extends State<SuperScoutingPage>
     with AutomaticKeepAliveClientMixin {
+  TbaMatch? _match;
   TeamInfo? _team;
   DateTime? _startedAt;
-  bool _submitting = false;
-  int _autoShotBand = 0;
-  int _autoDeliveredBand = 0;
-  int _intakeSpeed = 5;
-  bool _canShootWhileMoving = false;
-  bool _canClimb = false;
-  String _autoExitPath = 'None';
-  String _climbLevel = 'L1';
-  int _climbTimeSeconds = 0;
 
-  final Map<String, TextEditingController> _c = {
-    for (final f in SuperScoutingFormConfig.fields)
-      f.key: TextEditingController(),
-  };
+  List<TbaMatch> _matches = [];
+  List<MatchAssignment> _assignments = [];
+  bool _loadingMatches = true;
+  bool _submitting = false;
+  SuperV5Data _form = SuperV5Data();
+
+  final _shootingNote = TextEditingController();
+  final _defensiveNote = TextEditingController();
+  final _facesDefenseNote = TextEditingController();
+  final _brokeNote = TextEditingController();
 
   // Keeps what has been typed when the user switches to another tab.
   @override
   bool get wantKeepAlive => true;
 
   @override
+  void initState() {
+    super.initState();
+    TbaService.instance.refreshTick.addListener(_loadMatches);
+    _loadMatches();
+  }
+
+  @override
   void didUpdateWidget(covariant SuperScoutingPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.competition.id != widget.competition.id) {
-      // Another event was chosen: never carry the old team / text over.
+      // Another event was chosen: never carry the old match / answers over.
       _clearForm();
       _team = null;
+      _match = null;
+      _loadMatches();
     }
+  }
+
+  Future<void> _loadMatches() async {
+    final competitionId = widget.competition.id;
+    setState(() => _loadingMatches = true);
+    List<TbaMatch> matches;
+    try {
+      matches = await ScheduleService.instance.matchesFor(competitionId);
+    } catch (_) {
+      matches = await ScheduleService.instance.cachedMatchesFor(competitionId);
+    }
+    var assignments = <MatchAssignment>[];
+    if (AuthService.instance.currentUser?.role != UserRole.leader) {
+      try {
+        assignments =
+            await MatchAssignmentService.instance.loadMine(refresh: true);
+      } catch (_) {
+        try {
+          assignments = await MatchAssignmentService.instance.loadMine();
+        } catch (_) {}
+      }
+    }
+    if (!mounted || competitionId != widget.competition.id) return;
+    setState(() {
+      _matches = matches;
+      _assignments = assignments
+          .where((a) => a.competitionId == competitionId && a.isSuper)
+          .toList();
+      _loadingMatches = false;
+    });
+  }
+
+  MatchAssignment? _assignmentFor(TbaMatch match) {
+    for (final a in _assignments) {
+      if (a.matches(
+        competitionId: widget.competition.id,
+        matchLevel: match.matchLevel,
+        setNumber: match.setNumber,
+        matchNumber: match.matchNumber,
+      )) {
+        return a;
+      }
+    }
+    return null;
+  }
+
+  /// Robots of [match] this account already wrote a report for.
+  Set<int> _doneIn(TbaMatch match) {
+    final me = AuthService.instance.currentUser?.id;
+    return {
+      for (final e in DataRepository.instance.superScouting)
+        if (e.scouterId == me &&
+            e.competition == widget.competition.id &&
+            e.isForMatch(
+              matchLevel: match.matchLevel,
+              matchSet: match.setNumber,
+              matchNumber: match.matchNumber,
+            ))
+          e.teamNum,
+    };
+  }
+
+  TeamInfo _teamInfo(int number) =>
+      widget.competition.teams.where((t) => t.number == number).firstOrNull ??
+      TeamInfo.unlisted(number);
+
+  void _startForm(TeamInfo team) => setState(() {
+        _clearForm(); // never carry the previous robot's answers over
+        _team = team;
+        _startedAt = DateTime.now();
+      });
+
+  /// No schedule loaded (e.g. offline): type the qualification number and
+  /// pick the robot from every team of the competition.
+  Future<void> _enterMatchManually() async {
+    final controller = TextEditingController();
+    final number = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Qualification match number'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(hintText: 'e.g. 12'),
+          onSubmitted: (v) => Navigator.of(context).pop(int.tryParse(v)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () =>
+                Navigator.of(context).pop(int.tryParse(controller.text)),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (number == null || number <= 0 || !mounted) return;
+    setState(
+      () => _match = TbaMatch(
+        key: '${widget.competition.id}_qm$number',
+        competitionKey: widget.competition.id,
+        matchLevel: 'qm',
+        matchNumber: number,
+        setNumber: 1,
+        redTeams: const [],
+        blueTeams: const [],
+        scheduledAt: null,
+        redScore: null,
+        blueScore: null,
+      ),
+    );
   }
 
   @override
   void dispose() {
-    for (final c in _c.values) {
-      c.dispose();
-    }
+    TbaService.instance.refreshTick.removeListener(_loadMatches);
+    _shootingNote.dispose();
+    _defensiveNote.dispose();
+    _facesDefenseNote.dispose();
+    _brokeNote.dispose();
     super.dispose();
   }
 
   void _clearForm() {
-    for (final c in _c.values) {
-      c.clear();
-    }
-    _autoShotBand = 0;
-    _autoDeliveredBand = 0;
-    _intakeSpeed = 5;
-    _canShootWhileMoving = false;
-    _canClimb = false;
-    _autoExitPath = 'None';
-    _climbLevel = 'L1';
-    _climbTimeSeconds = 0;
+    _form = SuperV5Data();
+    _shootingNote.clear();
+    _defensiveNote.clear();
+    _facesDefenseNote.clear();
+    _brokeNote.clear();
   }
 
   Future<void> _submit() async {
-    if (_submitting || _team == null) return;
+    if (_submitting || _team == null || _match == null) return;
     final user = AuthService.instance.currentUser!;
     final comp = widget.competition;
     final team = _team!;
+    final match = _match!;
 
     final uniqueKey = SuperScoutingEntry.buildUniqueKey(
       competition: comp.id,
       teamNum: team.number,
       scouterId: user.id,
+      matchLevel: match.matchLevel,
+      matchSet: match.setNumber,
+      matchNumber: match.matchNumber,
     );
     final exists = DataRepository.instance.superScouting.any(
       (e) => e.uniqueKey == uniqueKey,
@@ -100,7 +232,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
         context,
         title: 'Report already exists',
         message:
-            'You already wrote a Super Scouting report for Team ${team.number} at this event. Replace it?',
+            'You already wrote a Super Scouting report for Team ${team.number} in ${match.title}. Replace it?',
         confirmLabel: 'Replace',
       );
       if (!overwrite) return;
@@ -110,14 +242,15 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     final duration = _startedAt == null
         ? 90
         : DateTime.now().difference(_startedAt!).inSeconds.clamp(5, 3600);
-    String t(String k) => _c[k]!.text.trim();
-    final autoNotes = [
-      t('auto'),
-      'Fuel shot range: ${ScoutingFormConfig.fuelDescription(_autoShotBand)}',
-      'Fuel delivered range: ${ScoutingFormConfig.fuelDescription(_autoDeliveredBand)}',
-    ].where((note) => note.isNotEmpty).join('\n');
-    final movingNotes = t('shootingWhileMoving');
-    final climbNotes = t('climbCapability');
+    final form = _form
+      ..shootingNote = _shootingNote.text
+      ..defensiveNote = _defensiveNote.text
+      ..facesDefenseNote = _facesDefenseNote.text
+      ..brokeNote = _brokeNote.text
+      ..matchLevel = match.matchLevel
+      ..matchSet = match.setNumber
+      ..matchNumber = match.matchNumber;
+    final legacy = form.legacyColumns();
 
     final entry = SuperScoutingEntry(
       id: const Uuid().v4(),
@@ -126,28 +259,22 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       scouterId: user.id,
       scouterName: user.name,
       teamNum: team.number,
-      auto: autoNotes,
-      autoExitPath: _autoExitPath,
-      bps: t('bps'),
-      shootingLimits: t('shootingLimits'),
-      missPercent: t('missPercent'),
-      intakeSpeed:
-          '${_intakeSpeed}/10: ${ScoutingFormConfig.speedDescriptions[_intakeSpeed - 1]}'
-          '${t('intakeSpeed').isEmpty ? '' : '\n${t('intakeSpeed')}'}',
-      robotCap: t('RobotCap'),
-      robotLimits: t('robotLimits'),
-      driverSkills: t('driverSkills'),
-      penalties: t('penalties'),
-      bumpSpeed: t('bumpSpeed'),
-      driverTechnique: t('DriverTechnique'),
-      defenceStyle: t('defenceStyle'),
-      shootingWhileMoving:
-          'Can shoot while moving: ${_canShootWhileMoving ? 'Yes' : 'No'}'
-          '${movingNotes.isEmpty ? '' : '\n$movingNotes'}',
-      climbCapability: _canClimb
-          ? 'Yes, $_climbLevel; climb time: ${_climbTimeSeconds}s'
-              '${climbNotes.isEmpty ? '' : '\n$climbNotes'}'
-          : 'No${climbNotes.isEmpty ? '' : '\n$climbNotes'}',
+      auto: legacy['auto']!,
+      autoExitPath: legacy['autoExitPath']!,
+      bps: legacy['bps']!,
+      shootingLimits: legacy['shootingLimits']!,
+      missPercent: legacy['missPercent']!,
+      intakeSpeed: legacy['intakeSpeed']!,
+      robotCap: legacy['RobotCap']!,
+      robotLimits: legacy['robotLimits']!,
+      driverSkills: legacy['driverSkills']!,
+      penalties: legacy['penalties']!,
+      bumpSpeed: legacy['bumpSpeed']!,
+      driverTechnique: legacy['DriverTechnique']!,
+      defenceStyle: legacy['defenceStyle']!,
+      shootingWhileMoving: legacy['shootingWhileMoving']!,
+      climbCapability: legacy['climbCapability']!,
+      v5Data: form.encode(),
       durationSeconds: duration,
       createdAt: DateTime.now().toUtc().toIso8601String(),
       isSynced: false,
@@ -160,6 +287,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
 
     _clearForm();
     if (!mounted) return;
+    // Back to the robots of the same match, ready for the next one.
     setState(() {
       _submitting = false;
       _team = null;
@@ -168,7 +296,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       SnackBar(
         content: Text(
           synced
-              ? 'Super Scouting for Team ${team.number} saved & synced!'
+              ? 'Super Scouting for Team ${team.number} (${match.title}) saved & synced!'
               : 'Saved on this device. It will upload when internet returns.',
         ),
       ),
@@ -179,17 +307,18 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   Widget build(BuildContext context) {
     super.build(context); // required by AutomaticKeepAliveClientMixin
     final theme = Theme.of(context);
+    if (_match == null) return _matchList();
     if (_team == null) {
-      return TeamPicker(
-        competition: widget.competition,
-        accent: Elysium.primary,
-        onBack: () {},
-        onSelected: (t) => setState(() {
-          _clearForm(); // never carry the previous team's text over
-          _team = t;
-          _startedAt = DateTime.now();
-        }),
-      );
+      if (_match!.allTeams.isEmpty) {
+        // Match typed by hand: any team of the competition.
+        return TeamPicker(
+          competition: widget.competition,
+          accent: Elysium.primary,
+          onBack: () => setState(() => _match = null),
+          onSelected: _startForm,
+        );
+      }
+      return _robotPicker(_match!);
     }
 
     final team = _team!;
@@ -212,7 +341,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${team.number} (${team.name})',
+                  '${_match!.title} • ${team.number} (${team.name})',
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
@@ -227,12 +356,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              ...SuperScoutingFormConfig.fields.map(
-                (f) => Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: _field(f),
-                ),
-              ),
+              ..._formFields(),
               const SizedBox(height: 4),
               SizedBox(
                 height: 52,
@@ -253,110 +377,357 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     );
   }
 
-  Widget _field(SuperScoutingFieldSchema field) {
-    switch (field.key) {
-      case 'auto':
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// Step 1: the matches (heats); this Super Scout's assigned ones first.
+  Widget _matchList() {
+    if (_loadingMatches) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final assigned = _matches.where((m) => _assignmentFor(m) != null).toList();
+    return ListenableBuilder(
+      listenable: DataRepository.instance,
+      builder: (context, _) => RefreshIndicator(
+        onRefresh: _loadMatches,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
           children: [
-            _notesField(field),
-            const SizedBox(height: 12),
-            _fuelSlider(
-              'Autonomous fuels shot (range)',
-              _autoShotBand,
-              (value) => setState(() => _autoShotBand = value),
+            Row(
+              children: [
+                if (widget.onExit != null)
+                  IconButton(
+                    tooltip: 'Back',
+                    onPressed: widget.onExit,
+                    icon: const Icon(Icons.arrow_back_rounded),
+                  ),
+                Expanded(
+                  child: SectionTitle(
+                    widget.competition.name,
+                    subtitle: 'Choose the match you are watching',
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            _fuelSlider(
-              'Autonomous fuels delivered (range)',
-              _autoDeliveredBand,
-              (value) => setState(() => _autoDeliveredBand = value),
-            ),
-          ],
-        );
-      case 'autoExitPath':
-        return FieldDiagramPicker(
-          title: field.label,
-          value: _autoExitPath,
-          options: ScoutingFormConfig.exitPaths,
-          pathMode: true,
-          onChanged: (value) => setState(() => _autoExitPath = value),
-        );
-      case 'intakeSpeed':
-        return _ratingSlider(
-          'How fast was the intake?',
-          _intakeSpeed,
-          ScoutingFormConfig.speedDescriptions,
-          (value) => setState(() => _intakeSpeed = value),
-          min: 1,
-          controllerField: field,
-        );
-      case 'shootingWhileMoving':
-        return Column(
-          children: [
-            _yesNo(
-              'Can the robot shoot while moving?',
-              _canShootWhileMoving,
-              (value) => setState(() => _canShootWhileMoving = value),
-            ),
-            const SizedBox(height: 8),
-            _notesField(field),
-          ],
-        );
-      case 'climbCapability':
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _yesNo(
-              'Did the robot climb?',
-              _canClimb,
-              (value) => setState(() => _canClimb = value),
-            ),
-            if (_canClimb) ...[
-              const SizedBox(height: 8),
-              const Text('Climb level',
-                  style: TextStyle(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              _chipGroup(
-                const ['L1', 'L2', 'L3'],
-                _climbLevel,
-                (value) => setState(() => _climbLevel = value),
-              ),
-              const SizedBox(height: 8),
-              ResponsiveCounterPad(
-                label: 'Climb time (seconds)',
-                value: _climbTimeSeconds,
-                accentColor: Elysium.accent,
-                extraDeltas: const [-5, 5],
-                onChanged: (value) => setState(() => _climbTimeSeconds = value),
-              ),
+            const SizedBox(height: 10),
+            if (_matches.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  'No match schedule is available for this competition yet.',
+                  style: TextStyle(color: Elysium.muted),
+                ),
+              )
+            else ...[
+              if (assigned.isNotEmpty) ...[
+                const Text(
+                  'Your assigned matches',
+                  style: TextStyle(fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 8),
+                for (final m in assigned) _matchTile(m),
+                const SizedBox(height: 12),
+                const Text(
+                  'All matches',
+                  style: TextStyle(fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 8),
+              ],
+              for (final m in _matches) _matchTile(m),
             ],
             const SizedBox(height: 8),
-            _notesField(field),
+            TextButton.icon(
+              onPressed: _enterMatchManually,
+              icon: const Icon(Icons.edit_rounded),
+              label: const Text('Match not listed? Enter its number'),
+            ),
           ],
-        );
-      default:
-        return _notesField(field);
-    }
+        ),
+      ),
+    );
   }
 
-  Widget _notesField(SuperScoutingFieldSchema field) => TextField(
-        controller: _c[field.key],
-        maxLines: field.maxLines,
+  Widget _matchTile(TbaMatch match) {
+    final assignment = _assignmentFor(match);
+    final done = _doneIn(match);
+    final total = match.allTeams.length;
+    final assignedText = assignment == null
+        ? ''
+        : '\nAssigned robot: ${assignment.teamNumber}';
+    return ElysiumCard(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        leading: assignment == null
+            ? null
+            : const Icon(Icons.star_rounded, color: Elysium.warning),
+        title: Text(
+          match.title,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        subtitle: Text(
+          'Red: ${match.redTeams.join(', ')}  •  '
+          'Blue: ${match.blueTeams.join(', ')}$assignedText',
+        ),
+        trailing: done.isEmpty
+            ? const Icon(Icons.chevron_right_rounded)
+            : Text(
+                '${done.length}/$total',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color:
+                      done.length >= total ? Elysium.success : Elysium.primary,
+                ),
+              ),
+        onTap: () => setState(() => _match = match),
+      ),
+    );
+  }
+
+  /// Step 2: the six robots of the chosen match.
+  Widget _robotPicker(TbaMatch match) {
+    final assignment = _assignmentFor(match);
+    Widget robot(int number, Color color, Set<int> done) {
+      final team = _teamInfo(number);
+      final isAssigned = assignment?.teamNumber == number;
+      final notes = [
+        if (isAssigned) 'Your assigned robot',
+        if (match.surrogateTeams.contains(number)) 'Surrogate',
+      ];
+      return ElysiumCard(
+        margin: const EdgeInsets.only(bottom: 8),
+        child: ListTile(
+          shape: RoundedRectangleBorder(
+            side: BorderSide(
+              color: isAssigned ? Elysium.warning : color,
+              width: isAssigned ? 2 : 1,
+            ),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          leading: TeamLogo(team: team, size: 36),
+          title: Text(
+            '${team.number}  ${team.name}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          subtitle: notes.isEmpty ? null : Text(notes.join(' • ')),
+          trailing: done.contains(number)
+              ? const Icon(Icons.check_circle_rounded, color: Elysium.success)
+              : const Icon(Icons.chevron_right_rounded),
+          onTap: () => _startForm(team),
+        ),
+      );
+    }
+
+    Widget alliance(String label, List<int> numbers, Color color, Set<int> done) =>
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              label,
+              style: TextStyle(color: color, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 6),
+            for (final number in numbers) robot(number, color, done),
+          ],
+        );
+
+    return ListenableBuilder(
+      listenable: DataRepository.instance,
+      builder: (context, _) {
+        final done = _doneIn(match);
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Back',
+                  onPressed: () => setState(() => _match = null),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+                Expanded(
+                  child: SectionTitle(
+                    match.title,
+                    subtitle: 'Choose the robot to Super Scout',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            alliance(
+              'Red alliance',
+              match.redTeams,
+              const Color(0xFFD32F2F),
+              done,
+            ),
+            const SizedBox(height: 8),
+            alliance(
+              'Blue alliance',
+              match.blueTeams,
+              const Color(0xFF1E5BD8),
+              done,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  static const Widget _gap = SizedBox(height: 14);
+
+  List<Widget> _formFields() {
+    final f = _form;
+    return [
+      _yesNo(
+        'Does the robot shoot?',
+        f.shooting,
+        (value) => setState(() => f.shooting = value),
+      ),
+      if (f.shooting) ...[
+        _gap,
+        _sliderCard(
+          'Shooting rate (balls per second)',
+          f.bps,
+          SuperScoutingV5Config.bpsDescriptions,
+          (v) => setState(() => f.bps = v),
+        ),
+        _gap,
+        _sliderCard(
+          'Shooting accuracy',
+          f.accuracy,
+          SuperScoutingV5Config.accuracyDescriptions,
+          (v) => setState(() => f.accuracy = v),
+        ),
+        _gap,
+        _sliderCard(
+          'Shooting while moving',
+          f.shootingWhileMoving,
+          SuperScoutingV5Config.movingShotDescriptions,
+          (v) => setState(() => f.shootingWhileMoving = v),
+        ),
+        const SizedBox(height: 8),
+        _noteField(
+          _shootingNote,
+          'Shooting details (optional)',
+          'In a sentence: mechanism, range, anything unusual...',
+        ),
+      ],
+      _gap,
+      _sliderCard(
+        'Collection speed',
+        f.collectionSpeed,
+        SuperScoutingV5Config.collectionDescriptions,
+        (v) => setState(() => f.collectionSpeed = v),
+      ),
+      _gap,
+      _yesNo(
+        'Does the robot climb?',
+        f.climbing,
+        (value) => setState(() => f.climbing = value),
+      ),
+      if (f.climbing) ...[
+        const SizedBox(height: 8),
+        ElysiumCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Climb level',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              _chipGroup(
+                ScoutingFormConfig.climbLevels,
+                f.climbLevel,
+                (value) => setState(() => f.climbLevel = value),
+              ),
+            ],
+          ),
+        ),
+      ],
+      _gap,
+      ResponsiveCounterPad(
+        label: 'Times the robot emptied its container',
+        value: f.containerEmptied,
+        accentColor: Elysium.accent,
+        onChanged: (v) => setState(() => f.containerEmptied = v),
+      ),
+      _gap,
+      _yesNo(
+        'Does the robot switch to a defensive role?',
+        f.defensiveRole,
+        (value) => setState(() => f.defensiveRole = value),
+      ),
+      if (f.defensiveRole) ...[
+        const SizedBox(height: 8),
+        _noteField(
+          _defensiveNote,
+          'How does it play defense?',
+          'In a sentence or two: when it switches and how effective it is...',
+        ),
+      ],
+      _gap,
+      _yesNo(
+        'Does the robot face defense?',
+        f.facesDefense,
+        (value) => setState(() => f.facesDefense = value),
+      ),
+      if (f.facesDefense) ...[
+        const SizedBox(height: 8),
+        _noteField(
+          _facesDefenseNote,
+          'How does it deal with defense?',
+          'In a sentence or two: does it get stuck, escape, adapt...',
+        ),
+      ],
+      _gap,
+      _sliderCard(
+        'How is the robot driving?',
+        f.driving,
+        SuperScoutingV5Config.drivingDescriptions,
+        (v) => setState(() => f.driving = v),
+      ),
+      _gap,
+      _yesNo(
+        'Did the robot break?',
+        f.broke,
+        (value) => setState(() => f.broke = value),
+      ),
+      if (f.broke) ...[
+        const SizedBox(height: 8),
+        _noteField(
+          _brokeNote,
+          'What broke?',
+          'In a sentence: what failed and when...',
+        ),
+      ],
+      _gap,
+    ];
+  }
+
+  Widget _noteField(
+    TextEditingController controller,
+    String label,
+    String hint,
+  ) =>
+      TextField(
+        controller: controller,
+        maxLines: 2,
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(
-          labelText: LocaleService.instance.text(field.label),
-          hintText: LocaleService.instance.text(field.hint),
+          labelText: LocaleService.instance.text(label),
+          hintText: LocaleService.instance.text(hint),
           alignLabelWithHint: true,
         ),
       );
 
-  Widget _fuelSlider(
+  /// 1-5 slider with the explanation of the chosen value.
+  Widget _sliderCard(
     String label,
     int value,
+    List<String> descriptions,
     ValueChanged<int> onChanged,
   ) {
-    final description = ScoutingFormConfig.fuelDescription(value);
+    final description = descriptions[(value - 1).clamp(0, 4)];
     return ElysiumCard(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -371,7 +742,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
                 ),
               ),
               Text(
-                '$value / 10',
+                '$value / 5',
                 style: const TextStyle(
                   color: Elysium.primary,
                   fontWeight: FontWeight.w900,
@@ -381,53 +752,15 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           ),
           Slider(
             value: value.toDouble(),
-            min: 0,
-            max: 10,
-            divisions: 10,
+            min: 1,
+            max: 5,
+            divisions: 4,
             label: '$value',
             onChanged: (next) => onChanged(next.round()),
           ),
-          Text(
-            LocaleService.instance.text(description),
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-          ),
+          Text(LocaleService.instance.text(description)),
         ],
       ),
-    );
-  }
-
-  Widget _ratingSlider(
-    String label,
-    int value,
-    List<String> descriptions,
-    ValueChanged<int> onChanged, {
-    int min = 0,
-    required SuperScoutingFieldSchema controllerField,
-  }) {
-    final description = descriptions[value - min];
-    return Column(
-      children: [
-        ElysiumCard(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
-              Slider(
-                value: value.toDouble(),
-                min: min.toDouble(),
-                max: (min + descriptions.length - 1).toDouble(),
-                divisions: descriptions.length - 1,
-                label: '$value',
-                onChanged: (next) => onChanged(next.round()),
-              ),
-              Text(LocaleService.instance.text(description)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        _notesField(controllerField),
-      ],
     );
   }
 
@@ -451,9 +784,8 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
                     onSelected: (_) => onChanged(option),
                     showCheckmark: false,
                     selectedColor: theme.colorScheme.primary,
-                    backgroundColor: dark
-                        ? const Color(0xFF243A56)
-                        : Elysium.surface2,
+                    backgroundColor:
+                        dark ? const Color(0xFF243A56) : Elysium.surface2,
                     labelStyle: TextStyle(
                       color: value == option
                           ? theme.colorScheme.onPrimary

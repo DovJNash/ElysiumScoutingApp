@@ -6,24 +6,32 @@ import '../models/scouting_entry.dart';
 import '../models/scouting_form_config.dart';
 import '../models/scouting_v4.dart';
 import '../models/team_model.dart';
+import '../services/app_navigation.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
 import '../services/sync_service.dart';
 import '../theme/elysium_theme.dart';
 import '../widgets/entry_detail_dialog.dart';
+import '../widgets/home_button.dart';
 import '../widgets/my_submissions_sheet.dart';
 import '../widgets/responsive_counter_pad.dart';
 import '../widgets/sync_status_badge.dart';
+import '../widgets/tba_refresh_button.dart';
 import '../widgets/team_picker.dart';
 import '../services/locale_service.dart';
 import '../widgets/match_schedule_page.dart';
 import '../widgets/localized_text.dart';
+import '../widgets/assigned_match_card.dart';
 import '../widgets/start_position_picker.dart';
 import '../widgets/profile_page.dart';
 import '../services/match_assignment_service.dart';
+import '../services/tba_service.dart';
 
 class ScouterHomeScreen extends StatefulWidget {
-  const ScouterHomeScreen({super.key});
+  /// Inside another role's screen (the Strategy "Match Scouting" tab): no
+  /// app bar and no own back-button handling.
+  final bool embedded;
+  const ScouterHomeScreen({super.key, this.embedded = false});
 
   @override
   State<ScouterHomeScreen> createState() => _ScouterHomeScreenState();
@@ -35,6 +43,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
   TeamInfo? _team;
   final List<MatchAssignment> _myAssignments = [];
   MatchAssignment? _selectedAssignment;
+  TbaMatch? _pickedMatch;
   int _year = 2027;
   bool _loadingCompetitions = true;
   String? _assignmentError;
@@ -44,10 +53,13 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
 
   final _matchController = TextEditingController();
   final _notesController = TextEditingController();
+  final _foulsController = TextEditingController();
 
   bool _robotShowed = true;
   String _startZone = '';
   AutoV4 _auto = AutoV4();
+  TeleopPhaseV4 _transition = TeleopPhaseV4(active: true);
+  String _fouls = '';
   List<TeleopPhaseV4> _activePhases = _newActivePhases();
   List<TeleopPhaseV4> _inactivePhases = _newInactivePhases();
   EndgameV4 _endgame = EndgameV4();
@@ -62,7 +74,35 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
   @override
   void initState() {
     super.initState();
+    AppNavigation.homeRequests.addListener(_onHomeRequested);
+    TbaService.instance.refreshTick.addListener(_onTbaRefreshed);
     _loadCompetitions();
+  }
+
+  /// Home button: back to the competition list (not to the login screen).
+  Future<void> _onHomeRequested() async {
+    if (!mounted) return;
+    if (_team != null) {
+      final leave = await confirmDialog(
+        context,
+        title: 'Leave this form?',
+        message: 'The answers you entered for this match will be lost.',
+        confirmLabel: 'Leave',
+      );
+      if (!leave || !mounted) return;
+    }
+    setState(() {
+      _team = null;
+      _competition = null;
+      _selectedAssignment = null;
+      _pickedMatch = null;
+      _step = 0;
+    });
+  }
+
+  /// "Refresh TBA data" button: load the competitions (and teams) again.
+  void _onTbaRefreshed() {
+    if (mounted) _loadCompetitions();
   }
 
   bool get _limitedToAssignments =>
@@ -74,9 +114,12 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     String? assignmentError;
     if (_limitedToAssignments) {
       try {
-        assignments = await MatchAssignmentService.instance.loadMine(
+        assignments = (await MatchAssignmentService.instance.loadMine(
           refresh: true,
-        );
+        ))
+            // Super Scouting assignments belong to the Super Scouting tab.
+            .where((a) => !a.isSuper)
+            .toList();
       } catch (error) {
         assignmentError = error.toString().replaceFirst('Exception: ', '');
       }
@@ -117,8 +160,11 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
 
   @override
   void dispose() {
+    AppNavigation.homeRequests.removeListener(_onHomeRequested);
+    TbaService.instance.refreshTick.removeListener(_onTbaRefreshed);
     _matchController.dispose();
     _notesController.dispose();
+    _foulsController.dispose();
     super.dispose();
   }
 
@@ -127,9 +173,12 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     _startedAt = DateTime.now();
     _matchController.clear();
     _notesController.clear();
+    _foulsController.clear();
     _robotShowed = true;
     _startZone = '';
     _auto = AutoV4();
+    _transition = TeleopPhaseV4(active: true);
+    _fouls = '';
     _activePhases = _newActivePhases();
     _inactivePhases = _newInactivePhases();
     _endgame = EndgameV4();
@@ -158,13 +207,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
   int get _matchSet =>
       _limitedToAssignments ? _selectedAssignment?.setNumber ?? 1 : 1;
 
-  MatchAssignment? _firstAssignedMatch(String competitionId) {
-    for (final assignment in _myAssignments) {
-      if (assignment.competitionId == competitionId) return assignment;
-    }
-    return null;
-  }
-
   void _warn(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(LocaleService.instance.text(message))),
@@ -191,15 +233,49 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
         _warn('Tap the robot starting position on the field image.');
         return;
       }
+      _warnIfAlreadySubmitted();
     }
     if (_step == 1 && _auto.allianceWon == null) {
       _warn('Did the robot alliance win the autonomous period?');
       return;
     }
+    if (_step == ScoutingFormConfig.stepTitles.length - 1) {
+      if (_fouls.isEmpty) {
+        _warn('Did the robot commit any fouls?');
+        return;
+      }
+      if (_fouls == 'Yes' && _foulsController.text.trim().isEmpty) {
+        _warn('Briefly describe the fouls.');
+        return;
+      }
+    }
     if (_step < ScoutingFormConfig.stepTitles.length - 1) {
       setState(() => _step++);
     } else {
       _submit();
+    }
+  }
+
+  /// Tells the scouter right away (not only at Submit) that this match and
+  /// robot were already submitted from this account.
+  void _warnIfAlreadySubmitted() {
+    final matchNum = _matchNum;
+    final team = _team;
+    final user = AuthService.instance.currentUser;
+    if (matchNum == null || team == null || user == null) return;
+    final key = ScoutingEntry.buildUniqueKey(
+      competition: _competition!.id,
+      teamNum: team.number,
+      matchNum: matchNum,
+      matchLevel: _matchLevel,
+      matchSet: _matchSet,
+      scouterId: user.id,
+    );
+    if (DataRepository.instance.scouting.any((e) => e.uniqueKey == key)) {
+      _warn(
+        'You already submitted this match for Team ${team.number}. '
+        'Submitting again replaces your earlier form.',
+      );
     }
   }
 
@@ -212,6 +288,9 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     return ScoutingV4Data(
       startZone: _startZone,
       auto: _auto,
+      transition: _transition,
+      fouls: _fouls,
+      foulsNote: _foulsController.text,
       phases: [
         for (final active in order)
           active
@@ -335,6 +414,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) return _body();
     final user = AuthService.instance.currentUser!;
     final atRoot = _competition == null;
 
@@ -345,9 +425,11 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
+          leading: const HomeButton(),
           title: ElysiumAppBarTitle('Scouter • ${user.name}'),
           actions: [
             const SyncStatusBadge(),
+            const TbaRefreshButton(),
             IconButton(
               tooltip: 'Submitted forms',
               onPressed: () =>
@@ -365,8 +447,11 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('Match Schedule')),
-                    body: const MatchSchedulePage(filterToMyAssignments: true),
+                    appBar: AppBar(
+                      title: const Text('Match Schedule'),
+                      actions: const [HomeButton()],
+                    ),
+                    body: const MatchSchedulePage(),
                   ),
                 ),
               ),
@@ -374,22 +459,41 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
             ),
           ],
         ),
-        body: _competition == null
-            ? _competitionMenu()
-            : _team == null
-                ? TeamPicker(
-                    competition: _competition!,
-                    accent: Elysium.primary,
-                    onBack: () => setState(() => _competition = null),
-                    onSelected: (t) => setState(() {
-                      _team = t;
-                      _resetForm();
-                    }),
-                  )
-                : _wizard(),
+        body: _body(),
       ),
     );
   }
+
+  Widget _body() => _competition == null
+            ? _competitionMenu()
+            : _team == null
+                ? (_limitedToAssignments
+                    ? AssignedMatchesPage(
+                        competition: _competition!,
+                        assignments: _myAssignments
+                            .where((a) => a.competitionId == _competition!.id)
+                            .toList(),
+                        onBack: () => setState(() => _competition = null),
+                        onPick: (assignment, match) => setState(() {
+                          _selectedAssignment = assignment;
+                          _pickedMatch = match;
+                          _team = _competition!.teams
+                                  .where((t) => t.number == assignment.teamNumber)
+                                  .firstOrNull ??
+                              TeamInfo.unlisted(assignment.teamNumber);
+                          _resetForm();
+                        }),
+                      )
+                    : TeamPicker(
+                        competition: _competition!,
+                        accent: Elysium.primary,
+                        onBack: () => setState(() => _competition = null),
+                        onSelected: (t) => setState(() {
+                          _team = t;
+                          _resetForm();
+                        }),
+                      ))
+                : _wizard();
 
   Widget _competitionMenu() {
     if (_loadingCompetitions) {
@@ -403,7 +507,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
             const Expanded(child: SectionTitle('Select Competition')),
             DropdownButton<int>(
               value: _year,
-              items: const [2026, 2027]
+              items: CompetitionRepository.seasons
                   .map(
                     (year) =>
                         DropdownMenuItem(value: year, child: Text('$year')),
@@ -465,8 +569,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => setState(() {
                 _competition = comp;
-                _selectedAssignment =
-                    _limitedToAssignments ? _firstAssignedMatch(comp.id) : null;
+                _selectedAssignment = null;
+                _pickedMatch = null;
               }),
             ),
           ),
@@ -623,12 +727,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     );
   }
 
-  String _matchLabel(MatchAssignment assignment) =>
-      assignment.matchLevel == 'qm'
-          ? 'Qualification ${assignment.matchNumber}'
-          : '${assignment.matchLevel.toUpperCase()} '
-              '${assignment.setNumber}-${assignment.matchNumber}';
-
   static const Widget _gap = SizedBox(height: 14);
 
   Widget _stepBody() {
@@ -645,32 +743,14 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
   // ---------------------------------------------------------------- Pre-Match
 
   Widget _preMatchStep() {
-    final assignments = _limitedToAssignments
-        ? _myAssignments
-            .where((a) => a.competitionId == _competition!.id)
-            .toList()
-        : const <MatchAssignment>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_limitedToAssignments)
-          DropdownButtonFormField<MatchAssignment>(
-            initialValue:
-                assignments.contains(_selectedAssignment)
-                    ? _selectedAssignment
-                    : null,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Assigned match'),
-            items: assignments
-                .map(
-                  (assignment) => DropdownMenuItem(
-                    value: assignment,
-                    child: Text(_matchLabel(assignment)),
-                  ),
-                )
-                .toList(),
-            onChanged: (assignment) =>
-                setState(() => _selectedAssignment = assignment),
+        if (_limitedToAssignments && _selectedAssignment != null)
+          AssignedMatchCard(
+            assignment: _selectedAssignment!,
+            match: _pickedMatch,
+            competition: _competition!,
           )
         else
           TextField(
@@ -814,6 +894,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
             ],
           ),
         ),
+        _gap,
+        _phaseHeader('Transition · Hub active for both alliances', Elysium.accent),
+        const SizedBox(height: 8),
+        ..._activePhaseFields(_transition),
         for (var n = 0; n < order.length; n++) ...[
           _gap,
           _phaseHeader(
@@ -829,6 +913,42 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
         _phaseHeader('Endgame', Elysium.primary),
         const SizedBox(height: 8),
         ..._endgameFields(_endgame),
+        _gap,
+        _phaseHeader('Fouls', Elysium.danger),
+        const SizedBox(height: 8),
+        ElysiumCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Did the robot commit any fouls?',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              _chipGroup(
+                ScoutingFormConfig.foulAnswers,
+                _fouls,
+                (answer) => setState(() => _fouls = answer),
+              ),
+            ],
+          ),
+        ),
+        if (_fouls == 'Yes') ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _foulsController,
+            maxLines: 2,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              labelText: LocaleService.instance.text('Describe the fouls'),
+              hintText: LocaleService.instance.text(
+                'In a sentence: what happened and when...',
+              ),
+              alignLabelWithHint: true,
+            ),
+          ),
+        ],
         const SizedBox(height: 18),
         TextField(
           controller: _notesController,
@@ -901,6 +1021,22 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
             ),
           ),
         ),
+        _gap,
+        _yesNo(
+          'Did the robot play defense while the Hub was active?',
+          phase.defendedWhileActive,
+          (value) => setState(() => phase.defendedWhileActive = value),
+        ),
+        if (phase.defendedWhileActive) ...[
+          const SizedBox(height: 8),
+          _scaleSlider(
+            'How effective was the defense?',
+            phase.defenseEffectiveness,
+            5,
+            ScoutingFormConfig.defenseDescriptions,
+            (v) => setState(() => phase.defenseEffectiveness = v),
+          ),
+        ],
         _gap,
         _yesNo(
           'Did the robot face defense?',
@@ -1032,7 +1168,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     ];
   }
 
-  /// Counter for "how many balls": -1 / +1 plus -50, -20, +20, +50.
+  /// Counter for "how many balls": -1 / +1 plus -10, -5, +5, +10.
   Widget _ballsCounter(
     String label,
     int value,

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart' hide Text;
 
-import '../models/team_model.dart';
 import '../services/auth_service.dart';
+import '../models/team_model.dart';
+import '../models/user_model.dart';
 import '../services/match_assignment_service.dart';
+import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
+import 'home_button.dart';
 import 'localized_text.dart';
 
 class LeaderOperationsPage extends StatefulWidget {
@@ -23,7 +26,12 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
   List<TbaEvent> _events = [];
   TbaEvent? _event;
   List<TbaMatch> _matches = [];
-  Set<String> _assignedKeys = {};
+  /// Assigned matches of the chosen member: match key -> assignment.
+  Map<String, MatchAssignment> _assigned = {};
+
+  /// What tapping a robot assigns to a Strategy member: the match form or
+  /// the Super Scouting form. Scouters always get the match form.
+  String _kind = MatchAssignment.scouting;
   int _year = 2027;
   bool _savingCodes = false;
   bool _loadingMembers = true;
@@ -82,6 +90,16 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
       error = e;
       events = await TbaService.instance.cachedIsraeliEvents(year: _year);
     }
+    // Leader-made competitions (generated quals) can be assigned too.
+    final known = events.map((e) => e.key).toSet();
+    for (final competition in await CompetitionRepository.customCompetitions()) {
+      if (known.add(competition.id)) {
+        events = [
+          ...events,
+          TbaEvent(key: competition.id, name: competition.name),
+        ];
+      }
+    }
     if (!mounted) return;
     setState(() {
       _events = events;
@@ -102,10 +120,10 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
     Object? error;
     List<TbaMatch> matches = [];
     try {
-      matches = await TbaService.instance.matchesAtEvent(event.key);
+      matches = await ScheduleService.instance.matchesFor(event.key);
     } catch (e) {
       error = e;
-      matches = await TbaService.instance.cachedMatches(event.key);
+      matches = await ScheduleService.instance.cachedMatchesFor(event.key);
     }
     if (!mounted) return;
     setState(() {
@@ -126,10 +144,11 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
       );
       if (!mounted) return;
       setState(() {
-        _assignedKeys = assignments
-            .where((assignment) => assignment.competitionId == event.key)
-            .map(_assignmentKey)
-            .toSet();
+        _assigned = {
+          for (final assignment in assignments)
+            if (assignment.competitionId == event.key)
+              _assignmentKey(assignment): assignment,
+        };
       });
     } catch (error) {
       if (mounted) {
@@ -144,33 +163,46 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
       '${assignment.competitionId}_${assignment.matchLevel}_'
       '${assignment.setNumber}_${assignment.matchNumber}';
 
-  MatchAssignment _asAssignment(TbaEvent event, TbaMatch match) =>
+  String get _effectiveKind => _member?.role == UserRole.strategy
+      ? _kind
+      : MatchAssignment.scouting;
+
+  MatchAssignment _asAssignment(TbaEvent event, TbaMatch match, int team) =>
       MatchAssignment(
         competitionId: event.key,
         matchLevel: match.matchLevel,
         setNumber: match.setNumber,
         matchNumber: match.matchNumber,
+        teamNumber: team,
+        kind: _effectiveKind,
       );
 
-  Future<void> _setAssigned(TbaMatch match, bool assigned) async {
+  /// Tapping a robot of the match assigns it to the chosen member (as match
+  /// scouting or Super Scouting, see [_kind]); tapping the same robot with
+  /// the same kind again removes the assignment.
+  Future<void> _toggleTeam(TbaMatch match, int team) async {
     final member = _member;
     final event = _event;
     if (member == null || event == null) return;
-    final assignment = _asAssignment(event, match);
+    final assignment = _asAssignment(event, match, team);
     final key = _assignmentKey(assignment);
+    final current = _assigned[key];
+    final assign = current == null ||
+        current.teamNumber != team ||
+        current.kind != assignment.kind;
     setState(() => _error = null);
     try {
       await MatchAssignmentService.instance.setAssignment(
         member: member,
         assignment: assignment,
-        assigned: assigned,
+        assigned: assign,
       );
       if (mounted) {
         setState(() {
-          if (assigned) {
-            _assignedKeys.add(key);
+          if (assign) {
+            _assigned[key] = assignment;
           } else {
-            _assignedKeys.remove(key);
+            _assigned.remove(key);
           }
         });
       }
@@ -220,6 +252,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Leader tools'),
+            actions: const [HomeButton()],
             bottom: const TabBar(
               tabs: [
                 Tab(icon: Icon(Icons.key_rounded), text: 'Access codes'),
@@ -321,7 +354,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
             const SizedBox(width: 12),
             DropdownButton<int>(
               value: _year,
-              items: const [2026, 2027]
+              items: CompetitionRepository.seasons
                   .map(
                     (year) =>
                         DropdownMenuItem(value: year, child: Text('$year')),
@@ -375,29 +408,106 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
           )
         else ...[
           const SizedBox(height: 10),
-          const Text(
-            'Select the assigned matches. Unassigned matches remain hidden from that account.',
-          ),
-          const SizedBox(height: 8),
-          for (final match in _matches)
-            CheckboxListTile(
-              value: _assignedKeys.contains(
-                _assignmentKey(_asAssignment(_event!, match)),
-              ),
-              onChanged: (value) => _setAssigned(match, value == true),
-              title: Text(
-                match.matchLevel == 'qm'
-                    ? 'Qualification ${match.matchNumber}'
-                    : '${match.matchLevel.toUpperCase()} ${match.setNumber}-${match.matchNumber}',
-              ),
-              subtitle: Text(
-                'Red: ${match.redTeams.join(', ')} • Blue: ${match.blueTeams.join(', ')}',
-              ),
-              dense: true,
-              controlAffinity: ListTileControlAffinity.leading,
+          if (_member?.role == UserRole.strategy) ...[
+            const Text(
+              'This Strategy member can do match scouting or Super Scouting. Choose the type, then tap a robot.',
             ),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                  value: MatchAssignment.scouting,
+                  icon: Icon(Icons.sports_score_rounded),
+                  label: Text('Match scouting'),
+                ),
+                ButtonSegment(
+                  value: MatchAssignment.superScouting,
+                  icon: Icon(Icons.assignment_ind_rounded),
+                  label: Text('Super Scouting'),
+                ),
+              ],
+              selected: {_kind},
+              onSelectionChanged: (value) =>
+                  setState(() => _kind = value.first),
+            ),
+          ] else
+            const Text(
+              'Choose a match, then tap the robot this person should scout in it. Unassigned matches stay hidden from that account.',
+            ),
+          const SizedBox(height: 8),
+          for (final match in _matches) _matchTile(match),
         ],
       ],
+    );
+  }
+
+  Widget _matchTile(TbaMatch match) {
+    final event = _event!;
+    final key = _assignmentKey(_asAssignment(event, match, 0));
+    final current = _assigned[key];
+    final assigned = current?.teamNumber;
+    final title = match.title;
+    Widget alliance(String label, List<int> teams, Color color) => Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 44,
+              child: Text(
+                label,
+                style: TextStyle(color: color, fontWeight: FontWeight.w900),
+              ),
+            ),
+            for (final team in teams)
+              ChoiceChip(
+                label: Text('$team'),
+                selected: assigned == team,
+                showCheckmark: false,
+                selectedColor: color,
+                side: BorderSide(color: color),
+                labelStyle: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: assigned == team ? Colors.white : color,
+                ),
+                onSelected: (_) => _toggleTeam(match, team),
+              ),
+          ],
+        );
+    return ElysiumCard(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              if (current != null)
+                Text(
+                  current.hasTeam
+                      ? current.isSuper
+                          ? 'Super Scouts ${current.teamNumber}'
+                          : 'Scouts ${current.teamNumber}'
+                      : 'Assigned (no robot)',
+                  style: const TextStyle(
+                    color: Elysium.success,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          alliance('Red', match.redTeams, const Color(0xFFD32F2F)),
+          const SizedBox(height: 6),
+          alliance('Blue', match.blueTeams, const Color(0xFF1E5BD8)),
+        ],
+      ),
     );
   }
 

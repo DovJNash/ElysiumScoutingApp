@@ -18,7 +18,7 @@ class SqliteLocalDb extends LocalDbService {
     final path = p.join(dir, 'frc_scouting_${SupabaseConfig.projectRef}.db');
     _db = await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE scouting_local (
@@ -92,6 +92,7 @@ class SqliteLocalDb extends LocalDbService {
             defenceStyle TEXT NOT NULL,
             shootingWhileMoving TEXT NOT NULL DEFAULT '',
             climbCapability TEXT NOT NULL DEFAULT '',
+            v5Data TEXT NOT NULL DEFAULT '',
             durationSeconds INTEGER NOT NULL,
             createdAt TEXT NOT NULL,
             isSynced INTEGER NOT NULL DEFAULT 0
@@ -155,6 +156,12 @@ class SqliteLocalDb extends LocalDbService {
           await db.execute(
             'ALTER TABLE scouting_local ADD COLUMN '
             "v4Data TEXT NOT NULL DEFAULT ''",
+          );
+        }
+        if (oldVersion < 5) {
+          await db.execute(
+            'ALTER TABLE super_scouting_local ADD COLUMN '
+            "v5Data TEXT NOT NULL DEFAULT ''",
           );
         }
       },

@@ -65,6 +65,9 @@ class AutoV4 {
 
 /// One Teleop phase. [active] phases use the scoring fields, inactive phases
 /// use [action] and its follow-up. Fields of the other kind are ignored.
+///
+/// The Transition phase (right after Autonomous, the Hub is active for both
+/// alliances) is an active phase too.
 class TeleopPhaseV4 {
   final bool active;
   TeleopPhaseV4({required this.active});
@@ -76,12 +79,16 @@ class TeleopPhaseV4 {
   bool facedDefense = false;
   int defenseHandling = 3; // 1..5, how well it handled defense
 
+  /// Played defense while the Hub was active (uses [defenseEffectiveness]).
+  bool defendedWhileActive = false;
+
   // Inactive phase.
   String action = ScoutingFormConfig.inactiveActions.last; // Nothing
   int defenseEffectiveness = 3; // 1..5
   int ballsDelivered = 0;
 
-  bool get playedDefense => !active && action == 'Defense';
+  bool get playedDefense =>
+      active ? defendedWhileActive : action == 'Defense';
   bool get delivered => !active && action == 'Delivery';
 
   Map<String, dynamic> toJson() => active
@@ -92,6 +99,9 @@ class TeleopPhaseV4 {
           'collectSources': collectSources,
           'facedDefense': facedDefense,
           'defenseHandling': facedDefense ? defenseHandling : 0,
+          'playedDefense': defendedWhileActive,
+          'defenseEffectiveness':
+              defendedWhileActive ? defenseEffectiveness : 0,
         }
       : {
           'type': 'Inactive',
@@ -108,7 +118,9 @@ class TeleopPhaseV4 {
         ..ballsShot = _int(m['ballsShot'], 0)
         ..collectSources = _stringList(m['collectSources'])
         ..facedDefense = _bool(m['facedDefense'], false)
-        ..defenseHandling = _int(m['defenseHandling'], 3);
+        ..defenseHandling = _int(m['defenseHandling'], 3)
+        ..defendedWhileActive = _bool(m['playedDefense'], false)
+        ..defenseEffectiveness = _int(m['defenseEffectiveness'], 3);
     } else {
       phase
         ..action = (m['action'] ?? 'Nothing').toString()
@@ -159,16 +171,33 @@ class ScoutingV4Data {
   final String startZone;
   final AutoV4 auto;
 
+  /// The Transition phase between Autonomous and the four Teleop phases
+  /// (null in forms from before it was added).
+  final TeleopPhaseV4? transition;
+
   /// The four Teleop phases in the order they are played.
   final List<TeleopPhaseV4> phases;
   final EndgameV4 endgame;
 
+  /// "Did the robot commit any fouls?": Yes / No / Unsure ('' = not asked,
+  /// older forms). [foulsNote] describes them when the answer is Yes.
+  final String fouls;
+  final String foulsNote;
+
   const ScoutingV4Data({
     required this.startZone,
     required this.auto,
+    this.transition,
     required this.phases,
     required this.endgame,
+    this.fouls = '',
+    this.foulsNote = '',
   });
+
+  bool get committedFouls => fouls == 'Yes';
+
+  /// Transition (when present) followed by the four Teleop phases.
+  List<TeleopPhaseV4> get _allPhases => [if (transition != null) transition!, ...phases];
 
   /// `true` = Active, `false` = Inactive, then the Endgame.
   /// Alliance won autonomous: Inactive, Active, Inactive, Active, Endgame.
@@ -186,8 +215,11 @@ class ScoutingV4Data {
         'version': version,
         'startZone': startZone,
         'auto': auto.toJson(),
+        if (transition != null) 'transition': transition!.toJson(),
         'phases': phases.map((p) => p.toJson()).toList(),
         'endgame': endgame.toJson(),
+        'fouls': fouls,
+        'foulsNote': committedFouls ? foulsNote.trim() : '',
       };
 
   String encode() => json.encode(toJson());
@@ -206,6 +238,11 @@ class ScoutingV4Data {
   factory ScoutingV4Data.fromJson(Map<String, dynamic> m) => ScoutingV4Data(
         startZone: (m['startZone'] ?? '').toString(),
         auto: AutoV4.fromJson(Map<String, dynamic>.from(m['auto'] as Map? ?? {})),
+        transition: m['transition'] is Map
+            ? TeleopPhaseV4.fromJson(
+                Map<String, dynamic>.from(m['transition'] as Map),
+              )
+            : null,
         phases: [
           for (final p in (m['phases'] as List? ?? const []))
             TeleopPhaseV4.fromJson(Map<String, dynamic>.from(p as Map)),
@@ -213,6 +250,8 @@ class ScoutingV4Data {
         endgame: EndgameV4.fromJson(
           Map<String, dynamic>.from(m['endgame'] as Map? ?? {}),
         ),
+        fouls: (m['fouls'] ?? '').toString(),
+        foulsNote: (m['foulsNote'] ?? '').toString(),
       );
 
   // ---- values mirrored into the older numeric columns ----
@@ -220,7 +259,7 @@ class ScoutingV4Data {
   int get autoBallsShot => auto.moved ? auto.ballsShot : 0;
 
   int get teleopBallsShot =>
-      phases
+      _allPhases
           .where((p) => p.active && p.scored)
           .fold<int>(0, (sum, p) => sum + p.ballsShot) +
       (endgame.shot ? endgame.ballsShot : 0);
@@ -232,12 +271,12 @@ class ScoutingV4Data {
       (endgame.delivery ? endgame.ballsDelivered : 0);
 
   bool get playedDefense =>
-      phases.any((p) => p.playedDefense) || endgame.defense;
+      _allPhases.any((p) => p.playedDefense) || endgame.defense;
 
   /// Average defense effectiveness (1..5) over every defense action, else 0.
   int get defenseRating {
     final values = [
-      for (final p in phases)
+      for (final p in _allPhases)
         if (p.playedDefense) p.defenseEffectiveness,
       if (endgame.defense) endgame.defenseEffectiveness,
     ];
@@ -245,12 +284,13 @@ class ScoutingV4Data {
     return (values.reduce((a, b) => a + b) / values.length).round();
   }
 
-  bool get facedDefense => phases.any((p) => p.active && p.facedDefense);
+  bool get facedDefense =>
+      _allPhases.any((p) => p.active && p.facedDefense);
 
   /// Average handling of defense (1..5) over the phases that faced it, else 0.
   int get defenseResilience {
     final values = [
-      for (final p in phases)
+      for (final p in _allPhases)
         if (p.active && p.facedDefense) p.defenseHandling,
     ];
     if (values.isEmpty) return 0;
@@ -283,17 +323,26 @@ class ScoutingV4Data {
     rows['Alliance won autonomous'] = yn(allianceWonAuto);
     rows['Teleop order'] = sequenceLabel;
 
+    void activeRows(String head, TeleopPhaseV4 p) {
+      rows['$head · Scored'] = yn(p.scored);
+      if (p.scored) rows['$head · Balls shot'] = '${p.ballsShot}';
+      rows['$head · Collected from'] = list(p.collectSources);
+      rows['$head · Played defense'] = yn(p.defendedWhileActive);
+      if (p.defendedWhileActive) {
+        rows['$head · Defense effectiveness'] = '${p.defenseEffectiveness}/5';
+      }
+      rows['$head · Faced defense'] = yn(p.facedDefense);
+      if (p.facedDefense) {
+        rows['$head · Handling of defense'] = '${p.defenseHandling}/5';
+      }
+    }
+
+    if (transition != null) activeRows('Transition', transition!);
     for (var i = 0; i < phases.length; i++) {
       final p = phases[i];
       final head = 'Phase ${i + 1} · ${p.active ? 'Active' : 'Inactive'}';
       if (p.active) {
-        rows['$head · Scored'] = yn(p.scored);
-        if (p.scored) rows['$head · Balls shot'] = '${p.ballsShot}';
-        rows['$head · Collected from'] = list(p.collectSources);
-        rows['$head · Faced defense'] = yn(p.facedDefense);
-        if (p.facedDefense) {
-          rows['$head · Handling of defense'] = '${p.defenseHandling}/5';
-        }
+        activeRows(head, p);
       } else {
         rows['$head · Action'] = p.action;
         if (p.playedDefense) {
@@ -316,6 +365,13 @@ class ScoutingV4Data {
     }
     rows['Endgame · Climbed'] = yn(endgame.climbed);
     if (endgame.climbed) rows['Endgame · Climb level'] = endgame.climbLevel;
+    if (fouls.isNotEmpty) {
+      rows['Fouls'] = fouls;
+      if (committedFouls) {
+        rows['Fouls · Description'] =
+            foulsNote.trim().isEmpty ? '-' : foulsNote.trim();
+      }
+    }
     return rows;
   }
 }

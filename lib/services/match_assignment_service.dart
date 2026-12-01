@@ -12,18 +12,38 @@ class MatchAssignment {
   final int setNumber;
   final int matchNumber;
 
+  /// The robot the scouter watches in this match (0 = older assignments that
+  /// only named the match).
+  final int teamNumber;
+
+  /// [scouting] (the match form) or [superScouting] (the Super Scouting
+  /// form). Strategy accounts can get either; Scouters only get [scouting].
+  final String kind;
+
+  static const String scouting = 'scouting';
+  static const String superScouting = 'super';
+
   const MatchAssignment({
     required this.competitionId,
     required this.matchLevel,
     required this.setNumber,
     required this.matchNumber,
+    this.teamNumber = 0,
+    this.kind = scouting,
   });
+
+  bool get hasTeam => teamNumber > 0;
+  bool get isSuper => kind == superScouting;
 
   factory MatchAssignment.fromMap(Map<String, dynamic> row) => MatchAssignment(
         competitionId: row['competition_id'].toString(),
         matchLevel: row['match_level'].toString(),
         setNumber: (row['set_number'] as num).toInt(),
         matchNumber: (row['match_number'] as num).toInt(),
+        teamNumber: (row['team_number'] as num?)?.toInt() ?? 0,
+        kind: row['kind']?.toString() == superScouting
+            ? superScouting
+            : scouting,
       );
 
   Map<String, dynamic> toMap() => {
@@ -31,6 +51,8 @@ class MatchAssignment {
         'match_level': matchLevel,
         'set_number': setNumber,
         'match_number': matchNumber,
+        'team_number': teamNumber,
+        'kind': kind,
       };
 
   bool matches({
@@ -171,6 +193,8 @@ class MatchAssignmentService {
         'p_set_number': assignment.setNumber,
         'p_match_number': assignment.matchNumber,
         'p_assigned': assigned,
+        'p_team_number': assignment.teamNumber,
+        'p_kind': assignment.kind,
       },
     ).timeout(const Duration(seconds: 20));
     if (member.id == user.id) {

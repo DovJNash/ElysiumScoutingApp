@@ -1,3 +1,6 @@
+import '../services/locale_service.dart';
+import 'super_scouting_v5.dart';
+
 class SuperScoutingEntry {
   final String id;
   final String uniqueKey;
@@ -20,6 +23,9 @@ class SuperScoutingEntry {
   final String defenceStyle;
   final String shootingWhileMoving;
   final String climbCapability;
+
+  /// Super Scouting form V5 answers as JSON ('' for older reports).
+  final String v5Data;
   final int durationSeconds;
   final String createdAt;
   final bool isSynced;
@@ -46,17 +52,40 @@ class SuperScoutingEntry {
     required this.defenceStyle,
     this.shootingWhileMoving = '',
     this.climbCapability = '',
+    this.v5Data = '',
     required this.durationSeconds,
     required this.createdAt,
     this.isSynced = true,
   });
 
+  /// One report per competition, robot and scouter, and (since super
+  /// scouting picks a match) per match. Without a match ([matchNumber] 0)
+  /// the key is the same as in older versions.
   static String buildUniqueKey({
     required String competition,
     required int teamNum,
     required String scouterId,
-  }) =>
-      'SUPER_${competition.trim()}_${teamNum}_${scouterId.trim()}';
+    String matchLevel = 'qm',
+    int matchSet = 1,
+    int matchNumber = 0,
+  }) {
+    final base = 'SUPER_${competition.trim()}_${teamNum}_${scouterId.trim()}';
+    if (matchNumber <= 0) return base;
+    return '${base}_${matchLevel}_${matchSet}_$matchNumber';
+  }
+
+  /// Whether this report was written for that match.
+  bool isForMatch({
+    required String matchLevel,
+    required int matchSet,
+    required int matchNumber,
+  }) {
+    final form = v5;
+    return form != null &&
+        form.matchNumber == matchNumber &&
+        form.matchSet == matchSet &&
+        form.matchLevel == matchLevel;
+  }
 
   DateTime get createdAtTime =>
       DateTime.tryParse(createdAt)?.toUtc() ??
@@ -84,6 +113,7 @@ class SuperScoutingEntry {
         defenceStyle: defenceStyle,
         shootingWhileMoving: shootingWhileMoving,
         climbCapability: climbCapability,
+        v5Data: v5Data,
         durationSeconds: durationSeconds,
         createdAt: createdAt,
         isSynced: isSynced ?? this.isSynced,
@@ -112,6 +142,7 @@ class SuperScoutingEntry {
         'defenceStyle': defenceStyle,
         'shootingWhileMoving': shootingWhileMoving,
         'climbCapability': climbCapability,
+        'v5Data': v5Data,
         'durationSeconds': durationSeconds,
         'createdAt': createdAt,
       };
@@ -148,6 +179,7 @@ class SuperScoutingEntry {
       defenceStyle: s('defenceStyle'),
       shootingWhileMoving: s('shootingWhileMoving'),
       climbCapability: s('climbCapability'),
+      v5Data: s('v5Data'),
       durationSeconds: (m['durationSeconds'] as num?)?.toInt() ?? 60,
       createdAt: (m['createdAt'] ?? DateTime.now().toUtc().toIso8601String())
           .toString(),
@@ -155,7 +187,22 @@ class SuperScoutingEntry {
     );
   }
 
+  /// The V5 form answers, or null for reports from older versions.
+  SuperV5Data? get v5 => SuperV5Data.tryDecode(v5Data);
+
   Map<String, String> detailRows() {
+    final form = v5;
+    if (form != null) {
+      return {
+        'Competition': competition,
+        if (form.hasMatch) 'Match': form.matchTitle,
+        'Team': '$teamNum',
+        'Scouter': scouterName,
+        ...form.detailRows(LocaleService.instance.text),
+        'Form time': '${durationSeconds}s',
+        'Synced': isSynced ? 'Yes' : 'Waiting for internet',
+      };
+    }
     String v(String x) => x.trim().isEmpty ? '-' : x;
     return {
       'Competition': competition,
