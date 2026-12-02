@@ -77,7 +77,7 @@ class _OfficialDataViewState extends State<OfficialDataView> {
   String get _errorText {
     final text = (_error ?? '').toString();
     if (text.contains('(400)')) {
-      return 'The server does not know the rankings request yet. Deploy the updated tba-proxy function (supabase functions deploy tba-proxy).';
+      return 'The server needs an update for this version of the app. Ask your team Leader.';
     }
     if (text.contains('(404)')) {
       return 'The Blue Alliance has no ranking for this competition yet.';

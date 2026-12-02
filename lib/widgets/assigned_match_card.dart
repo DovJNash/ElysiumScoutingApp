@@ -299,12 +299,16 @@ class AssignedMatchesPage extends StatefulWidget {
   /// Back to the competition list (no back arrow when null).
   final VoidCallback? onBack;
 
+  /// "Scout another match": pick a match and robot that are not on the list.
+  final VoidCallback? onSelfPick;
+
   const AssignedMatchesPage({
     super.key,
     required this.competition,
     required this.assignments,
     required this.onPick,
     this.onBack,
+    this.onSelfPick,
   });
 
   @override
@@ -518,6 +522,16 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
                 children: [for (final assignment in done) card(assignment)],
               ),
             ),
+          if (widget.onSelfPick != null) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton.icon(
+                onPressed: widget.onSelfPick,
+                icon: const Icon(Icons.touch_app_rounded),
+                label: const Text('Scout a match that is not on my list'),
+              ),
+            ),
+          ],
         ],
       ),
     );

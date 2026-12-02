@@ -184,6 +184,110 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
         .showSnackBar(SnackBar(content: Text(notice)));
   }
 
+  String _errorText(Object error) => error is PostgrestException
+      ? error.message
+      : error.toString().replaceFirst(RegExp(r'^(Exception|Bad state): '), '');
+
+  /// Edit the name / teams of a competition this Leader created. A changed
+  /// team list gets new quals right away.
+  Future<void> _editCompetition(
+    BuildContext context,
+    CompetitionInfo comp,
+  ) async {
+    final result = await Navigator.of(context).push<NewCompetition>(
+      MaterialPageRoute(builder: (_) => CreateCompetitionPage(initial: comp)),
+    );
+    if (result == null || !mounted || !context.mounted) return;
+    final updated = CompetitionInfo(
+      id: comp.id,
+      name: result.name,
+      teams: result.teams,
+      createdBy: comp.createdBy,
+    );
+    final teamsChanged = {for (final t in comp.teams) t.number}.length !=
+            {for (final t in updated.teams) t.number}.length ||
+        !updated.teams.every((t) => comp.teams.any((c) => c.number == t.number));
+    String notice;
+    try {
+      final password = await AuthService.instance.currentPassword();
+      if (password == null) {
+        throw StateError('The current Leader credentials are unavailable.');
+      }
+      await CompetitionRepository.updateCompetition(
+        requesterId: AuthService.instance.currentUser!.id,
+        requesterPassword: password,
+        competition: updated,
+      );
+      notice = 'Competition updated';
+      if (teamsChanged) {
+        try {
+          final quals = await ScheduleService.instance.generateQuals(updated);
+          notice = 'Competition updated. The teams changed, so '
+              '${quals.length} new qualification matches were generated';
+        } catch (error) {
+          notice = 'Competition updated, but new quals could not be '
+              'generated (${_errorText(error)}). Generate them from the '
+              'Schedule tab.';
+        }
+      }
+    } catch (error) {
+      notice = 'Could not update the competition: ${_errorText(error)}';
+      if (!mounted || !context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(notice)));
+      return;
+    }
+    if (!mounted || !context.mounted) return;
+    setState(() {
+      _competitions = [
+        for (final c in _competitions) c.id == updated.id ? updated : c,
+      ];
+      _comp = updated;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(notice)));
+  }
+
+  Future<void> _deleteCompetition(
+    BuildContext context,
+    CompetitionInfo comp,
+  ) async {
+    final sure = await confirmDialog(
+      context,
+      title: 'Delete ${comp.name}?',
+      message: 'This deletes the competition, its qualification matches and '
+          'every match assignment for it. Submitted forms are kept on the '
+          'server: creating a competition with the same ID shows them again.',
+      confirmLabel: 'Delete',
+    );
+    if (!sure || !mounted || !context.mounted) return;
+    try {
+      final password = await AuthService.instance.currentPassword();
+      if (password == null) {
+        throw StateError('The current Leader credentials are unavailable.');
+      }
+      await CompetitionRepository.deleteCompetition(
+        requesterId: AuthService.instance.currentUser!.id,
+        requesterPassword: password,
+        id: comp.id,
+      );
+    } catch (error) {
+      if (!mounted || !context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not delete the competition: ${_errorText(error)}'),
+        ),
+      );
+      return;
+    }
+    if (!mounted || !context.mounted) return;
+    setState(() {
+      _competitions = _competitions.where((c) => c.id != comp.id).toList();
+      _comp = _competitions.isEmpty ? null : _competitions.first;
+    });
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Competition deleted')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final leader = AuthService.instance.currentUser!;
@@ -354,6 +458,35 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
                                     },
                                   ),
                                 ),
+                                // Competitions this Leader created in the app.
+                                if (_comp != null &&
+                                    _comp!.createdBy == leader.id)
+                                  PopupMenuButton<String>(
+                                    tooltip: 'Edit or delete this competition',
+                                    icon: const Icon(Icons.more_vert_rounded),
+                                    onSelected: (action) => action == 'edit'
+                                        ? _editCompetition(context, _comp!)
+                                        : _deleteCompetition(context, _comp!),
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'edit',
+                                        child: ListTile(
+                                          leading: Icon(Icons.edit_rounded),
+                                          title: Text('Edit competition'),
+                                        ),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        child: ListTile(
+                                          leading: Icon(
+                                            Icons.delete_outline_rounded,
+                                            color: Elysium.danger,
+                                          ),
+                                          title: Text('Delete competition'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                               ],
                             ),
                           ),

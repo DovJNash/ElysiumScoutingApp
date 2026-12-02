@@ -23,10 +23,17 @@ class NewCompetition {
 /// "Create competition": ID, name and a checklist of every Israeli district
 /// team (ISR 2027) instead of typing team numbers.
 /// Pops with a [NewCompetition], or null when cancelled.
+///
+/// With [initial] it edits that competition instead (the ID can't change).
 class CreateCompetitionPage extends StatefulWidget {
   /// IDs that are already taken (compared ignoring upper/lower case).
   final Set<String> existingIds;
-  const CreateCompetitionPage({super.key, this.existingIds = const {}});
+  final CompetitionInfo? initial;
+  const CreateCompetitionPage({
+    super.key,
+    this.existingIds = const {},
+    this.initial,
+  });
 
   @override
   State<CreateCompetitionPage> createState() => _CreateCompetitionPageState();
@@ -42,9 +49,17 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
   bool _loading = true;
   final Set<int> _selected = {};
 
+  bool get _editing => widget.initial != null;
+
   @override
   void initState() {
     super.initState();
+    final initial = widget.initial;
+    if (initial != null) {
+      _id.text = initial.id;
+      _name.text = initial.name;
+      _selected.addAll(initial.teams.map((t) => t.number));
+    }
     _loadTeams();
   }
 
@@ -115,7 +130,8 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
       _warn('The ID can only contain letters, numbers, - and _ (no spaces).');
       return;
     }
-    if (widget.existingIds.any((e) => e.toLowerCase() == id.toLowerCase())) {
+    if (!_editing &&
+        widget.existingIds.any((e) => e.toLowerCase() == id.toLowerCase())) {
       _warn('A competition with this ID already exists.');
       return;
     }
@@ -125,7 +141,11 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
           '(${numbers.length} chosen).');
       return;
     }
-    final byNumber = {for (final team in _teams) team.number: team};
+    final byNumber = {
+      for (final team in widget.initial?.teams ?? const <TeamInfo>[])
+        team.number: team,
+      for (final team in _teams) team.number: team,
+    };
     Navigator.of(context).pop(NewCompetition(
       id: id,
       name: name,
@@ -141,7 +161,11 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
     final shown = _shown;
     final count = _chosenNumbers.length;
     return Scaffold(
-      appBar: AppBar(title: const ElysiumAppBarTitle('Create competition')),
+      appBar: AppBar(
+        title: ElysiumAppBarTitle(
+          _editing ? 'Edit competition' : 'Create competition',
+        ),
+      ),
       body: Column(
         children: [
           Padding(
@@ -150,6 +174,7 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
               children: [
                 TextField(
                   controller: _id,
+                  enabled: !_editing,
                   autocorrect: false,
                   decoration: InputDecoration(
                     labelText: LocaleService.instance.text('Competition ID'),
@@ -179,13 +204,17 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
                 height: 52,
                 child: ElevatedButton.icon(
                   onPressed: _create,
-                  icon: const Icon(Icons.add_business_rounded),
+                  icon: Icon(
+                    _editing ? Icons.save_rounded : Icons.add_business_rounded,
+                  ),
                   label: Text(
                     count < QualsGenerator.minTeams
                         ? 'Choose at least ${QualsGenerator.minTeams} teams '
                             '($count chosen)'
-                        : 'Create competition ($count teams, '
-                            '${QualsGenerator.matchCount(count)} quals)',
+                        : _editing
+                            ? 'Save changes ($count teams)'
+                            : 'Create competition ($count teams, '
+                                '${QualsGenerator.matchCount(count)} quals)',
                   ),
                 ),
               ),

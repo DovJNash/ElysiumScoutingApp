@@ -24,6 +24,41 @@ exception when unique_violation then
   raise notice 'app_users has names that differ only by upper/lower case - fix them and run this script again to enforce unique names.';
 end $$;
 
+-- V1.2 Google sign-in. A Google account is linked to one app account; after
+-- a Google sign-in the app gets a session token that works wherever the
+-- password does (app_secret_ok).
+alter table public.app_users add column if not exists google_sub text;
+create unique index if not exists app_users_google_sub_key
+  on public.app_users (google_sub) where google_sub is not null;
+
+create table if not exists public.app_sessions (
+  token text primary key,
+  user_id text not null references public.app_users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+revoke all on public.app_sessions from anon, authenticated;
+
+-- True when p_secret is the account's password or one of its session tokens.
+create or replace function public.app_secret_ok(p_user_id text, p_secret text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(p_secret, '') <> '' and (
+    exists (
+      select 1 from public.app_users
+      where id = p_user_id and password = p_secret
+    )
+    or exists (
+      select 1 from public.app_sessions
+      where user_id = p_user_id and token = p_secret
+    )
+  );
+$$;
+revoke all on function public.app_secret_ok(text, text) from public, anon, authenticated;
+
 create table if not exists public.team_catalog (
   team_number integer primary key,
   team_name text not null
@@ -36,6 +71,9 @@ create table if not exists public.team_role_codes (
   strategy_code text not null,
   leader_code text not null
 );
+-- V1.2: Scouters also need their team's code, so nobody can sign up as a
+-- Scouter of another team. Until the Leader sets it, Scouters can't sign up.
+alter table public.team_role_codes add column if not exists scouter_code text;
 revoke all on public.team_role_codes from anon, authenticated;
 
 insert into public.team_catalog(team_number, team_name)
@@ -226,8 +264,9 @@ end $$;
 
 grant select on public.team_catalog, public.competitions, public.match_schedules
   to anon, authenticated;
-grant insert, update, delete on public.competitions, public.match_schedules,
-  public.team_catalog to authenticated;
+-- Competitions and schedules change only through the leader_* functions.
+revoke insert, update, delete on public.competitions, public.match_schedules,
+  public.team_catalog from anon, authenticated;
 
 -- Scouting data is private to each team. Nobody can read or write the form
 -- tables with the public key: the app goes through the team_* / submit_* /
@@ -257,7 +296,8 @@ set search_path = public
 as $$
   select u.id, u.name, u.role, u.team_number, coalesce(u.team_name, '')
   from app_users u
-  where lower(u.name) = lower(p_name) and u.password = p_password
+  where lower(u.name) = lower(p_name)
+    and public.app_secret_ok(u.id, p_password)
   limit 1;
 $$;
 
@@ -296,10 +336,22 @@ begin
     raise exception 'Select a valid team before registering';
   end if;
 
-  if v_role in ('Strategy', 'Leader') then
-    select * into v_team_role_codes
-    from public.team_role_codes
-    where team_role_codes.team_number = p_team_number;
+  -- V1.2 password rules.
+  if length(coalesce(p_password, '')) < 5 or p_password ~ '\s' then
+    raise exception 'The password must be at least 5 characters, with no spaces';
+  end if;
+
+  select * into v_team_role_codes
+  from public.team_role_codes
+  where team_role_codes.team_number = p_team_number;
+  if v_role = 'Scouter' then
+    if not found or coalesce(v_team_role_codes.scouter_code, '') = '' then
+      raise exception 'This team has not set a Scouter access code yet. Ask your team Leader';
+    end if;
+    if trim(coalesce(p_code, '')) <> v_team_role_codes.scouter_code then
+      raise exception 'Invalid team-specific role access code';
+    end if;
+  else
     if not found then
       raise exception 'This team has not configured Strategy/Leader registration codes';
     end if;
@@ -307,8 +359,6 @@ begin
       or (v_role = 'Leader' and p_code <> v_team_role_codes.leader_code) then
       raise exception 'Invalid team-specific role access code';
     end if;
-  elsif coalesce(p_code, '') <> '' then
-    raise exception 'Scouter registration does not use a role access code';
   end if;
 
   if exists (
@@ -346,7 +396,7 @@ declare
   v_owner_team integer;
 begin
   select * into v_user from public.app_users
-  where id = p_requester_id and password = p_password;
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
   if not found then
     return false;
   end if;
@@ -384,7 +434,7 @@ declare
   v_owner_team integer;
 begin
   select * into v_user from public.app_users
-  where id = p_requester_id and password = p_password;
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
   if not found then
     return false;
   end if;
@@ -427,7 +477,7 @@ declare
 begin
   select * into v_user
   from public.app_users
-  where id = p_requester_id and password = p_password;
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
   if not found or v_user.role <> 'Leader' then
     raise exception 'Only a verified Leader can create a competition';
   end if;
@@ -497,7 +547,7 @@ declare
 begin
   select * into v_user
   from public.app_users
-  where id = p_requester_id and password = p_password;
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
   if not found or v_user.role <> 'Leader' then
     raise exception 'Only a verified Leader can generate qualification matches';
   end if;
@@ -561,11 +611,14 @@ revoke all on function public.leader_save_quals(text, text, text, jsonb) from pu
 grant execute on function public.leader_save_quals(text, text, text, jsonb)
   to anon, authenticated;
 
+drop function if exists public.leader_update_team_role_codes(text, text, text, text);
+-- An empty code keeps the current one. All codes of a team must differ.
 create or replace function public.leader_update_team_role_codes(
   p_requester_id text,
   p_password text,
   p_strategy_code text,
-  p_leader_code text
+  p_leader_code text,
+  p_scouter_code text default ''
 )
 returns boolean
 language plpgsql
@@ -574,25 +627,38 @@ set search_path = public
 as $$
 declare
   v_user public.app_users%rowtype;
+  v_codes public.team_role_codes%rowtype;
+  v_strategy text := nullif(trim(coalesce(p_strategy_code, '')), '');
+  v_leader text := nullif(trim(coalesce(p_leader_code, '')), '');
+  v_scouter text := nullif(trim(coalesce(p_scouter_code, '')), '');
 begin
   select * into v_user
   from public.app_users
-  where id = p_requester_id and password = p_password;
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
   if not found or v_user.role <> 'Leader' then
     raise exception 'Only a verified Leader can change team access codes';
   end if;
-  if trim(coalesce(p_strategy_code, '')) = ''
-     or trim(coalesce(p_leader_code, '')) = ''
-     or trim(p_strategy_code) = trim(p_leader_code) then
-    raise exception 'Enter two different, non-empty access codes';
+  if v_strategy is null and v_leader is null and v_scouter is null then
+    raise exception 'Enter at least one new access code';
   end if;
-  update public.team_role_codes
-  set strategy_code = trim(p_strategy_code),
-      leader_code = trim(p_leader_code)
-  where team_number = v_user.team_number;
+  select * into v_codes
+  from public.team_role_codes where team_number = v_user.team_number;
   if not found then
     raise exception 'This team has not configured role access codes';
   end if;
+  v_strategy := coalesce(v_strategy, v_codes.strategy_code);
+  v_leader := coalesce(v_leader, v_codes.leader_code);
+  v_scouter := coalesce(v_scouter, v_codes.scouter_code);
+  if v_strategy = v_leader
+     or v_scouter = v_strategy
+     or v_scouter = v_leader then
+    raise exception 'The Scouter, Strategy and Leader codes must all be different';
+  end if;
+  update public.team_role_codes
+  set strategy_code = v_strategy,
+      leader_code = v_leader,
+      scouter_code = v_scouter
+  where team_number = v_user.team_number;
   return true;
 end;
 $$;
@@ -611,7 +677,7 @@ declare
 begin
   select * into v_user
   from public.app_users
-  where id = p_requester_id and password = p_password;
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
   if not found or v_user.role <> 'Leader' then
     raise exception 'Only a verified Leader can view team members';
   end if;
@@ -651,7 +717,7 @@ declare
 begin
   select * into v_leader
   from public.app_users
-  where id = p_requester_id and password = p_password;
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
   if not found or v_leader.role <> 'Leader' then
     raise exception 'Only a verified Leader can assign matches';
   end if;
@@ -721,7 +787,7 @@ as $$
 begin
   if not exists (
     select 1 from public.app_users u
-    where u.id = p_user_id and u.password = p_password
+    where u.id = p_user_id and public.app_secret_ok(u.id, p_password)
   ) then
     raise exception 'Invalid account credentials';
   end if;
@@ -756,7 +822,7 @@ declare
 begin
   select * into v_leader
   from public.app_users
-  where id = p_requester_id and password = p_password;
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
   if not found or v_leader.role <> 'Leader' then
     raise exception 'Only a verified Leader can view team assignments';
   end if;
@@ -792,15 +858,23 @@ declare
 begin
   select * into v_user
   from public.app_users
-  where id = p_user_id and password = p_current_password;
+  where id = p_user_id and public.app_secret_ok(id, p_current_password);
   if not found then
     raise exception 'Current password is incorrect';
   end if;
   if v_name = '' or trim(coalesce(p_new_password, '')) = '' then
     raise exception 'Name and password cannot be empty';
   end if;
+  if p_new_password <> p_current_password
+     and (length(p_new_password) < 5 or p_new_password ~ '\s') then
+    raise exception 'The password must be at least 5 characters, with no spaces';
+  end if;
   update public.app_users
-  set name = v_name, password = p_new_password
+  set name = v_name,
+      password = case
+        when p_new_password = p_current_password then password
+        else p_new_password
+      end
   where id = p_user_id;
   return query
   select u.id, u.name, u.role, u.team_number, coalesce(u.team_name, '')
@@ -823,7 +897,7 @@ as $$
 begin
   if not exists (
     select 1 from public.app_users u
-    where u.id = p_user_id and u.password = p_password
+    where u.id = p_user_id and public.app_secret_ok(u.id, p_password)
   ) then
     raise exception 'Current password is incorrect';
   end if;
@@ -836,7 +910,7 @@ begin
 end;
 $$;
 
-revoke all on function public.leader_update_team_role_codes(text, text, text, text)
+revoke all on function public.leader_update_team_role_codes(text, text, text, text, text)
   from public;
 revoke all on function public.leader_team_members(text, text) from public;
 revoke all on function public.leader_set_match_assignment(text, text, text, text, text, integer, integer, boolean, integer, text)
@@ -846,7 +920,7 @@ revoke all on function public.leader_member_match_assignments(text, text, text)
   from public;
 revoke all on function public.profile_update(text, text, text, text) from public;
 revoke all on function public.profile_delete_account(text, text) from public;
-grant execute on function public.leader_update_team_role_codes(text, text, text, text)
+grant execute on function public.leader_update_team_role_codes(text, text, text, text, text)
   to anon, authenticated;
 grant execute on function public.leader_team_members(text, text)
   to anon, authenticated;
@@ -880,7 +954,7 @@ declare
 begin
   select * into v_user
   from public.app_users
-  where id = p_user_id and password = p_password;
+  where id = p_user_id and public.app_secret_ok(id, p_password);
   if not found then
     raise exception 'Invalid account credentials' using errcode = '28000';
   end if;
@@ -1046,6 +1120,233 @@ begin
   end loop;
 end $$;
 
+-- ------------------------------------------------------------------------
+-- V1.2: edit / delete a competition your team created.
+-- ------------------------------------------------------------------------
+create or replace function public.leader_update_competition(
+  p_requester_id text,
+  p_password text,
+  p_id text,
+  p_name text,
+  p_team_numbers integer[]
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users%rowtype;
+  v_comp public.competitions%rowtype;
+  v_teams integer[];
+begin
+  select * into v_user
+  from public.app_users
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
+  if not found or v_user.role <> 'Leader' then
+    raise exception 'Only a verified Leader can change a competition';
+  end if;
+  select * into v_comp from public.competitions where id = p_id;
+  if not found then
+    raise exception 'Competition not found';
+  end if;
+  if coalesce(v_comp.created_by, '') = '' or not exists (
+    select 1 from public.app_users c
+    where c.id = v_comp.created_by and c.team_number = v_user.team_number
+  ) then
+    raise exception 'Only a Leader of the team that created this competition can change it';
+  end if;
+  v_teams := array(
+    select distinct n from unnest(coalesce(p_team_numbers, '{}')) n order by n
+  );
+  if trim(coalesce(p_name, '')) = ''
+     or exists (select 1 from unnest(v_teams) n where n <= 0) then
+    raise exception 'Enter a competition name and valid team numbers';
+  end if;
+  if coalesce(array_length(v_teams, 1), 0) < 12 then
+    raise exception 'A competition needs at least 12 teams';
+  end if;
+  update public.competitions
+  set name = trim(p_name), team_numbers = v_teams
+  where id = p_id;
+  return true;
+end;
+$$;
+
+-- Deletes the competition, its quals and every assignment for it. Submitted
+-- forms are kept: creating a competition with the same ID shows them again.
+create or replace function public.leader_delete_competition(
+  p_requester_id text,
+  p_password text,
+  p_id text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users%rowtype;
+  v_comp public.competitions%rowtype;
+begin
+  select * into v_user
+  from public.app_users
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
+  if not found or v_user.role <> 'Leader' then
+    raise exception 'Only a verified Leader can delete a competition';
+  end if;
+  select * into v_comp from public.competitions where id = p_id;
+  if not found then
+    return true;
+  end if;
+  if coalesce(v_comp.created_by, '') = '' or not exists (
+    select 1 from public.app_users c
+    where c.id = v_comp.created_by and c.team_number = v_user.team_number
+  ) then
+    raise exception 'Only a Leader of the team that created this competition can delete it';
+  end if;
+  delete from public.match_assignments where competition_id = p_id;
+  delete from public.competitions where id = p_id;
+  return true;
+end;
+$$;
+
+revoke all on function public.leader_update_competition(text, text, text, text, integer[]) from public;
+revoke all on function public.leader_delete_competition(text, text, text) from public;
+grant execute on function public.leader_update_competition(text, text, text, text, integer[])
+  to anon, authenticated;
+grant execute on function public.leader_delete_competition(text, text, text)
+  to anon, authenticated;
+
+-- ------------------------------------------------------------------------
+-- V1.2: Google sign-in. These run with the Google sign-in of the device
+-- (auth.uid()); each successful sign-in returns a new session token.
+-- ------------------------------------------------------------------------
+create or replace function public.app_google_login()
+returns table(
+  user_id text,
+  user_name text,
+  user_role text,
+  team_number integer,
+  team_name text,
+  session_token text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sub text := auth.uid()::text;
+  v_user public.app_users%rowtype;
+  v_token text;
+begin
+  if v_sub is null then
+    raise exception 'Sign in with Google first' using errcode = '28000';
+  end if;
+  select * into v_user from public.app_users u where u.google_sub = v_sub;
+  if not found then
+    return; -- no app account linked to this Google account yet
+  end if;
+  v_token := replace(gen_random_uuid()::text, '-', '')
+          || replace(gen_random_uuid()::text, '-', '');
+  insert into public.app_sessions(token, user_id) values (v_token, v_user.id);
+  return query
+  select v_user.id, v_user.name, v_user.role, v_user.team_number,
+         coalesce(v_user.team_name, ''), v_token;
+end;
+$$;
+
+-- New account that signs in with Google (same team / role / code rules as
+-- app_signup; the password is random and never used).
+create or replace function public.app_google_signup(
+  p_name text,
+  p_role text,
+  p_code text,
+  p_team_number integer,
+  p_team_name text
+)
+returns table(
+  user_id text,
+  user_name text,
+  user_role text,
+  team_number integer,
+  team_name text,
+  session_token text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sub text := auth.uid()::text;
+  v_id text := gen_random_uuid()::text;
+begin
+  if v_sub is null then
+    raise exception 'Sign in with Google first' using errcode = '28000';
+  end if;
+  if exists (select 1 from public.app_users u where u.google_sub = v_sub) then
+    raise exception 'This Google account already has an app account. Log in with Google instead';
+  end if;
+  perform public.app_signup(
+    v_id, p_name,
+    replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''),
+    p_role, p_code, p_team_number, p_team_name
+  );
+  update public.app_users set google_sub = v_sub where id = v_id;
+  return query select * from public.app_google_login();
+end;
+$$;
+
+-- Link the Google account of this device to an existing app account.
+create or replace function public.app_link_google(p_user_id text, p_password text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sub text := auth.uid()::text;
+begin
+  if v_sub is null then
+    raise exception 'Sign in with Google first' using errcode = '28000';
+  end if;
+  if not exists (
+    select 1 from public.app_users
+    where id = p_user_id and public.app_secret_ok(id, p_password)
+  ) then
+    raise exception 'Invalid account credentials' using errcode = '28000';
+  end if;
+  if exists (
+    select 1 from public.app_users u
+    where u.google_sub = v_sub and u.id <> p_user_id
+  ) then
+    raise exception 'This Google account is already linked to another app account';
+  end if;
+  update public.app_users set google_sub = v_sub where id = p_user_id;
+  return true;
+end;
+$$;
+
+-- Log out: the session token stops working.
+create or replace function public.app_end_session(p_user_id text, p_token text)
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  delete from public.app_sessions where user_id = p_user_id and token = p_token
+  returning true;
+$$;
+
+revoke all on function public.app_google_login() from public, anon;
+revoke all on function public.app_google_signup(text, text, text, integer, text) from public, anon;
+revoke all on function public.app_link_google(text, text) from public, anon;
+revoke all on function public.app_end_session(text, text) from public;
+grant execute on function public.app_google_login() to authenticated;
+grant execute on function public.app_google_signup(text, text, text, integer, text) to authenticated;
+grant execute on function public.app_link_google(text, text) to authenticated;
+grant execute on function public.app_end_session(text, text) to anon, authenticated;
+
 select routine_name
 from information_schema.routines
 where routine_schema = 'public'
@@ -1061,6 +1362,12 @@ where routine_schema = 'public'
     'submit_super_scouting',
     'submit_pit_scouting',
     'create_competition',
+    'leader_update_competition',
+    'leader_delete_competition',
+    'app_google_login',
+    'app_google_signup',
+    'app_link_google',
+    'app_end_session',
     'leader_save_quals',
     'leader_update_team_role_codes',
     'leader_team_members',

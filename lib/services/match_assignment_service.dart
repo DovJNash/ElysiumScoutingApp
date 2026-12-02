@@ -156,6 +156,7 @@ class MatchAssignmentService {
     required String password,
     required String strategyCode,
     required String leaderCode,
+    String scouterCode = '',
   }) async {
     final user = AuthService.instance.currentUser;
     if (user == null || user.role != UserRole.leader) {
@@ -168,6 +169,7 @@ class MatchAssignmentService {
         'p_password': password,
         'p_strategy_code': strategyCode,
         'p_leader_code': leaderCode,
+        'p_scouter_code': scouterCode,
       },
     ).timeout(const Duration(seconds: 20));
   }

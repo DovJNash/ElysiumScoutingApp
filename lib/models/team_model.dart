@@ -50,10 +50,14 @@ class CompetitionInfo {
   final String name;
   final List<TeamInfo> teams;
 
+  /// Account that created it in the app ('' for TBA events).
+  final String createdBy;
+
   const CompetitionInfo({
     required this.id,
     required this.name,
     required this.teams,
+    this.createdBy = '',
   });
 
   factory CompetitionInfo.fromJson(Map<String, dynamic> json) {
@@ -132,15 +136,76 @@ class CompetitionRepository {
         'p_team_numbers': competition.teams.map((t) => t.number).toList(),
       },
     ).timeout(const Duration(seconds: 20));
-    addCompetition(competition);
-    await _saveCustomCache([
-      for (final item in _custom)
-        {
-          'id': item.id,
-          'name': item.name,
-          'team_numbers': item.teams.map((t) => t.number).toList(),
-        },
-    ]);
+    addCompetition(
+      CompetitionInfo(
+        id: competition.id,
+        name: competition.name,
+        teams: competition.teams,
+        createdBy: requesterId,
+      ),
+    );
+    await _saveCustom();
+  }
+
+  static Future<void> _saveCustom() => _saveCustomCache([
+        for (final item in _custom)
+          {
+            'id': item.id,
+            'name': item.name,
+            'team_numbers': item.teams.map((t) => t.number).toList(),
+            'created_by': item.createdBy,
+          },
+      ]);
+
+  /// Renames a competition your team created and/or changes its teams.
+  static Future<void> updateCompetition({
+    required String requesterId,
+    required String requesterPassword,
+    required CompetitionInfo competition,
+  }) async {
+    await Supabase.instance.client.rpc(
+      'leader_update_competition',
+      params: {
+        'p_requester_id': requesterId,
+        'p_password': requesterPassword,
+        'p_id': competition.id,
+        'p_name': competition.name,
+        'p_team_numbers': competition.teams.map((t) => t.number).toList(),
+      },
+    ).timeout(const Duration(seconds: 20));
+    final createdBy = _custom
+            .where((c) => c.id == competition.id)
+            .firstOrNull
+            ?.createdBy ??
+        requesterId;
+    addCompetition(
+      CompetitionInfo(
+        id: competition.id,
+        name: competition.name,
+        teams: competition.teams,
+        createdBy: createdBy,
+      ),
+    );
+    await _saveCustom();
+  }
+
+  /// Deletes a competition your team created, with its quals and
+  /// assignments. Submitted forms stay on the server.
+  static Future<void> deleteCompetition({
+    required String requesterId,
+    required String requesterPassword,
+    required String id,
+  }) async {
+    await Supabase.instance.client.rpc(
+      'leader_delete_competition',
+      params: {
+        'p_requester_id': requesterId,
+        'p_password': requesterPassword,
+        'p_id': id,
+      },
+    ).timeout(const Duration(seconds: 20));
+    _custom.removeWhere((c) => c.id == id);
+    await _saveCustom();
   }
 
   static Future<void> _saveCustomCache(List<Map<String, dynamic>> rows) async {
@@ -188,6 +253,7 @@ class CompetitionRepository {
                 'id': row['id'],
                 'name': row['name'],
                 'team_numbers': row['team_numbers'],
+                'created_by': row['created_by'],
               },
             )
             .toList(),
@@ -213,6 +279,7 @@ class CompetitionRepository {
         CompetitionInfo(
           id: row['id'].toString(),
           name: row['name'].toString(),
+          createdBy: (row['created_by'] ?? '').toString(),
           teams: [
             for (final number in numbers)
               known[number] == null

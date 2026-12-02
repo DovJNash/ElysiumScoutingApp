@@ -589,13 +589,13 @@ class TbaService {
     } on Exception catch (error) {
       final message = error.toString();
       if (message.contains('Requested function was not found')) {
-        throw StateError(
-          "Supabase Edge Function '${TbaConfig.functionName}' is not "
-          "deployed for this project. From the repository root, run "
-          '`supabase functions deploy ${TbaConfig.functionName}`.',
-        );
+        throw StateError('The server needs an update for this version of the app. Ask your team Leader.');
       }
-      throw Exception('Could not reach The Blue Alliance proxy: $error');
+      throw Exception(
+        kDebugMode
+            ? 'Could not reach The Blue Alliance: $error'
+            : 'Could not reach The Blue Alliance. Check your internet connection.',
+      );
     }
     if (response.status < 200 || response.status >= 300) {
       throw Exception('TBA request failed (${response.status}) for $path');
