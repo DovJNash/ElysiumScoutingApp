@@ -71,8 +71,11 @@ class ScheduleService {
   Future<List<TbaMatch>> generateQuals(CompetitionInfo competition) async {
     final user = AuthService.instance.currentUser;
     final password = await AuthService.instance.currentPassword();
-    if (user == null || user.role != UserRole.leader || password == null) {
-      throw StateError('Only a verified Leader can generate quals.');
+    if (user == null || password == null) {
+      throw StateError('Your sign-in has expired. Log out and log in again.');
+    }
+    if (user.role != UserRole.leader) {
+      throw StateError('Only a Leader can generate quals.');
     }
     final numbers = competition.teams.map((t) => t.number).toSet();
     if (numbers.length < QualsGenerator.minTeams) {

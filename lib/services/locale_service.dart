@@ -35,6 +35,14 @@ class LocaleService extends ChangeNotifier {
   bool get _isHebrew => _locale.languageCode == 'he';
 
   static const Map<String, String> _he = {
+    'Your sign-in has expired. Log out and log in again.':
+        'פג תוקף ההתחברות. יש להתנתק ולהתחבר שוב.',
+    'Your sign-in has expired. Log out and log in again':
+        'פג תוקף ההתחברות. יש להתנתק ולהתחבר שוב.',
+    'Only a Leader can do this.':
+        'רק מנהל יכול לעשות את זה.',
+    'Only a Leader can generate quals.':
+        'רק מנהל יכול ליצור קוואלים.',
     'At least 5 characters, no spaces':
         'לפחות 5 תווים, בלי רווחים',
     'The password must be at least 5 characters.':
@@ -71,8 +79,18 @@ class LocaleService extends ChangeNotifier {
         'סקאוטינג למשחק שלא ברשימה שלי',
     'Continue with Google':
         'המשך עם Google',
-    'Sign up with Google (no password)':
-        'הרשמה עם Google (בלי סיסמה)',
+    'Sign in faster next time?':
+        'להתחבר מהר יותר בפעם הבאה?',
+    'Your account is ready. You can also sign in with Google or with your fingerprint or face. You can change this later in your profile.':
+        'החשבון שלך מוכן. אפשר גם להתחבר עם Google או עם טביעת אצבע או זיהוי פנים. אפשר לשנות את זה אחר כך בפרופיל.',
+    'Not now':
+        'לא עכשיו',
+    'Fingerprint / face':
+        'טביעת אצבע / פנים',
+    'Link Google':
+        'קישור Google',
+    'Fingerprint / face sign-in is on':
+        'ההתחברות עם טביעת אצבע / פנים הופעלה',
     'Link my Google account':
         'קישור חשבון ה־Google שלי',
     'Sign-in':
@@ -85,8 +103,8 @@ class LocaleService extends ChangeNotifier {
         'אין מה להגדיר במכשיר הזה.',
     'Google account linked. You can now log in with Google.':
         'חשבון ה־Google קושר. אפשר להתחבר עכשיו עם Google.',
-    'No account is linked to this Google account yet. Sign up with Google, or log in with your password and link Google from your profile.':
-        'עדיין אין חשבון שמקושר לחשבון ה־Google הזה. הירשמו עם Google, או התחברו עם סיסמה וקשרו את Google מהפרופיל.',
+    'No account is linked to this Google account yet. Log in with your name and password, then link Google from your profile.':
+        'עדיין אין חשבון שמקושר לחשבון ה־Google הזה. התחברו עם שם וסיסמה, ואז קשרו את Google מהפרופיל.',
     'Enter your name first.':
         'יש להזין קודם את השם.',
     'Transition':

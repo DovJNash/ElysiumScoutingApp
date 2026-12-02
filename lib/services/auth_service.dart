@@ -127,7 +127,7 @@ class AuthService extends ChangeNotifier {
   }) async {
     final user = _currentUser;
     if (user == null) {
-      throw StateError('The current account credentials are unavailable.');
+      throw StateError('Your sign-in has expired. Log out and log in again.');
     }
     if (name.trim().isEmpty) throw ArgumentError('Name cannot be empty.');
     if (newPassword?.isNotEmpty == true) {
@@ -161,7 +161,7 @@ class AuthService extends ChangeNotifier {
   Future<void> deleteAccount({required String password}) async {
     final user = _currentUser;
     if (user == null) {
-      throw StateError('The current account credentials are unavailable.');
+      throw StateError('Your sign-in has expired. Log out and log in again.');
     }
     final deleted = await _supabase.rpc(
       'profile_delete_account',
@@ -313,11 +313,21 @@ class AuthService extends ChangeNotifier {
       if (rows.isEmpty) throw Exception('Sign up failed. Please try again.');
       final user = UserModel.fromRpc(rows.first);
       await _saveCredential(name: name, password: password, user: user);
+      _offerQuickSignIn = true;
       await _saveSession(user);
       return user;
     } catch (e) {
       throw Exception(_friendly(e));
     }
+  }
+
+  bool _offerQuickSignIn = false;
+
+  /// True once right after a new account was created (then false).
+  bool consumeQuickSignInOffer() {
+    final offer = _offerQuickSignIn;
+    _offerQuickSignIn = false;
+    return offer;
   }
 
   Future<void> logout() async {
@@ -382,7 +392,7 @@ class AuthService extends ChangeNotifier {
   }
 
   /// Opens Google. [pending] says what to do when it comes back:
-  /// `{'action': 'login'}`, `{'action': 'link'}` or `{'action': 'signup', ...}`.
+  /// `{'action': 'login'}` or `{'action': 'link'}`.
   Future<void> _startGoogle(Map<String, dynamic> pending) async {
     googleMessage.value = null;
     final prefs = await SharedPreferences.getInstance();
@@ -404,28 +414,6 @@ class AuthService extends ChangeNotifier {
 
   Future<void> linkGoogle() => _startGoogle({'action': 'link'});
 
-  /// Creates an account that signs in with Google (no password).
-  Future<void> signUpWithGoogle({
-    required String name,
-    required String role,
-    required String roleAccessCode,
-    required int teamNumber,
-    required String teamName,
-  }) {
-    if (name.trim().isEmpty) throw Exception('Enter your name first.');
-    if (roleAccessCode.trim().isEmpty) {
-      throw Exception('Enter the access code your team Leader gave you.');
-    }
-    return _startGoogle({
-      'action': 'signup',
-      'name': name.trim(),
-      'role': UserRole.normalize(role),
-      'code': roleAccessCode.trim(),
-      'team_number': teamNumber,
-      'team_name': teamName.trim(),
-    });
-  }
-
   bool _completing = false;
 
   Future<void> _completeGoogle() async {
@@ -445,26 +433,11 @@ class AuthService extends ChangeNotifier {
           if (rows.isEmpty) {
             await _supabase.auth.signOut();
             googleMessage.value =
-                'No account is linked to this Google account yet. Sign up '
-                'with Google, or log in with your password and link Google '
-                'from your profile.';
+                'No account is linked to this Google account yet. Log in '
+                'with your name and password, then link Google from your '
+                'profile.';
             return;
           }
-          await _googleSignedIn(rows.first);
-        case 'signup':
-          final rows = List<Map<String, dynamic>>.from(
-            await _supabase.rpc(
-              'app_google_signup',
-              params: {
-                'p_name': pending['name'],
-                'p_role': pending['role'],
-                'p_code': pending['code'],
-                'p_team_number': pending['team_number'],
-                'p_team_name': pending['team_name'],
-              },
-            ) as List,
-          );
-          if (rows.isEmpty) throw Exception('Sign up failed. Please try again.');
           await _googleSignedIn(rows.first);
         case 'link':
           final account = await credentials();

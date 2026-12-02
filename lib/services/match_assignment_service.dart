@@ -120,8 +120,11 @@ class MatchAssignmentService {
   Future<List<TeamMember>> loadTeamMembers() async {
     final user = AuthService.instance.currentUser;
     final password = await AuthService.instance.currentPassword();
-    if (user == null || user.role != UserRole.leader || password == null) {
-      throw StateError('A verified Leader account is required.');
+    if (user == null || password == null) {
+      throw StateError('Your sign-in has expired. Log out and log in again.');
+    }
+    if (user.role != UserRole.leader) {
+      throw StateError('Only a Leader can do this.');
     }
     final result = await _client.rpc(
       'leader_team_members',
@@ -136,8 +139,11 @@ class MatchAssignmentService {
   Future<List<MatchAssignment>> loadForMember(TeamMember member) async {
     final user = AuthService.instance.currentUser;
     final password = await AuthService.instance.currentPassword();
-    if (user == null || user.role != UserRole.leader || password == null) {
-      throw StateError('A verified Leader account is required.');
+    if (user == null || password == null) {
+      throw StateError('Your sign-in has expired. Log out and log in again.');
+    }
+    if (user.role != UserRole.leader) {
+      throw StateError('Only a Leader can do this.');
     }
     final result = await _client.rpc(
       'leader_member_match_assignments',
@@ -181,8 +187,11 @@ class MatchAssignmentService {
   }) async {
     final user = AuthService.instance.currentUser;
     final password = await AuthService.instance.currentPassword();
-    if (user == null || user.role != UserRole.leader || password == null) {
-      throw StateError('A verified Leader account is required.');
+    if (user == null || password == null) {
+      throw StateError('Your sign-in has expired. Log out and log in again.');
+    }
+    if (user.role != UserRole.leader) {
+      throw StateError('Only a Leader can do this.');
     }
     await _client.rpc(
       'leader_set_match_assignment',
