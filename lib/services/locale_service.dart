@@ -35,6 +35,60 @@ class LocaleService extends ChangeNotifier {
   bool get _isHebrew => _locale.languageCode == 'he';
 
   static const Map<String, String> _he = {
+    'At least 5 characters, no spaces':
+        'לפחות 5 תווים, בלי רווחים',
+    'The password must be at least 5 characters.':
+        'הסיסמה חייבת להכיל לפחות 5 תווים.',
+    'The password cannot contain spaces.':
+        'הסיסמה לא יכולה להכיל רווחים.',
+    'Enter the access code your team Leader gave you.':
+        'יש להזין את קוד הגישה שקיבלתם מראש הצוות.',
+    'Leave a code empty to keep it. Scouters can only sign up once the Scouter code is set.':
+        'השאירו קוד ריק כדי לא לשנות אותו. סקאוטרים יכולים להירשם רק אחרי שנקבע קוד סקאוטר.',
+    'New Scouter code':
+        'קוד סקאוטר חדש',
+    'Codes are stored only on the server and are never bundled in the app.':
+        'הקודים נשמרים רק בשרת ולעולם לא נכללים באפליקציה.',
+    'Edit competition':
+        'עריכת תחרות',
+    'Delete competition':
+        'מחיקת תחרות',
+    'Edit or delete this competition':
+        'עריכה או מחיקה של התחרות',
+    'Competition updated':
+        'התחרות עודכנה',
+    'Competition deleted':
+        'התחרות נמחקה',
+    'Delete':
+        'מחיקה',
+    'Choose a match myself':
+        'לבחור משחק בעצמי',
+    'My to-do list':
+        'רשימת המשימות שלי',
+    'Choose a match myself: pick any competition, then the robot and match number.':
+        'בחירת משחק בעצמי: בחרו תחרות, ואז את הרובוט ואת מספר המשחק.',
+    'Scout a match that is not on my list':
+        'סקאוטינג למשחק שלא ברשימה שלי',
+    'Continue with Google':
+        'המשך עם Google',
+    'Sign up with Google (no password)':
+        'הרשמה עם Google (בלי סיסמה)',
+    'Link my Google account':
+        'קישור חשבון ה־Google שלי',
+    'Sign-in':
+        'התחברות',
+    'Sign in with fingerprint or face':
+        'התחברות עם טביעת אצבע או פנים',
+    'Uses the fingerprint or face already saved on this device.':
+        'משתמש בטביעת האצבע או בזיהוי הפנים שכבר שמורים במכשיר.',
+    'Nothing to set up on this device.':
+        'אין מה להגדיר במכשיר הזה.',
+    'Google account linked. You can now log in with Google.':
+        'חשבון ה־Google קושר. אפשר להתחבר עכשיו עם Google.',
+    'No account is linked to this Google account yet. Sign up with Google, or log in with your password and link Google from your profile.':
+        'עדיין אין חשבון שמקושר לחשבון ה־Google הזה. הירשמו עם Google, או התחברו עם סיסמה וקשרו את Google מהפרופיל.',
+    'Enter your name first.':
+        'יש להזין קודם את השם.',
     'Transition':
         'מעבר',
     'Transition · Hub active for both alliances':
@@ -138,7 +192,7 @@ class LocaleService extends ChangeNotifier {
     'Scouter': 'סקאוטר',
     'Strategy': 'אסטרטגיה',
     'Leader': 'מנהל',
-    'Live match data collection': 'איסוף נתונים בזמן משחק',
+    'Live match data collection (access code)': 'איסוף נתונים בזמן משחק (נדרש קוד)',
     'Super scouting & analytics (access code)':
         'סקאוטינג מתקדם וניתוח נתונים (נדרש קוד)',
     'Scout rankings & moderation (access code)':
@@ -169,8 +223,14 @@ class LocaleService extends ChangeNotifier {
     'Complete Sign Up': 'סיום הרשמה',
     'Log In': 'כניסה',
     'The app could not start': 'היישום לא הצליח להיפתח',
-    'Check lib/config/supabase_config.dart (URL and publishable key).':
-        'יש לבדוק את כתובת ה־URL והמפתח בקובץ הגדרות Supabase.',
+    'Check your internet connection and open the app again.':
+        'יש לבדוק את החיבור לאינטרנט ולפתוח את האפליקציה שוב.',
+    'The server needs an update for this version of the app. Ask your team Leader.':
+        'השרת צריך עדכון לגרסה הזו של האפליקציה. פנו לראש הצוות.',
+    'The server refused this account. Log out and log in again.':
+        'השרת דחה את החשבון הזה. יש להתנתק ולהתחבר שוב.',
+    'Could not reach The Blue Alliance. Check your internet connection.':
+        'לא ניתן להתחבר ל־The Blue Alliance. יש לבדוק את החיבור לאינטרנט.',
     'Enter a valid match number first.': 'יש להזין תחילה מספר משחק תקין.',
     'Choose another team': 'בחירת קבוצה אחרת',
     'e.g. 2025isde1': 'לדוגמה, 2025isde1',
@@ -859,8 +919,6 @@ class LocaleService extends ChangeNotifier {
         '* נתון נוסף שמדווח על ידי The Blue Alliance.',
     'Retry':
         'נסו שוב',
-    'The server does not know the rankings request yet. Deploy the updated tba-proxy function (supabase functions deploy tba-proxy).':
-        'השרת עדיין לא מכיר את בקשת הדירוג. יש לפרוס את פונקציית tba-proxy המעודכנת (supabase functions deploy tba-proxy).',
     'The Blue Alliance has no ranking for this competition yet.':
         'ל-The Blue Alliance אין עדיין דירוג לתחרות הזו.',
     'Could not load the official ranking. Check your internet connection.':
@@ -1048,6 +1106,8 @@ class LocaleService extends ChangeNotifier {
       final rest = phase.group(3);
       return rest == null ? head : '$head · ${text(rest)}';
     }
+    final signInAs = RegExp(r'^Sign in as (.+)$').firstMatch(value);
+    if (signInAs != null) return 'התחברות בתור ${signInAs.group(1)}';
     final transitionRow = RegExp(r'^Transition · (.+)$').firstMatch(value);
     if (transitionRow != null) {
       return '${_he['Transition']} · ${text(transitionRow.group(1)!)}';

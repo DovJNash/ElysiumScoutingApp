@@ -150,17 +150,11 @@ class SyncService extends ChangeNotifier {
   String _describe(Object e) {
     if (e is PostgrestException) {
       final code = e.code ?? '';
-      if (code == '42P01' || code == 'PGRST205') {
-        return 'The tables do not exist in this Supabase project. '
-            'Run supabase_setup.sql in the SQL Editor.';
+      if (code == '42P01' || code == 'PGRST205' || code == 'PGRST202') {
+        return 'The server needs an update for this version of the app. Ask your team Leader.';
       }
-      if (code == 'PGRST202') {
-        return 'A database function is missing. '
-            'Run supabase_setup.sql in the SQL Editor.';
-      }
-      if (code == '42501') {
-        return 'Permission denied by the database (${e.message}). '
-            'Re-run supabase_setup.sql and check the role of this account.';
+      if (code == '42501' || code == '28000') {
+        return 'The server refused this account. Log out and log in again.';
       }
       return e.message;
     }

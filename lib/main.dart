@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -32,6 +33,7 @@ Future<void> main() async {
 
     await LocalDbService.instance.initialize();
     await AuthService.instance.restoreSession();
+    await AuthService.instance.startGoogleListener();
     await DataRepository.instance.start();
     await SyncService.instance.initialize();
     await LocaleService.instance.initialize();
@@ -135,14 +137,16 @@ class _StartupError extends StatelessWidget {
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 10),
-                  Text(
-                    '$error',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Elysium.muted),
-                  ),
+                  // Technical details only in development builds.
+                  if (kDebugMode)
+                    Text(
+                      '$error',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Elysium.muted),
+                    ),
                   const SizedBox(height: 10),
                   const Text(
-                    'Check lib/config/supabase_config.dart (URL and publishable key).',
+                    'Check your internet connection and open the app again.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Elysium.muted),
                   ),

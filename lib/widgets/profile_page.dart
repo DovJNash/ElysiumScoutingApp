@@ -22,12 +22,43 @@ class _ProfilePageState extends State<ProfilePage> {
   final _currentPassword = TextEditingController();
   final _newPassword = TextEditingController();
   bool _saving = false;
+  bool _biometricSupported = false;
+  bool _biometricOn = false;
 
   @override
   void initState() {
     super.initState();
     _name.text = AuthService.instance.currentUser?.name ?? '';
+    _loadBiometric();
   }
+
+  Future<void> _loadBiometric() async {
+    final auth = AuthService.instance;
+    final supported = await auth.biometricSupported();
+    final account = await auth.biometricAccount();
+    if (!mounted) return;
+    setState(() {
+      _biometricSupported = supported;
+      _biometricOn = account != null &&
+          account == auth.currentUser?.name.trim().toLowerCase();
+    });
+  }
+
+  Future<void> _toggleBiometric(bool enabled) async {
+    try {
+      final ok = await AuthService.instance.setBiometric(enabled);
+      if (!mounted) return;
+      if (ok) setState(() => _biometricOn = enabled);
+    } catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
+  /// Google accounts have no password to type: their saved sign-in is used.
+  Future<String> _currentSecret() async =>
+      AuthService.instance.isGoogleAccount
+          ? await AuthService.instance.currentPassword() ?? ''
+          : _currentPassword.text;
 
   @override
   void dispose() {
@@ -42,7 +73,7 @@ class _ProfilePageState extends State<ProfilePage> {
     setState(() => _saving = true);
     try {
       await AuthService.instance.updateProfile(
-        currentPassword: _currentPassword.text,
+        currentPassword: await _currentSecret(),
         name: _name.text,
         newPassword: _newPassword.text,
       );
@@ -69,7 +100,7 @@ class _ProfilePageState extends State<ProfilePage> {
       confirmLabel: 'Delete account',
     );
     if (!confirmed || !mounted) return;
-    final password = _currentPassword.text;
+    final password = await _currentSecret();
     if (password.isEmpty) {
       _showError(StateError('Enter your current password before deleting.'));
       return;
@@ -150,14 +181,16 @@ class _ProfilePageState extends State<ProfilePage> {
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Name'),
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _currentPassword,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Current password',
+              if (!AuthService.instance.isGoogleAccount) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _currentPassword,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Current password',
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 10),
               TextField(
                 controller: _newPassword,
@@ -174,6 +207,51 @@ class _ProfilePageState extends State<ProfilePage> {
                   child: Text(_saving ? 'Saving...' : 'Save changes'),
                 ),
               ),
+              const SizedBox(height: 18),
+              const SectionTitle('Sign-in'),
+              if (_biometricSupported)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.fingerprint_rounded),
+                  title: const Text('Sign in with fingerprint or face'),
+                  subtitle: const Text(
+                    'Uses the fingerprint or face already saved on this device.',
+                  ),
+                  value: _biometricOn,
+                  onChanged: _toggleBiometric,
+                ),
+              if (AuthService.googleSignInAvailable &&
+                  !AuthService.instance.isGoogleAccount) ...[
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    try {
+                      await AuthService.instance.linkGoogle();
+                    } catch (error) {
+                      if (context.mounted) _showError(error);
+                    }
+                  },
+                  icon: const Icon(Icons.account_circle_rounded),
+                  label: const Text('Link my Google account'),
+                ),
+              ],
+              ValueListenableBuilder<String?>(
+                valueListenable: AuthService.instance.googleMessage,
+                builder: (context, message, _) => message == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          message,
+                          style: const TextStyle(color: Elysium.primary),
+                        ),
+                      ),
+              ),
+              if (!_biometricSupported && !AuthService.googleSignInAvailable)
+                const Text(
+                  'Nothing to set up on this device.',
+                  style: TextStyle(color: Elysium.muted),
+                ),
               const SizedBox(height: 18),
               const SectionTitle('App preferences'),
               SwitchListTile(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -107,6 +108,18 @@ class AuthService extends ChangeNotifier {
         ?.toString();
   }
 
+  /// Why [password] is not allowed (null = fine): at least 5 characters and
+  /// no spaces. The server checks the same rules.
+  static String? passwordProblem(String password) {
+    if (password.length < 5) {
+      return 'The password must be at least 5 characters.';
+    }
+    if (RegExp(r'\s').hasMatch(password)) {
+      return 'The password cannot contain spaces.';
+    }
+    return null;
+  }
+
   Future<UserModel> updateProfile({
     required String currentPassword,
     required String name,
@@ -117,6 +130,10 @@ class AuthService extends ChangeNotifier {
       throw StateError('The current account credentials are unavailable.');
     }
     if (name.trim().isEmpty) throw ArgumentError('Name cannot be empty.');
+    if (newPassword?.isNotEmpty == true) {
+      final problem = passwordProblem(newPassword!);
+      if (problem != null) throw ArgumentError(problem);
+    }
     final result = await _supabase.rpc(
       'profile_update',
       params: {
@@ -215,14 +232,10 @@ class AuthService extends ChangeNotifier {
       if (code == 'PGRST202' ||
           code == '42883' ||
           e.message.contains('schema cache')) {
-        return 'The database is not set up yet (login function not found). '
-            'Open Supabase -> SQL Editor, run supabase_setup.sql, wait about '
-            '10 seconds and try again. Make sure the URL/key in '
-            'supabase_config.dart belong to the same project.';
+        return 'The server needs an update for this version of the app. Ask your team Leader.';
       }
       if (code == '42P01' || code == 'PGRST205') {
-        return 'The login table is missing in this Supabase project. '
-            'Run supabase_setup.sql in the SQL Editor.';
+        return 'The server needs an update for this version of the app. Ask your team Leader.';
       }
       return e.message;
     }
@@ -278,6 +291,11 @@ class AuthService extends ChangeNotifier {
     if (name.trim().isEmpty || password.isEmpty) {
       throw Exception('Name and password cannot be empty.');
     }
+    final problem = passwordProblem(password);
+    if (problem != null) throw Exception(problem);
+    if (roleAccessCode.trim().isEmpty) {
+      throw Exception('Enter the access code your team Leader gave you.');
+    }
     try {
       final res = await _supabase.rpc(
         'app_signup',
@@ -303,9 +321,252 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    final user = _currentUser;
+    if (user != null && isGoogleAccount) {
+      // End the Google session token, unless fingerprint / face sign-in
+      // still needs it.
+      final biometric = await biometricAccount();
+      final token = await currentPassword();
+      if (biometric != user.name.trim().toLowerCase() && token != null) {
+        try {
+          await _supabase.rpc(
+            'app_end_session',
+            params: {'p_user_id': user.id, 'p_token': token},
+          ).timeout(const Duration(seconds: 10));
+        } catch (_) {}
+      }
+    }
+    try {
+      await _supabase.auth.signOut();
+    } catch (_) {}
     _currentUser = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefsKey);
     notifyListeners();
+  }
+
+  // ------------------------------------------------------------ Google
+  static const _googlePendingKey = 'elysium_google_pending';
+  static const _googleAccountsKey = 'elysium_google_accounts';
+  static const _googleRedirect = 'elysium1937://login-callback';
+
+  /// Google sign-in works on the website and on Android.
+  static bool get googleSignInAvailable =>
+      kIsWeb || defaultTargetPlatform == TargetPlatform.android;
+
+  /// Result of the last Google step (shown on the sign-in / profile screen).
+  final ValueNotifier<String?> googleMessage = ValueNotifier(null);
+
+  Set<String> _googleNames = {};
+  StreamSubscription<AuthState>? _authSub;
+
+  /// Whether the signed-in account uses Google (it has no password to type).
+  bool get isGoogleAccount =>
+      _currentUser != null &&
+      _googleNames.contains(_currentUser!.name.trim().toLowerCase());
+
+  /// Call once at start-up (after [restoreSession]): finishes a Google
+  /// sign-in when the browser comes back to the app.
+  Future<void> startGoogleListener() async {
+    final prefs = await SharedPreferences.getInstance();
+    _googleNames = (prefs.getStringList(_googleAccountsKey) ?? const [])
+        .toSet();
+    _authSub ??= _supabase.auth.onAuthStateChange.listen((state) {
+      if (state.session != null &&
+          (state.event == AuthChangeEvent.signedIn ||
+              state.event == AuthChangeEvent.initialSession)) {
+        unawaited(_completeGoogle());
+      }
+    });
+    if (_supabase.auth.currentSession != null) unawaited(_completeGoogle());
+  }
+
+  /// Opens Google. [pending] says what to do when it comes back:
+  /// `{'action': 'login'}`, `{'action': 'link'}` or `{'action': 'signup', ...}`.
+  Future<void> _startGoogle(Map<String, dynamic> pending) async {
+    googleMessage.value = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_googlePendingKey, json.encode(pending));
+    try {
+      await _supabase.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? Uri.base.origin : _googleRedirect,
+        authScreenLaunchMode:
+            kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication,
+      );
+    } catch (e) {
+      await prefs.remove(_googlePendingKey);
+      throw Exception(_friendly(e));
+    }
+  }
+
+  Future<void> loginWithGoogle() => _startGoogle({'action': 'login'});
+
+  Future<void> linkGoogle() => _startGoogle({'action': 'link'});
+
+  /// Creates an account that signs in with Google (no password).
+  Future<void> signUpWithGoogle({
+    required String name,
+    required String role,
+    required String roleAccessCode,
+    required int teamNumber,
+    required String teamName,
+  }) {
+    if (name.trim().isEmpty) throw Exception('Enter your name first.');
+    if (roleAccessCode.trim().isEmpty) {
+      throw Exception('Enter the access code your team Leader gave you.');
+    }
+    return _startGoogle({
+      'action': 'signup',
+      'name': name.trim(),
+      'role': UserRole.normalize(role),
+      'code': roleAccessCode.trim(),
+      'team_number': teamNumber,
+      'team_name': teamName.trim(),
+    });
+  }
+
+  bool _completing = false;
+
+  Future<void> _completeGoogle() async {
+    if (_completing) return;
+    _completing = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_googlePendingKey);
+      if (raw == null) return; // not a sign-in this app started
+      await prefs.remove(_googlePendingKey);
+      final pending = Map<String, dynamic>.from(json.decode(raw) as Map);
+      switch (pending['action']) {
+        case 'login':
+          final rows = List<Map<String, dynamic>>.from(
+            await _supabase.rpc('app_google_login') as List,
+          );
+          if (rows.isEmpty) {
+            await _supabase.auth.signOut();
+            googleMessage.value =
+                'No account is linked to this Google account yet. Sign up '
+                'with Google, or log in with your password and link Google '
+                'from your profile.';
+            return;
+          }
+          await _googleSignedIn(rows.first);
+        case 'signup':
+          final rows = List<Map<String, dynamic>>.from(
+            await _supabase.rpc(
+              'app_google_signup',
+              params: {
+                'p_name': pending['name'],
+                'p_role': pending['role'],
+                'p_code': pending['code'],
+                'p_team_number': pending['team_number'],
+                'p_team_name': pending['team_name'],
+              },
+            ) as List,
+          );
+          if (rows.isEmpty) throw Exception('Sign up failed. Please try again.');
+          await _googleSignedIn(rows.first);
+        case 'link':
+          final account = await credentials();
+          if (account == null) throw Exception('Log in first.');
+          await _supabase.rpc(
+            'app_link_google',
+            params: {
+              'p_user_id': account.userId,
+              'p_password': account.password,
+            },
+          );
+          googleMessage.value = 'Google account linked. You can now log in '
+              'with Google.';
+      }
+    } catch (e) {
+      googleMessage.value = _friendly(e);
+      try {
+        if (_currentUser == null) await _supabase.auth.signOut();
+      } catch (_) {}
+    } finally {
+      _completing = false;
+    }
+  }
+
+  Future<void> _googleSignedIn(Map<String, dynamic> row) async {
+    final user = UserModel.fromRpc(row);
+    final token = row['session_token'].toString();
+    final prefs = await SharedPreferences.getInstance();
+    _googleNames.add(user.name.trim().toLowerCase());
+    await prefs.setStringList(_googleAccountsKey, _googleNames.toList());
+    await _saveCredential(name: user.name, password: token, user: user);
+    await _saveSession(user);
+  }
+
+  // ------------------------------------------------- fingerprint / face
+  static const _biometricKey = 'elysium_biometric_account';
+  final LocalAuthentication _localAuth = LocalAuthentication();
+
+  /// Android, iPhone and Windows Hello; not the website.
+  Future<bool> biometricSupported() async {
+    if (kIsWeb) return false;
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS &&
+        defaultTargetPlatform != TargetPlatform.windows) {
+      return false;
+    }
+    try {
+      return await _localAuth.isDeviceSupported();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// The account (lower-case name) that signs in with fingerprint / face.
+  Future<String?> biometricAccount() async {
+    final prefs = await SharedPreferences.getInstance();
+    final name = prefs.getString(_biometricKey);
+    if (name == null) return null;
+    // Only while that account's sign-in is still saved on this device.
+    return _readMap(prefs, _credentialsKey).containsKey(name) ? name : null;
+  }
+
+  /// Display name of [biometricAccount] (null when off).
+  Future<String?> biometricAccountName() async {
+    final id = await biometricAccount();
+    if (id == null) return null;
+    final prefs = await SharedPreferences.getInstance();
+    final profile = _readMap(prefs, _profilesKey)[id];
+    return profile is Map ? (profile['name'] ?? id).toString() : id;
+  }
+
+  /// Turns fingerprint / face sign-in on (for the signed-in account, after
+  /// checking the fingerprint / face once) or off.
+  Future<bool> setBiometric(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!enabled) {
+      await prefs.remove(_biometricKey);
+      return true;
+    }
+    final user = _currentUser;
+    if (user == null) return false;
+    final ok = await _localAuth.authenticate(
+      localizedReason: 'Confirm it is you to turn on quick sign-in',
+    );
+    if (!ok) return false;
+    await prefs.setString(_biometricKey, user.name.trim().toLowerCase());
+    return true;
+  }
+
+  /// Signs in the [biometricAccount] after checking the fingerprint / face.
+  Future<UserModel?> loginWithBiometric() async {
+    final id = await biometricAccount();
+    if (id == null) return null;
+    final ok = await _localAuth.authenticate(
+      localizedReason: 'Sign in to Elysium Scouting',
+    );
+    if (!ok) return null;
+    final prefs = await SharedPreferences.getInstance();
+    final secret = _readMap(prefs, _credentialsKey)[id]?.toString();
+    final profile = _readMap(prefs, _profilesKey)[id];
+    if (secret == null) return null;
+    final name = profile is Map ? (profile['name'] ?? id).toString() : id;
+    return login(name: name, password: secret);
   }
 }

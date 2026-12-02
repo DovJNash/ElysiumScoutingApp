@@ -21,6 +21,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
   final _password = TextEditingController();
   final _strategyCode = TextEditingController();
   final _leaderCode = TextEditingController();
+  final _scouterCode = TextEditingController();
   List<TeamMember> _members = [];
   TeamMember? _member;
   List<TbaEvent> _events = [];
@@ -51,6 +52,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
     _password.dispose();
     _strategyCode.dispose();
     _leaderCode.dispose();
+    _scouterCode.dispose();
     super.dispose();
   }
 
@@ -226,10 +228,12 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
         password: _password.text,
         strategyCode: _strategyCode.text,
         leaderCode: _leaderCode.text,
+        scouterCode: _scouterCode.text,
       );
       _password.clear();
       _strategyCode.clear();
       _leaderCode.clear();
+      _scouterCode.clear();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Team access codes updated')),
@@ -289,6 +293,19 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
                 ),
               ),
               const SizedBox(height: 10),
+              const Text(
+                'Leave a code empty to keep it. Scouters can only sign up once the Scouter code is set.',
+                style: TextStyle(color: Elysium.muted),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _scouterCode,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'New Scouter code',
+                ),
+              ),
+              const SizedBox(height: 10),
               TextField(
                 controller: _strategyCode,
                 obscureText: true,
@@ -312,7 +329,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
         ),
         const SizedBox(height: 10),
         const Text(
-          'Codes are saved only in the private Supabase table and are never bundled in the app.',
+          'Codes are stored only on the server and are never bundled in the app.',
         ),
         if (_error != null) _errorMessage(),
       ],

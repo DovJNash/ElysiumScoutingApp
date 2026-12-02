@@ -36,6 +36,54 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _loading = false;
   String? _error;
 
+  /// Display name of the account that can sign in with fingerprint / face.
+  String? _biometricName;
+
+  @override
+  void initState() {
+    super.initState();
+    AuthService.instance.biometricAccountName().then((name) {
+      if (mounted) setState(() => _biometricName = name);
+    });
+  }
+
+  Future<void> _biometricLogin() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await AuthService.instance.loginWithBiometric();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _google(bool isSignUp) async {
+    setState(() => _error = null);
+    try {
+      if (isSignUp) {
+        await AuthService.instance.signUpWithGoogle(
+          name: _name.text,
+          role: _role,
+          roleAccessCode: _code.text,
+          teamNumber: _selectedTeam!.number,
+          teamName: _selectedTeam!.name,
+        );
+      } else {
+        await AuthService.instance.loginWithGoogle();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
+    }
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -532,7 +580,7 @@ class _AuthScreenState extends State<AuthScreen> {
             final panels = [
               _Panel(
                 title: UserRole.scouter,
-                subtitle: 'Live match data collection',
+                subtitle: 'Live match data collection (access code)',
                 icon: Icons.analytics_outlined,
                 color: Elysium.roleColor(UserRole.scouter),
                 compact: compact,
@@ -575,7 +623,8 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _credentials(bool isSignUp) {
-    final needsCode = isSignUp && _role != UserRole.scouter;
+    // Every role needs its team's code (Scouters too, since V1.2).
+    final needsCode = isSignUp;
     final titleColor = Theme.of(context).colorScheme.onSurface;
     return Center(
       key: ValueKey(isSignUp ? 'signup' : 'login'),
@@ -628,6 +677,10 @@ class _AuthScreenState extends State<AuthScreen> {
                   obscureText: true,
                   decoration: InputDecoration(
                     labelText: LocaleService.instance.text('Password'),
+                    helperText: isSignUp
+                        ? LocaleService.instance.text(
+                            'At least 5 characters, no spaces')
+                        : null,
                     prefixIcon: Icon(Icons.lock_outline_rounded),
                   ),
                   onSubmitted: (_) => _loading ? null : _submit(),
@@ -701,6 +754,47 @@ class _AuthScreenState extends State<AuthScreen> {
                         : Text(isSignUp ? 'Complete Sign Up' : 'Log In',
                             style: const TextStyle(fontSize: 16)),
                   ),
+                ),
+                if (!isSignUp && _biometricName != null) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: _loading ? null : _biometricLogin,
+                      icon: const Icon(Icons.fingerprint_rounded),
+                      label: Text('Sign in as $_biometricName'),
+                    ),
+                  ),
+                ],
+                if (AuthService.googleSignInAvailable) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: _loading ? null : () => _google(isSignUp),
+                      icon: const Icon(Icons.account_circle_rounded),
+                      label: Text(
+                        isSignUp
+                            ? 'Sign up with Google (no password)'
+                            : 'Continue with Google',
+                      ),
+                    ),
+                  ),
+                ],
+                ValueListenableBuilder<String?>(
+                  valueListenable: AuthService.instance.googleMessage,
+                  builder: (context, message, _) => message == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(
+                            message,
+                            style: const TextStyle(
+                              color: Elysium.danger,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
                 ),
               ],
             ),
