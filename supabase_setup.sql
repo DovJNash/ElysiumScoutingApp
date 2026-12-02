@@ -478,8 +478,11 @@ begin
   select * into v_user
   from public.app_users
   where id = p_requester_id and public.app_secret_ok(id, p_password);
-  if not found or v_user.role <> 'Leader' then
-    raise exception 'Only a verified Leader can create a competition';
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can create a competition';
   end if;
   v_teams := array(
     select distinct n from unnest(coalesce(p_team_numbers, '{}')) n order by n
@@ -548,8 +551,11 @@ begin
   select * into v_user
   from public.app_users
   where id = p_requester_id and public.app_secret_ok(id, p_password);
-  if not found or v_user.role <> 'Leader' then
-    raise exception 'Only a verified Leader can generate qualification matches';
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can generate qualification matches';
   end if;
   select * into v_comp from public.competitions where id = p_competition_id;
   if not found then
@@ -635,8 +641,11 @@ begin
   select * into v_user
   from public.app_users
   where id = p_requester_id and public.app_secret_ok(id, p_password);
-  if not found or v_user.role <> 'Leader' then
-    raise exception 'Only a verified Leader can change team access codes';
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can change team access codes';
   end if;
   if v_strategy is null and v_leader is null and v_scouter is null then
     raise exception 'Enter at least one new access code';
@@ -678,8 +687,11 @@ begin
   select * into v_user
   from public.app_users
   where id = p_requester_id and public.app_secret_ok(id, p_password);
-  if not found or v_user.role <> 'Leader' then
-    raise exception 'Only a verified Leader can view team members';
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can view team members';
   end if;
   return query
   select u.id, u.name, u.role
@@ -718,8 +730,11 @@ begin
   select * into v_leader
   from public.app_users
   where id = p_requester_id and public.app_secret_ok(id, p_password);
-  if not found or v_leader.role <> 'Leader' then
-    raise exception 'Only a verified Leader can assign matches';
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_leader.role <> 'Leader' then
+    raise exception 'Only a Leader can assign matches';
   end if;
   select * into v_assignee
   from public.app_users
@@ -823,8 +838,11 @@ begin
   select * into v_leader
   from public.app_users
   where id = p_requester_id and public.app_secret_ok(id, p_password);
-  if not found or v_leader.role <> 'Leader' then
-    raise exception 'Only a verified Leader can view team assignments';
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_leader.role <> 'Leader' then
+    raise exception 'Only a Leader can view team assignments';
   end if;
   if not exists (
     select 1 from public.app_users u
@@ -1143,8 +1161,11 @@ begin
   select * into v_user
   from public.app_users
   where id = p_requester_id and public.app_secret_ok(id, p_password);
-  if not found or v_user.role <> 'Leader' then
-    raise exception 'Only a verified Leader can change a competition';
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can change a competition';
   end if;
   select * into v_comp from public.competitions where id = p_id;
   if not found then
@@ -1192,8 +1213,11 @@ begin
   select * into v_user
   from public.app_users
   where id = p_requester_id and public.app_secret_ok(id, p_password);
-  if not found or v_user.role <> 'Leader' then
-    raise exception 'Only a verified Leader can delete a competition';
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can delete a competition';
   end if;
   select * into v_comp from public.competitions where id = p_id;
   if not found then
@@ -1256,46 +1280,8 @@ begin
 end;
 $$;
 
--- New account that signs in with Google (same team / role / code rules as
--- app_signup; the password is random and never used).
-create or replace function public.app_google_signup(
-  p_name text,
-  p_role text,
-  p_code text,
-  p_team_number integer,
-  p_team_name text
-)
-returns table(
-  user_id text,
-  user_name text,
-  user_role text,
-  team_number integer,
-  team_name text,
-  session_token text
-)
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_sub text := auth.uid()::text;
-  v_id text := gen_random_uuid()::text;
-begin
-  if v_sub is null then
-    raise exception 'Sign in with Google first' using errcode = '28000';
-  end if;
-  if exists (select 1 from public.app_users u where u.google_sub = v_sub) then
-    raise exception 'This Google account already has an app account. Log in with Google instead';
-  end if;
-  perform public.app_signup(
-    v_id, p_name,
-    replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''),
-    p_role, p_code, p_team_number, p_team_name
-  );
-  update public.app_users set google_sub = v_sub where id = v_id;
-  return query select * from public.app_google_login();
-end;
-$$;
+-- V1.2.1: no sign-up with Google (link it after creating the account).
+drop function if exists public.app_google_signup(text, text, text, integer, text);
 
 -- Link the Google account of this device to an existing app account.
 create or replace function public.app_link_google(p_user_id text, p_password text)
@@ -1339,11 +1325,9 @@ as $$
 $$;
 
 revoke all on function public.app_google_login() from public, anon;
-revoke all on function public.app_google_signup(text, text, text, integer, text) from public, anon;
 revoke all on function public.app_link_google(text, text) from public, anon;
 revoke all on function public.app_end_session(text, text) from public;
 grant execute on function public.app_google_login() to authenticated;
-grant execute on function public.app_google_signup(text, text, text, integer, text) to authenticated;
 grant execute on function public.app_link_google(text, text) to authenticated;
 grant execute on function public.app_end_session(text, text) to anon, authenticated;
 
@@ -1365,7 +1349,6 @@ where routine_schema = 'public'
     'leader_update_competition',
     'leader_delete_competition',
     'app_google_login',
-    'app_google_signup',
     'app_link_google',
     'app_end_session',
     'leader_save_quals',

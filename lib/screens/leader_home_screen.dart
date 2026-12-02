@@ -123,7 +123,7 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
     try {
       final password = await AuthService.instance.currentPassword();
       if (password == null) {
-        throw StateError('The current Leader credentials are unavailable.');
+        throw StateError('Your sign-in has expired. Log out and log in again.');
       }
       await CompetitionRepository.createCompetition(
         requesterId: AuthService.instance.currentUser!.id,
@@ -211,7 +211,7 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
     try {
       final password = await AuthService.instance.currentPassword();
       if (password == null) {
-        throw StateError('The current Leader credentials are unavailable.');
+        throw StateError('Your sign-in has expired. Log out and log in again.');
       }
       await CompetitionRepository.updateCompetition(
         requesterId: AuthService.instance.currentUser!.id,
@@ -263,7 +263,7 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
     try {
       final password = await AuthService.instance.currentPassword();
       if (password == null) {
-        throw StateError('The current Leader credentials are unavailable.');
+        throw StateError('Your sign-in has expired. Log out and log in again.');
       }
       await CompetitionRepository.deleteCompetition(
         requesterId: AuthService.instance.currentUser!.id,

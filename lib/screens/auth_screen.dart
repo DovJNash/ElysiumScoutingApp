@@ -63,20 +63,10 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Future<void> _google(bool isSignUp) async {
+  Future<void> _google() async {
     setState(() => _error = null);
     try {
-      if (isSignUp) {
-        await AuthService.instance.signUpWithGoogle(
-          name: _name.text,
-          role: _role,
-          roleAccessCode: _code.text,
-          teamNumber: _selectedTeam!.number,
-          teamName: _selectedTeam!.name,
-        );
-      } else {
-        await AuthService.instance.loginWithGoogle();
-      }
+      await AuthService.instance.loginWithGoogle();
     } catch (e) {
       if (mounted) {
         setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
@@ -766,18 +756,16 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                   ),
                 ],
-                if (AuthService.googleSignInAvailable) ...[
+                // Google is for signing in to an account that already
+                // linked it (Profile); new accounts use a name and password.
+                if (!isSignUp && AuthService.googleSignInAvailable) ...[
                   const SizedBox(height: 10),
                   SizedBox(
                     height: 48,
                     child: OutlinedButton.icon(
-                      onPressed: _loading ? null : () => _google(isSignUp),
+                      onPressed: _loading ? null : _google,
                       icon: const Icon(Icons.account_circle_rounded),
-                      label: Text(
-                        isSignUp
-                            ? 'Sign up with Google (no password)'
-                            : 'Continue with Google',
-                      ),
+                      label: const Text('Continue with Google'),
                     ),
                   ),
                 ],

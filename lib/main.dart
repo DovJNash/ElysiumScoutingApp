@@ -21,6 +21,7 @@ import 'theme/elysium_theme.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'widgets/localized_text.dart';
+import 'widgets/quick_sign_in_offer.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -96,14 +97,13 @@ class FrcScoutingApp extends StatelessWidget {
             builder: (context, _) {
               final user = AuthService.instance.currentUser;
               if (user == null) return AuthScreen();
-              switch (user.role) {
-                case UserRole.strategy:
-                  return StrategyHomeScreen();
-                case UserRole.leader:
-                  return LeaderHomeScreen();
-                default:
-                  return ScouterHomeScreen();
-              }
+              final Widget home = switch (user.role) {
+                UserRole.strategy => StrategyHomeScreen(),
+                UserRole.leader => LeaderHomeScreen(),
+                _ => ScouterHomeScreen(),
+              };
+              // A brand-new account is offered Google / fingerprint sign-in.
+              return QuickSignInOffer(key: ValueKey(user.id), child: home);
             },
           ),
         );
