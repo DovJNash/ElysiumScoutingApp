@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart' hide Text;
-import 'package:flutter/material.dart' as material show Text;
 import 'package:flutter/services.dart';
 
 import '../models/team_model.dart';
@@ -9,6 +8,8 @@ import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
+import 'app_back.dart';
+import 'alliance_text.dart';
 import 'team_picker.dart';
 
 /// Match scouting without an assignment: choose a match from the schedule,
@@ -263,26 +264,10 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
           match.title,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
-        subtitle: material.Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: match.redTeams.join('  '),
-                style: const TextStyle(
-                  color: Color(0xFFD32F2F),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const TextSpan(text: '   vs   '),
-              TextSpan(
-                text: match.blueTeams.join('  '),
-                style: const TextStyle(
-                  color: Color(0xFF1E5BD8),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
+        subtitle: AllianceText(
+          red: match.redTeams,
+          blue: match.blueTeams,
+          surrogates: match.surrogateTeams,
         ),
         trailing: done.isEmpty
             ? const Icon(Icons.chevron_right_rounded)
@@ -353,11 +338,9 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
           ],
         );
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _match = null);
-      },
+    return BackHandler(
+      enabled: true,
+      onBack: () => setState(() => _match = null),
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [

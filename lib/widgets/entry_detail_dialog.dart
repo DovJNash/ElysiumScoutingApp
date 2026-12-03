@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 import 'localized_text.dart';
+import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
 
 Future<void> showEntryDetails(
@@ -28,7 +29,8 @@ Future<void> showEntryDetails(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(e.key.toUpperCase(),
+                          // Translate first: the uppercase label is not a key.
+                          Text(LocaleService.instance.text(e.key).toUpperCase(),
                               style: const TextStyle(
                                   fontSize: 10,
                                   letterSpacing: 1.2,

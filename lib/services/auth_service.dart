@@ -11,6 +11,7 @@ import '../config/supabase_config.dart';
 import '../models/user_model.dart';
 import 'data_repository.dart';
 import 'local_db_service.dart';
+import 'locale_service.dart';
 import 'pit_scouting_service.dart';
 
 class AuthService extends ChangeNotifier {
@@ -520,7 +521,8 @@ class AuthService extends ChangeNotifier {
     final user = _currentUser;
     if (user == null) return false;
     final ok = await _localAuth.authenticate(
-      localizedReason: 'Confirm it is you to turn on quick sign-in',
+      localizedReason: LocaleService.instance
+          .text('Confirm it is you to turn on quick sign-in'),
     );
     if (!ok) return false;
     await prefs.setString(_biometricKey, user.name.trim().toLowerCase());
@@ -532,7 +534,8 @@ class AuthService extends ChangeNotifier {
     final id = await biometricAccount();
     if (id == null) return null;
     final ok = await _localAuth.authenticate(
-      localizedReason: 'Sign in to Elysium Scouting',
+      localizedReason:
+          LocaleService.instance.text('Sign in to Elysium Scouting'),
     );
     if (!ok) return null;
     final prefs = await SharedPreferences.getInstance();

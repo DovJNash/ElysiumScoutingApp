@@ -197,6 +197,17 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  /// Where the back button / system back gesture leads from the current step.
+  void _back() {
+    if (_view == _AuthView.signUpForm) {
+      _go(_AuthView.roleSelect);
+    } else if (_view == _AuthView.roleSelect && _selectedTeam != null) {
+      _go(_AuthView.teamSelect);
+    } else {
+      _go(_AuthView.splitChoice);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final atRoot = _view == _AuthView.splitChoice;
@@ -204,115 +215,266 @@ class _AuthScreenState extends State<AuthScreen> {
       canPop: atRoot,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_view == _AuthView.signUpForm) {
-          _go(_AuthView.roleSelect);
-        } else if (_view == _AuthView.roleSelect && _selectedTeam != null) {
-          _go(_AuthView.teamSelect);
-        } else {
-          _go(_AuthView.splitChoice);
-        }
+        _back();
       },
       child: Scaffold(
-        body: Column(
-          children: [
-            _header(),
-            Expanded(
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 240),
-                    child: _current(),
-                  ),
+        body: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 240),
+          layoutBuilder: _expandLayout,
+          child: atRoot
+              ? _welcome()
+              : Column(
+                  key: const ValueKey('steps'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _compactHeader(),
+                    Expanded(
+                      child: SafeArea(
+                        top: false,
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 460),
+                            child: SizedBox.expand(
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 240),
+                                layoutBuilder: _expandLayout,
+                                child: _current(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ),
-          ],
         ),
       ),
     );
   }
 
-  /// Blue brand band with the Elysium logo (compact on small / landscape
-  /// screens so the two big panels keep their room).
-  Widget _header() {
-    final tall = MediaQuery.sizeOf(context).height >= 720;
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
+  static Widget _expandLayout(Widget? current, List<Widget> previous) => Stack(
+        fit: StackFit.expand,
+        children: [...previous, if (current != null) current],
+      );
+
+  bool get _dark => Theme.of(context).brightness == Brightness.dark;
+
+  List<Color> get _brandColors => _dark
+      ? const [Elysium.primaryDark, Elysium.navy]
+      : const [Elysium.primary, Elysium.primaryDark];
+
+  /// Theme toggle + language switch, white for the blue brand surfaces.
+  Widget _headerActions() {
+    final settings = AppSettingsService.instance;
+    return IconButtonTheme(
+      data: IconButtonThemeData(
+        style: IconButton.styleFrom(foregroundColor: Colors.white),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: LocaleService.instance.text(settings.isDarkMode
+                ? 'Switch to light mode'
+                : 'Switch to dark mode'),
+            onPressed: () async {
+              await settings.setDarkMode(!settings.isDarkMode);
+            },
+            icon: Icon(
+              settings.isDarkMode
+                  ? Icons.light_mode_rounded
+                  : Icons.dark_mode_rounded,
+            ),
+          ),
+          const LocaleSwitchButton(),
+        ],
+      ),
+    );
+  }
+
+  /// Welcome screen: brand hero with the full logo, then the two actions.
+  Widget _welcome() {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      key: const ValueKey('split'),
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Elysium.primary, Elysium.primaryDark],
+          colors: _brandColors,
         ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 0),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: _headerActions(),
+                    ),
+                  ),
+                  // The logo sits in its own region so switching language
+                  // (different tagline length) never moves it.
+                  Expanded(
+                    flex: 5,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 32),
+                      child: LayoutBuilder(
+                        builder: (context, box) => Align(
+                          alignment: Alignment.bottomCenter,
+                          child: ElysiumFullLogo(
+                            height: box.maxHeight.clamp(0, 150).toDouble(),
+                            onDark: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Expanded(
+                    flex: 4,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(32, 16, 32, 16),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.topCenter,
+                          child: SizedBox(
+                            width: 300,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'SCOUTING SYSTEM',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 3,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                SizedBox(height: 12),
+                                Text(
+                                  'Match scouting, strategy and analytics in one place',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    height: 1.4,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          height: 56,
+                          child: ElevatedButton.icon(
+                            onPressed: () => _go(_AuthView.loginForm),
+                            icon: const Icon(Icons.login_rounded),
+                            label: const Text(
+                              'Log In',
+                              style: TextStyle(fontSize: 16),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 56,
+                          child: OutlinedButton.icon(
+                            onPressed: _openRegistration,
+                            icon: const Icon(Icons.person_add_alt_1_rounded),
+                            label: const Text(
+                              'Create account',
+                              style: TextStyle(fontSize: 16),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Slim brand bar for the sub-steps: back, small logo, theme + language.
+  Widget _compactHeader() {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: _brandColors,
+        ),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
       ),
       child: SafeArea(
         bottom: false,
-        child: Stack(
-          alignment: Alignment.topCenter,
-          children: [
-            Align(
-              alignment: Alignment.topCenter,
-              child: SizedBox(
-                width: 280,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    tall ? 14 : 8,
-                    16,
-                    tall ? 18 : 10,
+        child: SizedBox(
+          height: 60,
+          child: Row(
+            children: [
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: LocaleService.instance.text('Back'),
+                onPressed: _back,
+                color: Colors.white,
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
+              const SizedBox(width: 2),
+              const Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: ElysiumLogo(size: 32, onDark: true),
                   ),
-                  child: tall
-                      ? const Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            ElysiumFullLogo(height: 118, onDark: true),
-                            SizedBox(height: 6),
-                            Text(
-                              'SCOUTING SYSTEM',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 3,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        )
-                      : const Center(
-                          child: ElysiumLogo(size: 42, onDark: true),
-                        ),
                 ),
               ),
-            ),
-            const Positioned(
-              right: 8,
-              top: 4,
-              child: LocaleSwitchButton(),
-            ),
-            Positioned(
-              left: 8,
-              top: 4,
-              child: IconButton(
-                tooltip: AppSettingsService.instance.isDarkMode
-                    ? 'Switch to light mode'
-                    : 'Switch to dark mode',
-                onPressed: () async {
-                  final settings = AppSettingsService.instance;
-                  await settings.setDarkMode(!settings.isDarkMode);
-                },
-                icon: Icon(
-                  AppSettingsService.instance.isDarkMode
-                      ? Icons.light_mode_rounded
-                      : Icons.dark_mode_rounded,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ],
+              _headerActions(),
+              const SizedBox(width: 4),
+            ],
+          ),
         ),
       ),
     );
@@ -321,7 +483,8 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _current() {
     switch (_view) {
       case _AuthView.splitChoice:
-        return _split();
+        // The welcome screen is built by [_welcome]; never shown here.
+        return const SizedBox.shrink(key: ValueKey('split'));
       case _AuthView.roleSelect:
         return _roleSelect();
       case _AuthView.teamSelect:
@@ -333,33 +496,71 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Widget _split() {
-    return Row(
-      key: const ValueKey('split'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// Step title (+ optional subtitle and sign-up progress).
+  Widget _heading(String title, {String? subtitle, int? step}) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: _Panel(
-            title: 'LOG IN',
-            subtitle: 'Access your scouting, strategy or lead console',
-            icon: Icons.login_rounded,
-            color: Elysium.primary,
-            onTap: () => _go(_AuthView.loginForm),
+        if (step != null) ...[
+          _StepProgress(step: step, total: 3),
+          const SizedBox(height: 14),
+        ],
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 26,
+            height: 1.15,
+            fontWeight: FontWeight.w900,
+            color: scheme.onSurface,
           ),
         ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: _Panel(
-            title: 'SIGN UP',
-            subtitle: 'Create an account and choose your team role',
-            icon: Icons.person_add_alt_1_rounded,
-            color: Elysium.navy,
-            onTap: _openRegistration,
+        if (subtitle != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            style: TextStyle(fontSize: 14.5, color: _mutedColor(context)),
           ),
-        ),
+        ],
       ],
     );
   }
+
+  Widget _errorBox(String message) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Elysium.danger.fade(0.08),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Elysium.danger.fade(0.4)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.error_outline_rounded,
+                color: Elysium.danger, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  color: Elysium.danger,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _teamLogo(TbaTeam team, double size) => TeamLogo(
+        team: TeamInfo.fromTba(
+          number: team.number,
+          name: team.name,
+          logoUrl: team.logoUrl,
+        ),
+        size: size,
+      );
 
   Widget _teamSelect() {
     final query = _teamQuery.trim().toLowerCase();
@@ -369,95 +570,110 @@ class _AuthScreenState extends State<AuthScreen> {
             team.number.toString().contains(query) ||
             team.name.toLowerCase().contains(query))
         .toList();
+    final scheme = Theme.of(context).colorScheme;
 
     return Column(
       key: const ValueKey('teams'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            IconButton(
-              onPressed: () => _go(_AuthView.splitChoice),
-              icon: const Icon(Icons.arrow_back_rounded),
-            ),
-            const Expanded(
-              child: Text(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _heading(
                 'Choose your team',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+                subtitle: 'Israeli FRC teams — 2027 season',
+                step: 1,
               ),
-            ),
-            const SizedBox(width: 48),
-          ],
-        ),
-        const Text(
-          'Israeli FRC teams — 2027 season',
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          onChanged: (value) => setState(() => _teamQuery = value),
-          decoration: InputDecoration(
-            hintText: LocaleService.instance.text('Search team number or name'),
-            prefixIcon: const Icon(Icons.search_rounded),
+              if (!_manualTeamEntry) ...[
+                const SizedBox(height: 16),
+                TextField(
+                  onChanged: (value) => setState(() => _teamQuery = value),
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText:
+                        LocaleService.instance.text('Search team number or name'),
+                    prefixIcon: const Icon(Icons.search_rounded),
+                  ),
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                _errorBox(_error!),
+              ],
+              if (_loadingTeams) ...[
+                const SizedBox(height: 12),
+                const LinearProgressIndicator(
+                  borderRadius: BorderRadius.all(Radius.circular(4)),
+                ),
+              ],
+            ],
           ),
         ),
-        const SizedBox(height: 8),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text(
-              _error!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Elysium.danger),
-            ),
-          ),
-        if (_loadingTeams) const LinearProgressIndicator(),
         if (_manualTeamEntry)
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TextField(
                     controller: _manualTeamNumber,
                     keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
                       labelText: LocaleService.instance.text('Team number'),
                       hintText: 'e.g. 1937',
+                      prefixIcon: const Icon(Icons.tag_rounded),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                   TextField(
                     controller: _manualTeamName,
                     textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) =>
+                        _resolvingManualTeam ? null : _selectManualTeam(),
                     decoration: InputDecoration(
                       labelText:
                           LocaleService.instance.text('Team name (optional)'),
                       hintText: 'e.g. Elysium',
+                      prefixIcon: const Icon(Icons.groups_rounded),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    onPressed: _resolvingManualTeam ? null : _selectManualTeam,
-                    icon: _resolvingManualTeam
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.arrow_forward_rounded),
-                    label: Text(_resolvingManualTeam
-                        ? 'Looking up team...'
-                        : 'Continue with this team'),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    height: 52,
+                    child: ElevatedButton.icon(
+                      onPressed:
+                          _resolvingManualTeam ? null : _selectManualTeam,
+                      icon: _resolvingManualTeam
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.arrow_forward_rounded),
+                      label: Text(
+                        _resolvingManualTeam
+                            ? 'Looking up team...'
+                            : 'Continue with this team',
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                    ),
                   ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _manualTeamEntry = false;
-                      _error = null;
-                    }),
-                    child: const Text('Back to team list'),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 48,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() {
+                        _manualTeamEntry = false;
+                        _error = null;
+                      }),
+                      icon: const Icon(Icons.list_rounded),
+                      label: const Text('Back to team list'),
+                    ),
                   ),
                 ],
               ),
@@ -467,24 +683,45 @@ class _AuthScreenState extends State<AuthScreen> {
           Expanded(
             child: filtered.isEmpty
                 ? Center(
-                    child: Text(_loadingTeams
-                        ? 'Loading teams...'
-                        : 'No teams found. Try again later.'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        _loadingTeams
+                            ? 'Loading teams...'
+                            : 'No teams found. Try again later.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: _mutedColor(context)),
+                      ),
+                    ),
                   )
-                : ListView.builder(
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
                     itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final team = filtered[index];
-                      final teamInfo = TeamInfo.fromTba(
-                        number: team.number,
-                        name: team.name,
-                        logoUrl: team.logoUrl,
-                      );
-                      return Card(
+                      return Material(
+                        color: scheme.surface,
+                        clipBehavior: Clip.antiAlias,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(color: scheme.outline),
+                        ),
                         child: ListTile(
-                          leading: TeamLogo(team: teamInfo, size: 44),
-                          title: Text('${team.number} - ${team.name}'),
-                          trailing: const Icon(Icons.chevron_right_rounded),
+                          contentPadding:
+                              const EdgeInsetsDirectional.fromSTEB(12, 4, 8, 4),
+                          leading: _teamLogo(team, 44),
+                          title: Text(
+                            '${team.number}',
+                            style: const TextStyle(fontWeight: FontWeight.w900),
+                          ),
+                          subtitle: Text(
+                            team.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: Icon(Icons.chevron_right_rounded,
+                              color: _mutedColor(context)),
                           onTap: () {
                             setState(() {
                               _selectedTeam = team;
@@ -497,19 +734,57 @@ class _AuthScreenState extends State<AuthScreen> {
                     },
                   ),
           ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => setState(() {
-              _manualTeamEntry = true;
-              _error = null;
-            }),
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text(
-              'Can’t load or find your team? Enter it manually',
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: SizedBox(
+              height: 52,
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() {
+                  _manualTeamEntry = true;
+                  _error = null;
+                }),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text(
+                  'Enter team manually',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ),
           ),
         ],
       ],
+    );
+  }
+
+  /// Rounded "chip" with the chosen team (logo, number and name).
+  Widget _teamSummary({VoidCallback? onChange}) {
+    final team = _selectedTeam!;
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: EdgeInsetsDirectional.fromSTEB(
+          10, 8, onChange == null ? 14 : 4, 8),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Row(
+        children: [
+          _teamLogo(team, 36),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '${team.number} - ${team.name}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+          if (onChange != null)
+            TextButton(onPressed: onChange, child: const Text('Change')),
+        ],
+      ),
     );
   }
 
@@ -521,94 +796,33 @@ class _AuthScreenState extends State<AuthScreen> {
           _view = _AuthView.signUpForm;
         });
 
-    return Column(
-      key: const ValueKey('roles'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            IconButton(
-              onPressed: () => _go(
-                _selectedTeam == null
-                    ? _AuthView.splitChoice
-                    : _AuthView.teamSelect,
-              ),
-              icon: const Icon(Icons.arrow_back_rounded),
-            ),
-            const Expanded(
-              child: Text('What is your role?',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-            ),
-            const SizedBox(width: 48),
-          ],
-        ),
-        if (_selectedTeam != null) ...[
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TeamLogo(
-                team: TeamInfo.fromTba(
-                  number: _selectedTeam!.number,
-                  name: _selectedTeam!.name,
-                  logoUrl: _selectedTeam!.logoUrl,
-                ),
-                size: 32,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '${_selectedTeam!.number} - ${_selectedTeam!.name}',
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ],
+    Widget card(String role, String subtitle, IconData icon) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: _RoleCard(
+            title: role,
+            subtitle: subtitle,
+            icon: icon,
+            color: Elysium.roleColor(role),
+            onTap: () => pick(role),
           ),
-        ],
-        const SizedBox(height: 10),
-        Expanded(
-          child: LayoutBuilder(builder: (context, c) {
-            final compact = c.maxWidth < 600;
-            final panels = [
-              _Panel(
-                title: UserRole.scouter,
-                subtitle: 'Live match data collection (access code)',
-                icon: Icons.analytics_outlined,
-                color: Elysium.roleColor(UserRole.scouter),
-                compact: compact,
-                onTap: () => pick(UserRole.scouter),
-              ),
-              _Panel(
-                title: UserRole.strategy,
-                subtitle: 'Super scouting & analytics (access code)',
-                icon: Icons.insights_rounded,
-                color: Elysium.roleColor(UserRole.strategy),
-                compact: compact,
-                onTap: () => pick(UserRole.strategy),
-              ),
-              _Panel(
-                title: UserRole.leader,
-                subtitle: 'Scout rankings & moderation (access code)',
-                icon: Icons.shield_outlined,
-                color: Elysium.roleColor(UserRole.leader),
-                compact: compact,
-                onTap: () => pick(UserRole.leader),
-              ),
-            ];
-            final spaced = <Widget>[];
-            for (var i = 0; i < panels.length; i++) {
-              if (i > 0) spaced.add(const SizedBox(width: 10, height: 10));
-              spaced.add(Expanded(child: panels[i]));
-            }
+        );
 
-            return compact
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: spaced)
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: spaced);
-          }),
-        ),
+    return ListView(
+      key: const ValueKey('roles'),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      children: [
+        _heading('What is your role?', step: 2),
+        if (_selectedTeam != null) ...[
+          const SizedBox(height: 14),
+          _teamSummary(),
+        ],
+        const SizedBox(height: 20),
+        card(UserRole.scouter, 'Live match data collection (access code)',
+            Icons.analytics_outlined),
+        card(UserRole.strategy, 'Super scouting & analytics (access code)',
+            Icons.insights_rounded),
+        card(UserRole.leader, 'Scout rankings & moderation (access code)',
+            Icons.shield_outlined),
       ],
     );
   }
@@ -616,193 +830,275 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _credentials(bool isSignUp) {
     // Every role needs its team's code (Scouters too, since V1.2).
     final needsCode = isSignUp;
-    final titleColor = Theme.of(context).colorScheme.onSurface;
-    return Center(
+    final quickSignIn = !isSignUp &&
+        (_biometricName != null || AuthService.googleSignInAvailable);
+    final muted = _mutedColor(context);
+    return SingleChildScrollView(
       key: ValueKey(isSignUp ? 'signup' : 'login'),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: SingleChildScrollView(
-          child: ElysiumCard(
-            padding: const EdgeInsets.all(22),
-            borderColor:
-                isSignUp ? Elysium.roleColor(_role).fade(0.6) : Elysium.border,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => _go(isSignUp
-                        ? _AuthView.roleSelect
-                        : _AuthView.splitChoice),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    label: const Text('Back'),
-                  ),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _heading(
+            isSignUp ? 'Create $_role Account' : 'Welcome Back',
+            subtitle:
+                isSignUp ? null : 'Enter your name and password to continue',
+            step: isSignUp ? 3 : null,
+          ),
+          if (isSignUp) ...[
+            const SizedBox(height: 14),
+            _RoleBadge(role: _role, onChange: () => _go(_AuthView.roleSelect)),
+            if (_selectedTeam != null) ...[
+              const SizedBox(height: 8),
+              _teamSummary(onChange: _openRegistration),
+            ],
+          ],
+          const SizedBox(height: 22),
+          TextField(
+            controller: _name,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.username],
+            decoration: InputDecoration(
+              labelText: LocaleService.instance.text('Name'),
+              prefixIcon: const Icon(Icons.person_outline_rounded),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _password,
+            obscureText: !_showPassword,
+            textInputAction:
+                needsCode ? TextInputAction.next : TextInputAction.done,
+            autofillHints: [
+              isSignUp ? AutofillHints.newPassword : AutofillHints.password,
+            ],
+            decoration: InputDecoration(
+              labelText: LocaleService.instance.text('Password'),
+              helperText: isSignUp
+                  ? LocaleService.instance
+                      .text('At least 5 characters, no spaces')
+                  : null,
+              prefixIcon: const Icon(Icons.lock_outline_rounded),
+              suffixIcon: IconButton(
+                tooltip: LocaleService.instance.text(
+                  _showPassword ? 'Hide password' : 'Show password',
                 ),
-                const SizedBox(height: 6),
-                Text(isSignUp ? 'Create $_role Account' : 'Welcome Back',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      color: titleColor,
-                    )),
-                const SizedBox(height: 4),
-                Text(
-                  isSignUp
-                      ? 'Role: $_role'
-                      : 'Enter your name and password to continue',
-                  style: const TextStyle(color: Elysium.muted),
+                onPressed: () => setState(() => _showPassword = !_showPassword),
+                icon: Icon(
+                  _showPassword
+                      ? Icons.visibility_off_rounded
+                      : Icons.visibility_rounded,
                 ),
-                const SizedBox(height: 22),
-                TextField(
-                  controller: _name,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.username],
-                  decoration: InputDecoration(
-                    labelText: LocaleService.instance.text('Name'),
-                    prefixIcon: Icon(Icons.person_outline_rounded),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _password,
-                  obscureText: !_showPassword,
-                  autofillHints: [
-                    isSignUp
-                        ? AutofillHints.newPassword
-                        : AutofillHints.password,
-                  ],
-                  decoration: InputDecoration(
-                    labelText: LocaleService.instance.text('Password'),
-                    helperText: isSignUp
-                        ? LocaleService.instance.text(
-                            'At least 5 characters, no spaces')
-                        : null,
-                    prefixIcon: Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      tooltip: LocaleService.instance.text(
-                        _showPassword ? 'Hide password' : 'Show password',
+              ),
+            ),
+            onSubmitted: (_) => _loading ? null : _submit(),
+          ),
+          if (needsCode) ...[
+            const SizedBox(height: 14),
+            TextField(
+              controller: _code,
+              decoration: InputDecoration(
+                labelText: LocaleService.instance.text('$_role access code'),
+                helperText: LocaleService.instance
+                    .text('Ask your team lead for the code for this team'),
+                prefixIcon: const Icon(Icons.vpn_key_outlined),
+              ),
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 14),
+            _errorBox(_error!),
+          ],
+          const SizedBox(height: 22),
+          SizedBox(
+            height: 56,
+            child: ElevatedButton(
+              onPressed: _loading ? null : _submit,
+              child: _loading
+                  ? SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: Theme.of(context).colorScheme.onPrimary,
                       ),
-                      onPressed: () =>
-                          setState(() => _showPassword = !_showPassword),
-                      icon: Icon(
-                        _showPassword
-                            ? Icons.visibility_off_rounded
-                            : Icons.visibility_rounded,
+                    )
+                  : Text(isSignUp ? 'Complete Sign Up' : 'Log In',
+                      style: const TextStyle(fontSize: 16)),
+            ),
+          ),
+          if (quickSignIn) ...[
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                const Expanded(child: Divider()),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text('or', style: TextStyle(color: muted)),
+                ),
+                const Expanded(child: Divider()),
+              ],
+            ),
+          ],
+          if (!isSignUp && _biometricName != null) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 52,
+              child: OutlinedButton.icon(
+                onPressed: _loading ? null : _biometricLogin,
+                icon: const Icon(Icons.fingerprint_rounded),
+                label: Text('Sign in as $_biometricName'),
+              ),
+            ),
+          ],
+          // Google is for signing in to an account that already
+          // linked it (Profile); new accounts use a name and password.
+          if (!isSignUp && AuthService.googleSignInAvailable) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 52,
+              child: OutlinedButton.icon(
+                onPressed: _loading ? null : _google,
+                icon: const Icon(Icons.account_circle_rounded),
+                label: const Text('Continue with Google'),
+              ),
+            ),
+          ],
+          ValueListenableBuilder<String?>(
+            valueListenable: AuthService.instance.googleMessage,
+            builder: (context, message, _) => message == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      message,
+                      style: const TextStyle(
+                        color: Elysium.danger,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-                  onSubmitted: (_) => _loading ? null : _submit(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Color _mutedColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFFB4C4D9)
+        : Elysium.muted;
+
+/// Role accent, lifted in dark mode so the navy Leader color stays visible.
+Color _roleAccent(BuildContext context, String role) {
+  final color = Elysium.roleColor(role);
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return dark && color == Elysium.navy ? const Color(0xFF8DBEFF) : color;
+}
+
+/// Small segmented progress for the three sign-up steps.
+class _StepProgress extends StatelessWidget {
+  final int step;
+  final int total;
+
+  const _StepProgress({required this.step, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 1; i <= total; i++) ...[
+          if (i > 1) const SizedBox(width: 6),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 240),
+            width: i == step ? 28 : 14,
+            height: 6,
+            decoration: BoxDecoration(
+              color: i <= step ? scheme.primary : scheme.outline,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Tappable role option: tinted icon circle, title, description, chevron.
+class _RoleCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _RoleCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = _roleAccent(context, title);
+    final muted = _mutedColor(context);
+    return Material(
+      color: scheme.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: scheme.outline),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 80),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 10, 14),
+            child: Row(
+              children: [
+                Container(
+                  width: 50,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: accent.fade(dark ? 0.22 : 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: accent, size: 26),
                 ),
-                if (isSignUp && _selectedTeam != null) ...[
-                  const SizedBox(height: 14),
-                  Row(
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      TeamLogo(
-                        team: TeamInfo.fromTba(
-                          number: _selectedTeam!.number,
-                          name: _selectedTeam!.name,
-                          logoUrl: _selectedTeam!.logoUrl,
-                        ),
-                        size: 40,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          '${_selectedTeam!.number} - ${_selectedTeam!.name}',
-                          style: const TextStyle(fontWeight: FontWeight.w800),
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSurface,
                         ),
                       ),
-                      TextButton(
-                        onPressed: _openRegistration,
-                        child: const Text('Change'),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13.5, color: muted),
                       ),
                     ],
                   ),
-                ],
-                if (needsCode) ...[
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _code,
-                    decoration: InputDecoration(
-                      labelText:
-                          LocaleService.instance.text('$_role access code'),
-                      helperText: LocaleService.instance.text(
-                          'Ask your team lead for the code for this team'),
-                      prefixIcon: const Icon(Icons.vpn_key_outlined),
-                    ),
-                  ),
-                ],
-                if (_error != null) ...[
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Elysium.danger.fade(0.08),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Elysium.danger.fade(0.4)),
-                    ),
-                    child: Text(_error!,
-                        style: const TextStyle(
-                            color: Elysium.danger,
-                            fontWeight: FontWeight.w600)),
-                  ),
-                ],
-                const SizedBox(height: 22),
-                SizedBox(
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: _loading ? null : _submit,
-                    child: _loading
-                        ? const SizedBox(
-                            height: 22,
-                            width: 22,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2.5, color: Colors.white),
-                          )
-                        : Text(isSignUp ? 'Complete Sign Up' : 'Log In',
-                            style: const TextStyle(fontSize: 16)),
-                  ),
                 ),
-                if (!isSignUp && _biometricName != null) ...[
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 48,
-                    child: OutlinedButton.icon(
-                      onPressed: _loading ? null : _biometricLogin,
-                      icon: const Icon(Icons.fingerprint_rounded),
-                      label: Text('Sign in as $_biometricName'),
-                    ),
-                  ),
-                ],
-                // Google is for signing in to an account that already
-                // linked it (Profile); new accounts use a name and password.
-                if (!isSignUp && AuthService.googleSignInAvailable) ...[
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 48,
-                    child: OutlinedButton.icon(
-                      onPressed: _loading ? null : _google,
-                      icon: const Icon(Icons.account_circle_rounded),
-                      label: const Text('Continue with Google'),
-                    ),
-                  ),
-                ],
-                ValueListenableBuilder<String?>(
-                  valueListenable: AuthService.instance.googleMessage,
-                  builder: (context, message, _) => message == null
-                      ? const SizedBox.shrink()
-                      : Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Text(
-                            message,
-                            style: const TextStyle(
-                              color: Elysium.danger,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                ),
+                const SizedBox(width: 6),
+                Icon(Icons.chevron_right_rounded, color: muted),
               ],
             ),
           ),
@@ -812,106 +1108,44 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-class _Panel extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-  final bool compact;
+/// The chosen role on the sign-up form, with a shortcut to change it.
+class _RoleBadge extends StatelessWidget {
+  final String role;
+  final VoidCallback onChange;
 
-  const _Panel({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.color,
-    required this.onTap,
-    this.compact = false,
-  });
+  const _RoleBadge({required this.role, required this.onChange});
 
   @override
   Widget build(BuildContext context) {
+    final accent = _roleAccent(context, role);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final titleColor =
-        dark ? Theme.of(context).colorScheme.onSurface : Elysium.navy;
-    final subtitleColor =
-        dark ? Theme.of(context).colorScheme.onSurfaceVariant : Elysium.muted;
-    final panelSurface =
-        dark ? Theme.of(context).colorScheme.surface : Elysium.surface;
-    final accent =
-        dark && color == Elysium.navy ? const Color(0xFF8DBEFF) : color;
-    final iconBubble = Container(
-      padding: EdgeInsets.all(compact ? 12 : 18),
-      decoration:
-          BoxDecoration(color: accent.fade(0.16), shape: BoxShape.circle),
-      child: Icon(icon, size: compact ? 28 : 42, color: accent),
-    );
-    final titleText = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(title,
-          style: TextStyle(
-              fontSize: compact ? 22 : 28,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.2,
-              color: titleColor)),
-    );
-    final sub = Text(subtitle,
-        textAlign: compact ? TextAlign.start : TextAlign.center,
-        style: TextStyle(fontSize: 13, color: subtitleColor));
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(28),
-        child: Ink(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                accent.fade(dark ? 0.28 : 0.16),
-                panelSurface,
-              ],
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(10, 6, 4, 6),
+      decoration: BoxDecoration(
+        color: accent.fade(dark ? 0.16 : 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.fade(0.4)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: accent.fade(dark ? 0.24 : 0.14),
+              shape: BoxShape.circle,
             ),
-            border: Border.all(
-              color: accent.fade(dark ? 0.7 : 0.55),
-              width: 1.6,
+            child: Icon(Icons.badge_outlined, color: accent, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Role: $role',
+              style: TextStyle(fontWeight: FontWeight.w800, color: accent),
             ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: compact
-                ? Row(children: [
-                    iconBubble,
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Align(
-                              alignment: Alignment.centerLeft,
-                              child: titleText),
-                          const SizedBox(height: 4),
-                          sub,
-                        ],
-                      ),
-                    ),
-                  ])
-                : Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      iconBubble,
-                      const SizedBox(height: 20),
-                      titleText,
-                      const SizedBox(height: 10),
-                      sub,
-                    ],
-                  ),
-          ),
-        ),
+          TextButton(onPressed: onChange, child: const Text('Change')),
+        ],
       ),
     );
   }

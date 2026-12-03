@@ -10,6 +10,7 @@ import 'screens/leader_home_screen.dart';
 import 'screens/scouter_home_screen.dart';
 import 'screens/strategy_home_screen.dart';
 import 'services/auth_service.dart';
+import 'services/current_event.dart';
 import 'services/data_repository.dart';
 import 'services/local_db_service.dart';
 import 'services/sync_service.dart';
@@ -40,6 +41,7 @@ Future<void> main() async {
     await LocaleService.instance.initialize();
     await AppSettingsService.instance.initialize();
     await PitScoutingService.instance.initialize();
+    await CurrentEvent.instance.initialize();
   } catch (e) {
     // Never show a blank screen: tell the user what went wrong.
     runApp(_StartupError(error: e));
@@ -98,9 +100,9 @@ class FrcScoutingApp extends StatelessWidget {
               final user = AuthService.instance.currentUser;
               if (user == null) return AuthScreen();
               final Widget home = switch (user.role) {
-                UserRole.strategy => StrategyHomeScreen(),
-                UserRole.leader => LeaderHomeScreen(),
-                _ => ScouterHomeScreen(),
+                UserRole.strategy => const StrategyHomeScreen(),
+                UserRole.leader => const LeaderHomeScreen(),
+                _ => const ScouterShell(),
               };
               // A brand-new account is offered Google / fingerprint sign-in.
               return QuickSignInOffer(key: ValueKey(user.id), child: home);

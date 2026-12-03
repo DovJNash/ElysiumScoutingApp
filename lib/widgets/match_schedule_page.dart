@@ -11,6 +11,8 @@ import '../services/match_assignment_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
+import 'event_bar.dart';
+import 'alliance_text.dart';
 
 /// The match schedule of any season and any competition, for every role.
 /// Matches assigned to the signed-in scouter are marked with their robot.
@@ -18,7 +20,9 @@ import 'localized_text.dart';
 /// Leader-made competitions show their generated quals; a Leader can
 /// generate (or regenerate) them here.
 class MatchSchedulePage extends StatefulWidget {
-  const MatchSchedulePage({super.key});
+  /// Show only this competition (the current event), with no pickers.
+  final CompetitionInfo? competition;
+  const MatchSchedulePage({super.key, this.competition});
 
   @override
   State<MatchSchedulePage> createState() => _MatchSchedulePageState();
@@ -47,7 +51,39 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   void initState() {
     super.initState();
     TbaService.instance.refreshTick.addListener(_onTbaRefreshed);
-    _loadEvents();
+    if (widget.competition != null) {
+      _loadFixed();
+    } else {
+      _loadEvents();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MatchSchedulePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Another event, or the same one edited (new teams get new quals).
+    if (widget.competition != null &&
+        widget.competition != oldWidget.competition) {
+      _loadFixed();
+    }
+  }
+
+  /// The current event only.
+  Future<void> _loadFixed() async {
+    final competition = widget.competition!;
+    setState(() {
+      _loadingEvents = false;
+      _error = null;
+    });
+    if (!_isLeader) {
+      try {
+        _assignments = await MatchAssignmentService.instance.loadMine();
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    final event = TbaEvent(key: competition.id, name: competition.name);
+    _events = [event];
+    await _load(event);
   }
 
   @override
@@ -58,7 +94,12 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
 
   /// "Refresh TBA data" button: keep the chosen competition, load it again.
   void _onTbaRefreshed() {
-    if (mounted) _loadEvents(keepSelection: true);
+    if (!mounted) return;
+    if (widget.competition != null) {
+      _loadFixed();
+    } else {
+      _loadEvents(keepSelection: true);
+    }
   }
 
   /// The signed-in scouter's assignment for [match] (null if none).
@@ -128,9 +169,11 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     setState(() {
       _events = events;
       _selectedEvent = selected;
-      _error = loadError != null && events.isNotEmpty
-          ? 'TBA is unavailable; showing cached events.'
-          : loadError;
+      _error = loadError == null
+          ? null
+          : events.isNotEmpty
+              ? 'No connection. Showing the events saved on this device.'
+              : 'Could not load the competitions. Check your connection.';
       _loadingEvents = false;
     });
     if (_selectedEvent != null) {
@@ -138,7 +181,12 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     }
   }
 
+  /// Counts loads: only the latest one may show its result.
+  int _loadToken = 0;
+
   Future<void> _load(TbaEvent event) async {
+    final token = ++_loadToken;
+    bool current() => mounted && token == _loadToken;
     setState(() {
       _selectedEvent = event;
       _loading = true;
@@ -152,17 +200,21 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
       final teams = custom
           ? const <TbaTeam>[]
           : await TbaService.instance.teamsAtEvent(event.key);
-      if (mounted) {
+      if (current()) {
         setState(() {
-          _matches.addAll(matches);
-          _teams.addAll(teams);
+          _matches
+            ..clear()
+            ..addAll(matches);
+          _teams
+            ..clear()
+            ..addAll(teams);
         });
       }
     } catch (error) {
       final cachedMatches =
           await ScheduleService.instance.cachedMatchesFor(event.key);
       final cachedTeams = await TbaService.instance.cachedTeams(event.key);
-      if (mounted) {
+      if (current()) {
         setState(() {
           _matches
             ..clear()
@@ -171,12 +223,12 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
             ..clear()
             ..addAll(cachedTeams);
           _error = cachedMatches.isNotEmpty || cachedTeams.isNotEmpty
-              ? 'TBA is unavailable; showing any locally cached schedule data.'
-              : error;
+              ? 'No connection. Showing the schedule saved on this device.'
+              : 'Could not load the schedule. Check your connection and pull down to try again.';
         });
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (current()) setState(() => _loading = false);
     }
   }
 
@@ -230,18 +282,13 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     }
   }
 
-  String _alliance(List<int> teams, List<int> surrogates) => teams.isEmpty
-      ? '-'
-      : teams
-          .map((team) => surrogates.contains(team) ? '$team*' : '$team')
-          .join(', ');
-
   @override
   Widget build(BuildContext context) {
     final busy = _loadingEvents || _loading || _generating;
     final hasSurrogates = _matches.any((m) => m.surrogateTeams.isNotEmpty);
     return Column(
       children: [
+        if (widget.competition == null)
         Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -296,7 +343,7 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
         ),
         if (_isLeader && _selectedIsCustom && !_loadingEvents && !_loading)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
@@ -314,10 +361,22 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
           ),
         if (_error != null)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'Offline/cached data: $_error',
-              style: const TextStyle(color: Elysium.warning),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.cloud_off_rounded,
+                  size: 18,
+                  color: Elysium.warning,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '$_error',
+                    style: const TextStyle(color: Elysium.warning),
+                  ),
+                ),
+              ],
             ),
           ),
         if (hasSurrogates && !busy)
@@ -329,24 +388,38 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
             ),
           ),
         if (busy)
-          const LinearProgressIndicator()
+          const Expanded(child: Center(child: CircularProgressIndicator()))
         else
           Expanded(
             child: _matches.isEmpty
-                ? Center(
-                    child: Text(
-                      _events.isEmpty
-                          ? 'No Israel events found for this year.'
-                          : _selectedIsCustom
-                              ? 'No qualification matches generated yet.'
-                              : _teams.isEmpty
-                                  ? 'No schedule loaded'
-                                  : '${_teams.length} teams loaded',
-                      style: const TextStyle(color: Elysium.muted),
+                ? RefreshIndicator(
+                    onRefresh: _reload,
+                    child: ListView(
+                      children: [
+                        const SizedBox(height: 40),
+                        EmptyState(
+                          icon: Icons.calendar_month_rounded,
+                          title: _events.isEmpty
+                              ? 'No competitions found'
+                              : _selectedIsCustom
+                                  ? 'No qualification matches yet'
+                                  : 'The schedule is not out yet',
+                          message: _events.isEmpty
+                              ? null
+                              : _selectedIsCustom
+                                  ? (_isLeader
+                                      ? 'Generate the quals with the button above.'
+                                      : 'A Leader can generate them.')
+                                  : 'It appears here as soon as the event '
+                                      'publishes it. Pull down to check again.',
+                        ),
+                      ],
                     ),
                   )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                : RefreshIndicator(
+                  onRefresh: _reload,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                     itemCount: _matches.length,
                     itemBuilder: (context, index) {
                       final match = _matches[index];
@@ -364,10 +437,29 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                             match.title,
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
-                          subtitle: Text(
-                            'Red: ${_alliance(match.redTeams, match.surrogateTeams)}  •  '
-                            'Blue: ${_alliance(match.blueTeams, match.surrogateTeams)}'
-                            '${mine == null || !mine.hasTeam ? '' : mine.isSuper ? '\nYour robot (Super Scouting): ${mine.teamNumber}' : '\nYour robot: ${mine.teamNumber}'}',
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 2),
+                              AllianceText(
+                                red: match.redTeams,
+                                blue: match.blueTeams,
+                                surrogates: match.surrogateTeams,
+                                highlight: mine?.hasTeam == true
+                                    ? mine!.teamNumber
+                                    : null,
+                              ),
+                              if (mine != null && mine.hasTeam)
+                                Text(
+                                  mine.isSuper
+                                      ? '${LocaleService.instance.text('Your robot (Super Scouting)')}: ${mine.teamNumber}'
+                                      : '${LocaleService.instance.text('Your robot')}: ${mine.teamNumber}',
+                                  style: const TextStyle(
+                                    color: Elysium.warning,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                            ],
                           ),
                           trailing: match.redScore == null
                               ? const Icon(Icons.schedule_rounded)
@@ -381,8 +473,19 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                       );
                     },
                   ),
+                ),
           ),
       ],
     );
+  }
+
+  Future<void> _reload() async {
+    if (widget.competition != null) {
+      await _loadFixed();
+    } else if (_selectedEvent != null) {
+      await _load(_selectedEvent!);
+    } else {
+      await _loadEvents();
+    }
   }
 }
