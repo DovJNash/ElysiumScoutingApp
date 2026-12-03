@@ -165,29 +165,28 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             color: theme.colorScheme.surface,
             border: Border(bottom: BorderSide(color: theme.dividerColor)),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: Wrap(
-            spacing: 8,
-            children: [
-              ChoiceChip(
-                avatar: const Icon(Icons.bar_chart_rounded, size: 18),
-                label: const Text('Scouting data'),
-                selected: _view == 0,
-                onSelected: (_) => setState(() => _view = 0),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: SegmentedButton<int>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: 0,
+                icon: Icon(Icons.bar_chart_rounded),
+                label: Text('Scouting'),
               ),
-              ChoiceChip(
-                avatar: const Icon(Icons.handyman_rounded, size: 18),
-                label: const Text('Pit data'),
-                selected: _view == 1,
-                onSelected: (_) => setState(() => _view = 1),
+              ButtonSegment(
+                value: 1,
+                icon: Icon(Icons.handyman_rounded),
+                label: Text('Pit'),
               ),
-              ChoiceChip(
-                avatar: const Icon(Icons.emoji_events_rounded, size: 18),
-                label: const Text('Official data'),
-                selected: _view == 2,
-                onSelected: (_) => setState(() => _view = 2),
+              ButtonSegment(
+                value: 2,
+                icon: Icon(Icons.emoji_events_rounded),
+                label: Text('Official'),
               ),
             ],
+            selected: {_view},
+            onSelectionChanged: (v) => setState(() => _view = v.first),
           ),
         ),
         Expanded(

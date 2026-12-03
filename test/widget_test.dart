@@ -324,26 +324,23 @@ void main() {
       final logoCenter = tester.getCenter(find.byType(ElysiumFullLogo));
       await tester.tap(find.byIcon(Icons.language_rounded));
       await tester.pump();
-      expect(find.text('הרשמה'), findsOneWidget);
+      // 'Log In' -> 'כניסה'
+      expect(find.text('כניסה'), findsOneWidget);
       expect(tester.getCenter(find.byType(ElysiumFullLogo)), logoCenter);
       await tester.tap(find.byIcon(Icons.language_rounded));
       await tester.pump();
-      expect(find.text('SIGN UP'), findsOneWidget);
+      expect(find.text('Log In'), findsOneWidget);
 
-      await tester.tap(find.text('SIGN UP'));
+      await tester.tap(find.text('Create account'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(
-        find.text('Can’t load or find your team? Enter it manually'),
-        findsOneWidget,
-      );
-      await tester.tap(
-        find.text('Can’t load or find your team? Enter it manually'),
-      );
+      expect(find.text('Enter team manually'), findsOneWidget);
+      await tester.tap(find.text('Enter team manually'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).at(1), '1690');
-      await tester.enterText(find.byType(TextField).at(2), 'Orbit');
+      // The search field is hidden while entering a team manually.
+      await tester.enterText(find.byType(TextField).at(0), '1690');
+      await tester.enterText(find.byType(TextField).at(1), 'Orbit');
       await tester.tap(find.text('Continue with this team'));
       await tester.pumpAndSettle();
 

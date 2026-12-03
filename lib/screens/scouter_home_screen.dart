@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as m show Text;
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
@@ -9,6 +10,7 @@ import '../models/scouting_v4.dart';
 import '../models/team_model.dart';
 import '../services/app_navigation.dart';
 import '../services/auth_service.dart';
+import '../services/current_event.dart';
 import '../services/data_repository.dart';
 import '../services/sync_service.dart';
 import '../theme/elysium_theme.dart';
@@ -22,7 +24,13 @@ import '../widgets/team_picker.dart';
 import '../services/locale_service.dart';
 import '../widgets/match_schedule_page.dart';
 import '../widgets/localized_text.dart';
+import '../widgets/app_back.dart';
 import '../widgets/assigned_match_card.dart';
+import '../widgets/event_bar.dart';
+import '../widgets/match_schedule_page.dart' as schedule;
+import '../widgets/my_submissions_sheet.dart' as forms;
+import '../widgets/role_shell.dart';
+import '../widgets/scout_hub.dart';
 import '../widgets/scout_match_picker.dart';
 import '../widgets/start_position_picker.dart';
 import '../widgets/profile_page.dart';
@@ -81,6 +89,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   String? _assignmentError;
 
   int _step = 0;
+
+  /// The furthest step reached in this form (the step bar can jump back to
+  /// any step up to here).
+  int _maxStep = 0;
   DateTime? _startedAt;
 
   final _matchController = TextEditingController();
@@ -125,12 +137,16 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         _manualEntry = false;
         _step = 0;
       });
+    } else if (widget.competition != oldWidget.competition) {
+      // Same event, edited (name or teams): keep the form.
+      setState(() => _competition = widget.competition);
     }
   }
 
   /// Home button: back to the competition list (not to the login screen).
   Future<void> _onHomeRequested() async {
-    if (!mounted) return;
+    // Only the section on screen answers a second tap on its tab.
+    if (!mounted || !TickerMode.getNotifier(context).value) return;
     if (_team != null) {
       final leave = await confirmDialog(
         context,
@@ -241,6 +257,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
 
   void _resetForm() {
     _step = 0;
+    _maxStep = 0;
     _startedAt = DateTime.now();
     _matchController.clear();
     _notesController.clear();
@@ -255,8 +272,47 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     _endgame = EndgameV4();
   }
 
+  /// The steps of the form, one per game period, in the order they happen.
+  List<String> get _stepTitles {
+    final order = ScoutingV4Data.phaseOrder(
+      allianceWon: _auto.allianceWon ?? false,
+    );
+    return [
+      'Pre-match',
+      'Autonomous',
+      'Transition',
+      for (var n = 0; n < order.length; n++)
+        '${LocaleService.instance.text('Phase')} ${n + 1}',
+      'Endgame',
+    ];
+  }
+
+  int get _lastStep => _stepTitles.length - 1;
+
+  /// Whether the back button has somewhere to go inside this screen.
+  bool get _canGoBack =>
+      _team != null ||
+      _manualEntry ||
+      (_competition != null && widget.competition == null);
+
+  /// Something was entered in the open form.
+  bool get _formTouched =>
+      _maxStep > 0 ||
+      _startZone.isNotEmpty ||
+      !_robotShowed ||
+      _notesController.text.isNotEmpty;
+
   /// Android back button / swipe: go up one level instead of closing the app.
-  void _goBack() {
+  Future<void> _goBack() async {
+    if (_team != null && _step == 0 && _formTouched) {
+      final leave = await confirmDialog(
+        context,
+        title: 'Leave this form?',
+        message: 'The answers you entered for this match will be lost.',
+        confirmLabel: 'Leave',
+      );
+      if (!leave || !mounted) return;
+    }
     setState(() {
       if (_team != null) {
         if (_step > 0) {
@@ -289,18 +345,36 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     );
   }
 
+  /// The match of this form is valid (checked before leaving step 0).
+  bool _matchOk() {
+    if (_matchNum == null || _matchNum! <= 0) {
+      _warn('Enter a valid match number first.');
+      return false;
+    }
+    if (_limitedToAssignments &&
+        (_selectedAssignment == null ||
+            _selectedAssignment!.competitionId != _competition?.id)) {
+      _warn('Choose a match assigned to you.');
+      return false;
+    }
+    return true;
+  }
+
+  /// Step bar: jump to a step already reached.
+  void _jumpTo(int step) {
+    if (_step == 0 && step > 0) {
+      if (!_matchOk()) return;
+      if (_robotShowed && _startZone.isEmpty) {
+        _warn('Tap the robot starting position on the field image.');
+        return;
+      }
+    }
+    setState(() => _step = step);
+  }
+
   void _next() {
     if (_step == 0) {
-      if (_matchNum == null || _matchNum! <= 0) {
-        _warn('Enter a valid match number first.');
-        return;
-      }
-      if (_limitedToAssignments &&
-          (_selectedAssignment == null ||
-              _selectedAssignment!.competitionId != _competition?.id)) {
-        _warn('Choose a match assigned to you.');
-        return;
-      }
+      if (!_matchOk()) return;
       if (!_robotShowed) {
         _submit();
         return;
@@ -315,7 +389,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       _warn('Did the robot alliance win the autonomous period?');
       return;
     }
-    if (_step == ScoutingFormConfig.stepTitles.length - 1) {
+    if (_step == _lastStep) {
       if (_fouls.isEmpty) {
         _warn('Did the robot commit any fouls?');
         return;
@@ -325,8 +399,11 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         return;
       }
     }
-    if (_step < ScoutingFormConfig.stepTitles.length - 1) {
-      setState(() => _step++);
+    if (_step < _lastStep) {
+      setState(() {
+        _step++;
+        if (_step > _maxStep) _maxStep = _step;
+      });
     } else {
       _submit();
     }
@@ -382,6 +459,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     final matchNum = _matchNum;
     if (matchNum == null || matchNum <= 0) {
       setState(() => _step = 0);
+      _warn('Enter a valid match number first.');
       return;
     }
     final user = AuthService.instance.currentUser!;
@@ -543,8 +621,70 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     );
   }
 
-  Widget _body() => _competition == null
+  Widget _body() => BackHandler(
+        enabled: widget.embedded && _canGoBack,
+        onBack: _goBack,
+        child: _content(),
+      );
+
+  /// Assignments in other events, for the empty to-do list of this one.
+  Widget? _otherEventsHint() {
+    final here = _competition?.id;
+    final elsewhere = <String>{
+      for (final a in _myAssignments)
+        if (a.competitionId != here) a.competitionId,
+    };
+    if (elsewhere.isEmpty) return null;
+    final events = [
+      for (final c in _allCompetitions)
+        if (elsewhere.contains(c.id)) c,
+    ];
+    if (events.isEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        children: [
+          const Text(
+            'You have matches in another event:',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          for (final event in events)
+            OutlinedButton.icon(
+              onPressed: () => CurrentEvent.instance.openById(event.id),
+              icon: const Icon(Icons.swap_horiz_rounded),
+              label: material_text(
+                '${LocaleService.instance.text('Switch to')} ${event.name}',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The to-do list is still loading, or could not load.
+  bool get _assignmentsPending =>
+      _limitedToAssignments &&
+      _myAssignments.isEmpty &&
+      (_loadingCompetitions || _assignmentError != null);
+
+  Widget _assignmentsStatus() => _loadingCompetitions
+      ? const Center(child: CircularProgressIndicator())
+      : EmptyState(
+          icon: Icons.cloud_off_rounded,
+          title: 'Could not load your assigned matches.',
+          message: _assignmentError,
+          action: FilledButton.icon(
+            onPressed: _loadCompetitions,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Try again'),
+          ),
+        );
+
+  Widget _content() => _competition == null
             ? _competitionMenu()
+            : _team == null && _assignmentsPending
+                ? _assignmentsStatus()
             : _team == null
                 ? (_limitedToAssignments
                     ? AssignedMatchesPage(
@@ -552,9 +692,13 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
                         assignments: _myAssignments
                             .where((a) => a.competitionId == _competition!.id)
                             .toList(),
-                        onBack: () => setState(() => _competition = null),
+                        onBack: widget.competition != null
+                            ? null
+                            : () => setState(() => _competition = null),
+                        emptyExtra: _otherEventsHint(),
                         onSelfPick: () => setState(() {
                           _selfPick = true;
+                          _modeSet = true;
                           _manualEntry = false;
                         }),
                         onPick: (assignment, match) => setState(() {
@@ -600,7 +744,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
                               _resetForm();
                             }),
                           ))
-                : _wizard();
+                : FormFocusMarker(child: _wizard());
 
   Widget _competitionMenu() {
     if (_loadingCompetitions) {
@@ -749,47 +893,99 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
 
   Widget _wizard() {
     final team = _team!;
-    final last = _step == ScoutingFormConfig.stepTitles.length - 1 ||
-        (_step == 0 && !_robotShowed);
+    final titles = _stepTitles;
+    final last = _step == _lastStep || (_step == 0 && !_robotShowed);
     final theme = Theme.of(context);
+    final match = _matchNum;
     return Column(
       children: [
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           decoration: BoxDecoration(
             color: theme.colorScheme.surface,
             border: Border(bottom: BorderSide(color: theme.dividerColor)),
           ),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  TeamLogo(team: team, size: 36),
+                  TeamLogo(team: team, size: 34),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      'Team ${team.number} (${team.name})',
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        material_text(
+                          '${LocaleService.instance.text('Team')} ${team.number}'
+                          '${team.name.isEmpty || team.name == '${team.number}' ? '' : ' · ${team.name}'}',
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 16,
+                          ),
+                        ),
+                        if (match != null && match > 0)
+                          material_text(
+                            '${LocaleService.instance.text('Match')} $match',
+                            style: const TextStyle(
+                              color: Elysium.muted,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  Text(
-                    ScoutingFormConfig.stepTitles[_step],
-                    style: const TextStyle(
-                      color: Elysium.primary,
-                      fontWeight: FontWeight.w800,
+                  material_text(
+                    '${_step + 1}/${titles.length}',
+                    style: TextStyle(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              LinearProgressIndicator(
-                value: (_step + 1) / ScoutingFormConfig.stepTitles.length,
-                borderRadius: BorderRadius.circular(8),
-                minHeight: 6,
+              // The steps: tap one you already reached to jump back to it.
+              Row(
+                children: [
+                  for (var i = 0; i < titles.length; i++)
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: i <= _maxStep && i != _step
+                            ? () => _jumpTo(i)
+                            : null,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 2,
+                            vertical: 6,
+                          ),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            height: 6,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(6),
+                              color: i == _step
+                                  ? theme.colorScheme.primary
+                                  : i <= _maxStep
+                                      ? theme.colorScheme.primary.fade(0.4)
+                                      : theme.dividerColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                titles[_step],
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
             ],
           ),
@@ -815,8 +1011,26 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
                     height: 50,
                     child: OutlinedButton.icon(
                       onPressed: _goBack,
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      label: Text(_step > 0 ? 'Back' : 'Change robot'),
+                      icon: Icon(
+                        _step > 0
+                            ? Icons.arrow_back_rounded
+                            : Icons.swap_horiz_rounded,
+                      ),
+                      // One line on narrow phones (shrinks instead of wrapping).
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _step > 0 ? 'Back' : 'Change robot',
+                          maxLines: 1,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        textStyle: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -898,15 +1112,135 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   static const Widget _gap = SizedBox(height: 14);
 
   Widget _stepBody() {
-    switch (_step) {
-      case 0:
-        return _preMatchStep();
-      case 1:
-        return _autoStep();
-      default:
-        return _teleopStep();
-    }
+    final phases = ScoutingV4Data.phaseOrder(
+      allianceWon: _auto.allianceWon ?? false,
+    );
+    if (_step == 0) return _preMatchStep();
+    if (_step == 1) return _autoStep();
+    if (_step == 2) return _transitionStep(phases);
+    final n = _step - 3;
+    if (n < phases.length) return _phaseStep(phases, n);
+    return _endgameStep();
   }
+
+  /// The phase object of phase [n] (active and inactive phases are kept in
+  /// separate lists, in the order they are played).
+  TeleopPhaseV4 _phaseAt(List<bool> order, int n) {
+    final active = order[n];
+    var index = 0;
+    for (var i = 0; i < n; i++) {
+      if (order[i] == active) index++;
+    }
+    return active ? _activePhases[index] : _inactivePhases[index];
+  }
+
+  Widget _transitionStep(List<bool> order) {
+    final won = _auto.allianceWon ?? false;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _phaseHeader('Hub active for both alliances', Elysium.accent),
+        const SizedBox(height: 8),
+        ElysiumCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                won
+                    ? 'Alliance won autonomous: the order is'
+                    : 'Alliance did not win autonomous: the order is',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                won
+                    ? ScoutingFormConfig.sequenceWon
+                    : ScoutingFormConfig.sequenceLost,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        _gap,
+        ..._activePhaseFields(_transition),
+      ],
+    );
+  }
+
+  Widget _phaseStep(List<bool> order, int n) {
+    final active = order[n];
+    final phase = _phaseAt(order, n);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _phaseHeader(
+          active ? 'Hub active for this alliance' : 'Hub inactive for this alliance',
+          active ? Elysium.success : Elysium.warning,
+        ),
+        const SizedBox(height: 8),
+        ...(active ? _activePhaseFields(phase) : _inactivePhaseFields(phase)),
+      ],
+    );
+  }
+
+  Widget _endgameStep() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ..._endgameFields(_endgame),
+          _gap,
+          _phaseHeader('Fouls', Elysium.danger),
+          const SizedBox(height: 8),
+          ElysiumCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Did the robot commit any fouls?',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                _chipGroup(
+                  ScoutingFormConfig.foulAnswers,
+                  _fouls,
+                  (answer) => setState(() => _fouls = answer),
+                ),
+              ],
+            ),
+          ),
+          if (_fouls == 'Yes') ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _foulsController,
+              maxLines: 2,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: LocaleService.instance.text('Describe the fouls'),
+                hintText: LocaleService.instance.text(
+                  'In a sentence: what happened and when...',
+                ),
+                alignLabelWithHint: true,
+              ),
+            ),
+          ],
+          const SizedBox(height: 18),
+          TextField(
+            controller: _notesController,
+            maxLines: 4,
+            decoration: InputDecoration(
+              labelText: LocaleService.instance.text('Notes about the match'),
+              hintText: LocaleService.instance.text(
+                'Add notes about the robot or match...',
+              ),
+              alignLabelWithHint: true,
+            ),
+          ),
+        ],
+      );
 
   // ---------------------------------------------------------------- Pre-Match
 
@@ -1029,109 +1363,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   }
 
   // ----------------------------------------------------------- Teleop + Endgame
-
-  Widget _teleopStep() {
-    final won = _auto.allianceWon ?? false;
-    final order = ScoutingV4Data.phaseOrder(allianceWon: won);
-    var activeIndex = 0;
-    var inactiveIndex = 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ElysiumCard(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                won
-                    ? 'Alliance won autonomous: the order is'
-                    : 'Alliance did not win autonomous: the order is',
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                won
-                    ? ScoutingFormConfig.sequenceWon
-                    : ScoutingFormConfig.sequenceLost,
-                style: const TextStyle(
-                  color: Elysium.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-        _gap,
-        _phaseHeader('Transition · Hub active for both alliances', Elysium.accent),
-        const SizedBox(height: 8),
-        ..._activePhaseFields(_transition),
-        for (var n = 0; n < order.length; n++) ...[
-          _gap,
-          _phaseHeader(
-            'Phase ${n + 1} · ${order[n] ? 'Active' : 'Inactive'}',
-            order[n] ? Elysium.success : Elysium.warning,
-          ),
-          const SizedBox(height: 8),
-          ...(order[n]
-              ? _activePhaseFields(_activePhases[activeIndex++])
-              : _inactivePhaseFields(_inactivePhases[inactiveIndex++])),
-        ],
-        _gap,
-        _phaseHeader('Endgame', Elysium.primary),
-        const SizedBox(height: 8),
-        ..._endgameFields(_endgame),
-        _gap,
-        _phaseHeader('Fouls', Elysium.danger),
-        const SizedBox(height: 8),
-        ElysiumCard(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Did the robot commit any fouls?',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 10),
-              _chipGroup(
-                ScoutingFormConfig.foulAnswers,
-                _fouls,
-                (answer) => setState(() => _fouls = answer),
-              ),
-            ],
-          ),
-        ),
-        if (_fouls == 'Yes') ...[
-          const SizedBox(height: 8),
-          TextField(
-            controller: _foulsController,
-            maxLines: 2,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              labelText: LocaleService.instance.text('Describe the fouls'),
-              hintText: LocaleService.instance.text(
-                'In a sentence: what happened and when...',
-              ),
-              alignLabelWithHint: true,
-            ),
-          ),
-        ],
-        const SizedBox(height: 18),
-        TextField(
-          controller: _notesController,
-          maxLines: 4,
-          decoration: InputDecoration(
-            labelText: LocaleService.instance.text('Notes about the match'),
-            hintText: LocaleService.instance.text(
-              'Add notes about the robot or match...',
-            ),
-            alignLabelWithHint: true,
-          ),
-        ),
-      ],
-    );
-  }
 
   Widget _phaseHeader(String title, Color color) => ClipRRect(
         borderRadius: BorderRadius.circular(10),
@@ -1501,3 +1732,52 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     );
   }
 }
+
+
+/// A Scouter's home: scouting (the to-do list first), the schedule and their
+/// own forms.
+class ScouterShell extends StatelessWidget {
+  const ScouterShell({super.key});
+
+  @override
+  Widget build(BuildContext context) => RoleShell(
+        destinations: [
+          ShellDestination(
+            icon: Icons.sports_score_outlined,
+            selectedIcon: Icons.sports_score_rounded,
+            label: 'Scout',
+            builder: (_) => const ScoutHub(kinds: [ScoutKind.match]),
+          ),
+          ShellDestination(
+            icon: Icons.calendar_month_outlined,
+            selectedIcon: Icons.calendar_month_rounded,
+            label: 'Schedule',
+            builder: (_) => WithCurrentEvent(
+              builder: (_, competition) =>
+                  schedule.MatchSchedulePage(competition: competition),
+            ),
+          ),
+          ShellDestination(
+            icon: Icons.history_outlined,
+            selectedIcon: Icons.history_rounded,
+            label: 'My forms',
+            eventBar: false,
+            builder: (_) => const forms.MySubmissionsList(),
+          ),
+        ],
+      );
+}
+
+/// Plain (not translated) text, for text built from translated parts.
+// ignore: non_constant_identifier_names
+Widget material_text(
+  String text, {
+  TextStyle? style,
+  int? maxLines,
+}) =>
+    m.Text(
+      text,
+      style: style,
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+    );

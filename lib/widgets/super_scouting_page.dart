@@ -16,6 +16,7 @@ import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
+import 'app_back.dart';
 import 'responsive_counter_pad.dart';
 import 'team_picker.dart';
 
@@ -306,6 +307,32 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   @override
   Widget build(BuildContext context) {
     super.build(context); // required by AutomaticKeepAliveClientMixin
+    // Back button: form -> robots -> matches.
+    return BackHandler(
+      enabled: _match != null,
+      onBack: () {
+        if (_team != null) {
+          _leaveForm();
+        } else {
+          setState(() => _match = null);
+        }
+      },
+      child: _page(),
+    );
+  }
+
+  /// Back from the form to the robots, after asking.
+  Future<void> _leaveForm() async {
+    final leave = await confirmDialog(
+      context,
+      title: 'Leave this form?',
+      message: 'The answers you entered for this match will be lost.',
+      confirmLabel: 'Leave',
+    );
+    if (leave && mounted) setState(() => _team = null);
+  }
+
+  Widget _page() {
     final theme = Theme.of(context);
     if (_match == null) return _matchList();
     if (_team == null) {
@@ -322,7 +349,8 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     }
 
     final team = _team!;
-    return Column(
+    return FormFocusMarker(
+      child: Column(
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -333,7 +361,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           child: Row(
             children: [
               TextButton.icon(
-                onPressed: () => setState(() => _team = null),
+                onPressed: _leaveForm,
                 icon: const Icon(Icons.arrow_back_rounded),
                 label: const Text('Back'),
               ),
@@ -374,6 +402,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           ),
         ),
       ],
+      ),
     );
   }
 

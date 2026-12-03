@@ -9,6 +9,7 @@ import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
+import 'event_bar.dart';
 import 'team_picker.dart';
 
 /// Short match name used on the cards ("Quals 2", "QF 2-1").
@@ -302,6 +303,10 @@ class AssignedMatchesPage extends StatefulWidget {
   /// "Scout another match": pick a match and robot that are not on the list.
   final VoidCallback? onSelfPick;
 
+  /// Shown under the empty list (for example: your matches are in another
+  /// event).
+  final Widget? emptyExtra;
+
   const AssignedMatchesPage({
     super.key,
     required this.competition,
@@ -309,6 +314,7 @@ class AssignedMatchesPage extends StatefulWidget {
     required this.onPick,
     this.onBack,
     this.onSelfPick,
+    this.emptyExtra,
   });
 
   @override
@@ -327,20 +333,33 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
   }
 
   @override
+  void didUpdateWidget(covariant AssignedMatchesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.competition.id != widget.competition.id) {
+      setState(() {
+        _matches = [];
+        _loading = true;
+      });
+      _load();
+    }
+  }
+
+  @override
   void dispose() {
     TbaService.instance.refreshTick.removeListener(_load);
     super.dispose();
   }
 
   Future<void> _load() async {
+    final id = widget.competition.id;
     List<TbaMatch> matches;
     try {
-      matches = await ScheduleService.instance.matchesFor(widget.competition.id);
+      matches = await ScheduleService.instance.matchesFor(id);
     } catch (_) {
-      matches =
-          await ScheduleService.instance.cachedMatchesFor(widget.competition.id);
+      matches = await ScheduleService.instance.cachedMatchesFor(id);
     }
-    if (!mounted) return;
+    // Another event was chosen while this one loaded.
+    if (!mounted || id != widget.competition.id) return;
     setState(() {
       _matches = matches;
       _loading = false;
@@ -478,26 +497,57 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Tap a match to start scouting the outlined robot.',
-            style: TextStyle(color: Elysium.muted),
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           if (_loading) const LinearProgressIndicator(),
-          if (!_loading && sorted.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Text(
-                'No matches have been assigned to you in this competition.',
-                textAlign: TextAlign.center,
-              ),
+          if (!_loading && sorted.isNotEmpty) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    todo.isEmpty
+                        ? LocaleService.instance.text('All done!')
+                        : '${done.length} / ${sorted.length} '
+                            '${LocaleService.instance.text('done')} · '
+                            '${LocaleService.instance.text('Tap a match to scout the outlined robot.')}',
+                    style: TextStyle(
+                      color: todo.isEmpty ? Elysium.success : Elysium.muted,
+                      fontWeight:
+                          todo.isEmpty ? FontWeight.w900 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: done.length / sorted.length,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(8),
+              color: todo.isEmpty ? Elysium.success : null,
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (!_loading && sorted.isEmpty) ...[
+            EmptyState(
+              icon: Icons.checklist_rounded,
+              title: 'No matches assigned to you here',
+              message: 'A Leader assigns matches in Leader tools. Meanwhile '
+                  'you can scout any match yourself.',
+              action: widget.onSelfPick == null
+                  ? null
+                  : FilledButton.icon(
+                      onPressed: widget.onSelfPick,
+                      icon: const Icon(Icons.touch_app_rounded),
+                      label: const Text('Choose a match myself'),
+                    ),
+            ),
+            if (widget.emptyExtra != null) widget.emptyExtra!,
+          ],
           if (!_loading && sorted.isNotEmpty && todo.isEmpty)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
+              padding: EdgeInsets.only(bottom: 12),
               child: Text(
-                'All done! Every assigned match has been submitted.',
+                'Every assigned match has been submitted. Great work!',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Elysium.success,
@@ -522,7 +572,7 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
                 children: [for (final assignment in done) card(assignment)],
               ),
             ),
-          if (widget.onSelfPick != null) ...[
+          if (widget.onSelfPick != null && sorted.isNotEmpty) ...[
             const SizedBox(height: 8),
             Center(
               child: TextButton.icon(

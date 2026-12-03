@@ -1,155 +1,210 @@
 import 'package:flutter/material.dart' hide Text;
+
 import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
 import '../services/auth_service.dart';
+import '../services/current_event.dart';
 import '../services/data_repository.dart';
+import '../services/locale_service.dart';
 import '../services/sync_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
+import 'event_bar.dart';
 import 'localized_text.dart';
 
-/// Bottom sheet listing ONLY the current user's own forms, with delete.
+/// Bottom sheet with the signed-in account's own forms.
 /// superMode = false -> match scouting forms, true -> Super Scouting reports,
-/// all = both (Strategy and Leader accounts fill in both). Newest first.
+/// all = both (Strategy and Leader accounts fill in both).
 void showMySubmissionsSheet(
   BuildContext context, {
   required bool superMode,
   bool all = false,
 }) {
-  final user = AuthService.instance.currentUser!;
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
+    showDragHandle: true,
+    useSafeArea: true,
     builder: (ctx) => DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.75,
       maxChildSize: 0.95,
-      builder: (_, controller) => ListenableBuilder(
-        listenable: DataRepository.instance,
-        builder: (context, _) {
-          final repo = DataRepository.instance;
-          final scouting = all || !superMode
-              ? (repo.scouting.where((e) => e.scouterId == user.id).toList()
-                ..sort((a, b) => b.createdAt.compareTo(a.createdAt)))
-              : <ScoutingEntry>[];
-          final supers = all || superMode
-              ? (repo.superScouting
-                  .where((e) => e.scouterId == user.id)
-                  .toList()
-                ..sort((a, b) => b.createdAt.compareTo(a.createdAt)))
-              : <SuperScoutingEntry>[];
-          final count = scouting.length + supers.length;
-
-          return Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).dividerColor,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                SectionTitle(
-                  superMode && !all
-                      ? 'My Super Scouting Reports'
-                      : 'My Submitted Forms',
-                  subtitle: 'You can only delete forms submitted by your own account.',
-                ),
-                Divider(height: 24, color: Theme.of(context).dividerColor),
-                Expanded(
-                  child: count == 0
-                      ? const Center(
-                          child: Text('Nothing submitted yet.',
-                              style: TextStyle(color: Elysium.muted)))
-                      : ListView(
-                          controller: controller,
-                          children: [
-                            ...scouting.map((e) => _tile(
-                                  context,
-                                  title:
-                                      '${e.competition} • Match ${e.matchNum} • Team ${e.teamNum}',
-                                  subtitle: e.isV4
-                                      ? 'Auto ${e.autoShoot} | '
-                                          'Teleop ${e.teleopShoot} | '
-                                          '${e.climbed ? 'Climb ${e.climbLevel}' : 'No climb'}'
-                                      : 'Auto ${e.fuelValue(e.autoShoot)} | '
-                                          'Teleop ${e.fuelValue(e.teleopShoot)} | '
-                                          'Driver ${e.driverSkill}/10',
-                                  synced: e.isSynced,
-                                  onOpen: () => showEntryDetails(context,
-                                      title: 'Match ${e.matchNum} • Team ${e.teamNum}',
-                                      rows: e.detailRows()),
-                                  onDelete: () => SyncService.instance
-                                      .deleteScoutingRecord(entry: e, requester: user),
-                                )),
-                            ...supers.map((e) => _tile(
-                                  context,
-                                  title: '${e.competition} • Team ${e.teamNum}',
-                                  subtitle:
-                                      'BPS: ${e.bps.isEmpty ? '-' : e.bps} | Miss: ${e.missPercent.isEmpty ? '-' : e.missPercent}',
-                                  synced: e.isSynced,
-                                  onOpen: () => showEntryDetails(context,
-                                      title: 'Super Scouting • Team ${e.teamNum}',
-                                      rows: e.detailRows()),
-                                  onDelete: () => SyncService.instance
-                                      .deleteSuperScoutingRecord(
-                                          entry: e, requester: user),
-                                )),
-                          ],
-                        ),
-                ),
-              ],
-            ),
-          );
-        },
+      builder: (_, controller) => MySubmissionsList(
+        superMode: superMode,
+        all: all,
+        controller: controller,
       ),
     ),
   );
 }
 
-Widget _tile(
-  BuildContext context, {
-  required String title,
-  required String subtitle,
-  required bool synced,
-  required VoidCallback onOpen,
-  required Future<void> Function() onDelete,
-}) {
-  return ElysiumCard(
-    margin: const EdgeInsets.only(bottom: 8),
-    child: ListTile(
-      onTap: onOpen,
-      title: Text(title,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-      subtitle: Row(
-        children: [
-          Flexible(child: Text(subtitle, overflow: TextOverflow.ellipsis)),
-          if (!synced) ...[
-            const SizedBox(width: 6),
-            const Icon(Icons.cloud_off_rounded, size: 14, color: Elysium.warning),
+/// The account's own forms, newest first, with open and delete.
+class MySubmissionsList extends StatelessWidget {
+  final bool superMode;
+  final bool all;
+  final ScrollController? controller;
+
+  const MySubmissionsList({
+    super.key,
+    this.superMode = false,
+    this.all = false,
+    this.controller,
+  });
+
+  static String _when(String iso) {
+    final time = DateTime.tryParse(iso)?.toLocal();
+    if (time == null) return '';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(time.day)}/${two(time.month)} '
+        '${two(time.hour)}:${two(time.minute)}';
+  }
+
+  static String _eventName(String id) {
+    for (final c in CurrentEvent.instance.competitions) {
+      if (c.id == id) return c.name;
+    }
+    return id;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = AuthService.instance.currentUser!;
+    return ListenableBuilder(
+      listenable: DataRepository.instance,
+      builder: (context, _) {
+        final repo = DataRepository.instance;
+        final items = <_Item>[
+          if (all || !superMode)
+            for (final e in repo.scouting)
+              if (e.scouterId == user.id) _Item.scouting(e),
+          if (all || superMode)
+            for (final e in repo.superScouting)
+              if (e.scouterId == user.id) _Item.superScouting(e),
+        ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+        if (items.isEmpty) {
+          return ListView(
+            controller: controller,
+            children: const [
+              SizedBox(height: 40),
+              EmptyState(
+                icon: Icons.inbox_rounded,
+                title: 'Nothing submitted yet',
+                message: 'Forms you submit appear here. You can open them '
+                    'or delete your own.',
+              ),
+            ],
+          );
+        }
+        final waiting = items.where((i) => !i.synced).length;
+        return ListView(
+          controller: controller,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            Text(
+              '${items.length} ${LocaleService.instance.text(items.length == 1 ? 'form' : 'forms')}',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              waiting == 0
+                  ? LocaleService.instance.text('Everything is uploaded.')
+                  : '$waiting ${LocaleService.instance.text('waiting to upload (they upload automatically).')}',
+              style: TextStyle(
+                color: waiting == 0 ? Elysium.success : Elysium.warning,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (final item in items) _tile(context, item, user),
           ],
-        ],
-      ),
-      trailing: IconButton(
-        icon: const Icon(Icons.delete_outline_rounded, color: Elysium.danger),
-        onPressed: () async {
-          final ok = await confirmDialog(context,
+        );
+      },
+    );
+  }
+
+  Widget _tile(BuildContext context, _Item item, user) {
+    final theme = Theme.of(context);
+    return ElysiumCard(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        onTap: () => showEntryDetails(
+          context,
+          title: item.title,
+          rows: item.rows(),
+        ),
+        leading: CircleAvatar(
+          backgroundColor: (item.isSuper ? Elysium.accent : Elysium.primary)
+              .fade(0.14),
+          child: Icon(
+            item.isSuper ? Icons.assignment_ind_rounded : Icons.sports_score_rounded,
+            color: item.isSuper ? Elysium.accent : theme.colorScheme.primary,
+          ),
+        ),
+        title: Text(
+          item.title,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+        ),
+        subtitle: Text(
+          [
+            _eventName(item.competition),
+            _when(item.createdAt),
+            if (!item.synced) LocaleService.instance.text('Waiting to upload'),
+          ].where((s) => s.isNotEmpty).join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: IconButton(
+          tooltip: LocaleService.instance.text('Delete this form'),
+          icon: const Icon(Icons.delete_outline_rounded, color: Elysium.danger),
+          onPressed: () async {
+            final ok = await confirmDialog(
+              context,
               title: 'Delete this form?',
-              message: 'This also removes it from the server.');
-          if (ok) await onDelete();
-        },
+              message: 'This also removes it from the server.',
+            );
+            if (ok) await item.delete(user);
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _Item {
+  final ScoutingEntry? scouting;
+  final SuperScoutingEntry? superScouting;
+
+  _Item.scouting(ScoutingEntry e)
+      : scouting = e,
+        superScouting = null;
+  _Item.superScouting(SuperScoutingEntry e)
+      : scouting = null,
+        superScouting = e;
+
+  bool get isSuper => superScouting != null;
+  String get createdAt => scouting?.createdAt ?? superScouting!.createdAt;
+  bool get synced => scouting?.isSynced ?? superScouting!.isSynced;
+  String get competition => scouting?.competition ?? superScouting!.competition;
+
+  String get title {
+    final s = scouting;
+    if (s != null) {
+      return '${LocaleService.instance.text('Match')} ${s.matchNum} · '
+          '${LocaleService.instance.text('Team')} ${s.teamNum}';
+    }
+    return '${LocaleService.instance.text('Super Scouting')} · '
+        '${LocaleService.instance.text('Team')} ${superScouting!.teamNum}';
+  }
+
+  Map<String, String> rows() =>
+      scouting?.detailRows() ?? superScouting!.detailRows();
+
+  Future<void> delete(user) => scouting != null
+      ? SyncService.instance.deleteScoutingRecord(entry: scouting!, requester: user)
+      : SyncService.instance
+          .deleteSuperScoutingRecord(entry: superScouting!, requester: user);
 }

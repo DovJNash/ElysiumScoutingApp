@@ -56,7 +56,16 @@ class Elysium {
     }
   }
 
-  static ThemeData theme() {
+  static ThemeData theme() => _polish(
+        _lightBase(),
+        primary: primary,
+        onPrimary: Colors.white,
+        surface: surface,
+        muted: muted,
+        border: border,
+      );
+
+  static ThemeData _lightBase() {
     const scheme = ColorScheme.light(
       primary: primary,
       onPrimary: Colors.white,
@@ -167,7 +176,16 @@ class Elysium {
     );
   }
 
-  static ThemeData darkTheme() {
+  static ThemeData darkTheme() => _polish(
+        _darkBase(),
+        primary: const Color(0xFF66A9FF),
+        onPrimary: const Color(0xFF061A35),
+        surface: const Color(0xFF14243B),
+        muted: const Color(0xFFB4C4D9),
+        border: const Color(0xFF354B68),
+      );
+
+  static ThemeData _darkBase() {
     const scheme = ColorScheme.dark(
       primary: Color(0xFF66A9FF),
       onPrimary: Color(0xFF061A35),
@@ -244,6 +262,107 @@ class Elysium {
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: Color(0xFF66A9FF),
         linearTrackColor: Color(0xFF354B68),
+      ),
+    );
+  }
+  /// Parts shared by the light and dark themes: navigation bar, switches,
+  /// buttons and sheets.
+  static ThemeData _polish(
+    ThemeData base, {
+    required Color primary,
+    required Color onPrimary,
+    required Color surface,
+    required Color muted,
+    required Color border,
+  }) {
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    return base.copyWith(
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 3,
+        height: 70,
+        indicatorColor: primary.fade(0.16),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected) ? primary : muted,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            fontSize: 12.5,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w800
+                : FontWeight.w600,
+            color: states.contains(WidgetState.selected) ? primary : muted,
+          ),
+        ),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: surface,
+        indicatorColor: primary.fade(0.16),
+        selectedIconTheme: IconThemeData(color: primary),
+        unselectedIconTheme: IconThemeData(color: muted),
+        selectedLabelTextStyle:
+            TextStyle(color: primary, fontWeight: FontWeight.w800),
+        unselectedLabelTextStyle:
+            TextStyle(color: muted, fontWeight: FontWeight.w600),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          visualDensity: VisualDensity.standard,
+          minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
+          textStyle: const WidgetStatePropertyAll(
+            TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+          side: WidgetStatePropertyAll(BorderSide(color: border)),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? primary
+                : surface,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) =>
+                states.contains(WidgetState.selected) ? onPrimary : muted,
+          ),
+          iconColor: WidgetStateProperty.resolveWith(
+            (states) =>
+                states.contains(WidgetState.selected) ? onPrimary : muted,
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: primary,
+          foregroundColor: onPrimary,
+          minimumSize: const Size(64, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          shape: shape,
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: (base.elevatedButtonTheme.style ?? const ButtonStyle()).merge(
+          ElevatedButton.styleFrom(minimumSize: const Size(64, 48), shape: shape),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: (base.outlinedButtonTheme.style ?? const ButtonStyle()).merge(
+          OutlinedButton.styleFrom(minimumSize: const Size(64, 48), shape: shape),
+        ),
+      ),
+      bottomSheetTheme: base.bottomSheetTheme.copyWith(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      listTileTheme: const ListTileThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(16)),
+        ),
       ),
     );
   }
