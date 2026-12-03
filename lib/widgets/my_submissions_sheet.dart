@@ -9,8 +9,13 @@ import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
 
 /// Bottom sheet listing ONLY the current user's own forms, with delete.
-/// superMode = false -> Scouting forms (Scouter), true -> Super Scouting (Strategy).
-void showMySubmissionsSheet(BuildContext context, {required bool superMode}) {
+/// superMode = false -> match scouting forms, true -> Super Scouting reports,
+/// all = both (Strategy and Leader accounts fill in both). Newest first.
+void showMySubmissionsSheet(
+  BuildContext context, {
+  required bool superMode,
+  bool all = false,
+}) {
   final user = AuthService.instance.currentUser!;
   showModalBottomSheet(
     context: context,
@@ -27,11 +32,15 @@ void showMySubmissionsSheet(BuildContext context, {required bool superMode}) {
         listenable: DataRepository.instance,
         builder: (context, _) {
           final repo = DataRepository.instance;
-          final scouting = superMode
-              ? <ScoutingEntry>[]
-              : repo.scouting.where((e) => e.scouterId == user.id).toList();
-          final supers = superMode
-              ? repo.superScouting.where((e) => e.scouterId == user.id).toList()
+          final scouting = all || !superMode
+              ? (repo.scouting.where((e) => e.scouterId == user.id).toList()
+                ..sort((a, b) => b.createdAt.compareTo(a.createdAt)))
+              : <ScoutingEntry>[];
+          final supers = all || superMode
+              ? (repo.superScouting
+                  .where((e) => e.scouterId == user.id)
+                  .toList()
+                ..sort((a, b) => b.createdAt.compareTo(a.createdAt)))
               : <SuperScoutingEntry>[];
           final count = scouting.length + supers.length;
 
@@ -52,7 +61,9 @@ void showMySubmissionsSheet(BuildContext context, {required bool superMode}) {
                 ),
                 const SizedBox(height: 14),
                 SectionTitle(
-                  superMode ? 'My Super Scouting Reports' : 'My Submitted Forms',
+                  superMode && !all
+                      ? 'My Super Scouting Reports'
+                      : 'My Submitted Forms',
                   subtitle: 'You can only delete forms submitted by your own account.',
                 ),
                 Divider(height: 24, color: Theme.of(context).dividerColor),

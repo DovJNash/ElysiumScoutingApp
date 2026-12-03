@@ -121,7 +121,11 @@ class _NetworkAvatarState extends State<_NetworkAvatar> {
 class TeamPicker extends StatefulWidget {
   final CompetitionInfo competition;
   final ValueChanged<TeamInfo> onSelected;
-  final VoidCallback onBack;
+  /// Back to the previous list (null: no back button).
+  final VoidCallback? onBack;
+
+  /// What the back button goes back to.
+  final String backLabel;
   final Color accent;
 
   const TeamPicker({
@@ -129,6 +133,7 @@ class TeamPicker extends StatefulWidget {
     required this.competition,
     required this.onSelected,
     required this.onBack,
+    this.backLabel = 'Competitions',
     this.accent = Elysium.primary,
   });
 
@@ -166,11 +171,12 @@ class _TeamPickerState extends State<TeamPicker> {
             children: [
               Row(
                 children: [
-                  TextButton.icon(
-                    onPressed: widget.onBack,
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    label: const Text('Competitions'),
-                  ),
+                  if (widget.onBack != null)
+                    TextButton.icon(
+                      onPressed: widget.onBack,
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      label: Text(widget.backLabel),
+                    ),
                   const Spacer(),
                   Flexible(
                     child: Text(

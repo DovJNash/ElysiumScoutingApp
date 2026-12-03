@@ -14,9 +14,12 @@ import '../services/data_repository.dart';
 import '../services/schedule_service.dart';
 import '../services/sync_service.dart';
 import '../theme/elysium_theme.dart';
+import 'scouter_home_screen.dart';
 import '../widgets/analytics_dashboard.dart';
 import '../widgets/entry_detail_dialog.dart';
 import '../widgets/home_button.dart';
+import '../widgets/keep_alive_page.dart';
+import '../widgets/my_submissions_sheet.dart';
 import '../widgets/sync_status_badge.dart';
 import '../widgets/tba_refresh_button.dart';
 import '../services/locale_service.dart';
@@ -288,12 +291,65 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
         .showSnackBar(const SnackBar(content: Text('Competition deleted')));
   }
 
+  /// No competition in the chosen season: change the season or create one.
+  Widget _noCompetitions(BuildContext context) => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.emoji_events_outlined,
+                size: 56,
+                color: Elysium.muted,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'No competitions in this season yet.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Season'),
+                  const SizedBox(width: 10),
+                  DropdownButton<int>(
+                    value: _year,
+                    items: CompetitionRepository.seasons
+                        .map(
+                          (year) => DropdownMenuItem(
+                            value: year,
+                            child: Text('$year'),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (year) {
+                      if (year == null) return;
+                      setState(() => _year = year);
+                      _loadCompetitions();
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: () => _createCompetition(context),
+                icon: const Icon(Icons.add_business_rounded),
+                label: const Text('Create competition'),
+              ),
+            ],
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final leader = AuthService.instance.currentUser!;
     final theme = Theme.of(context);
     return DefaultTabController(
-      length: 7,
+      length: 8,
       child: Builder(
         builder: (context) {
           final tabs = DefaultTabController.of(context);
@@ -335,20 +391,15 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
                       ),
                       icon: const Icon(Icons.account_circle_rounded),
                     ),
+                    // The Schedule tab already shows the match schedule.
                     IconButton(
-                      tooltip: 'Match schedule',
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => Scaffold(
-                            appBar: AppBar(
-                              title: const Text('Match Schedule'),
-                              actions: const [HomeButton()],
-                            ),
-                            body: const MatchSchedulePage(),
-                          ),
-                        ),
+                      tooltip: 'Submitted forms',
+                      onPressed: () => showMySubmissionsSheet(
+                        context,
+                        superMode: false,
+                        all: true,
                       ),
-                      icon: const Icon(Icons.calendar_month_rounded),
+                      icon: const Icon(Icons.history_rounded),
                     ),
                   ],
                   bottom: const TabBar(
@@ -384,6 +435,10 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
                         child: Text('Super Scouting'),
                       ),
                       Tab(
+                        icon: Icon(Icons.sports_score_rounded),
+                        child: Text('Match Scouting'),
+                      ),
+                      Tab(
                         icon: Icon(Icons.handyman_rounded),
                         child: Text('Pit'),
                       ),
@@ -393,9 +448,7 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
                 body: _comp == null
                     ? _loadingCompetitions
                         ? const Center(child: CircularProgressIndicator())
-                        : const Center(
-                            child: Text('No competitions available.'),
-                          )
+                        : _noCompetitions(context)
                     : Column(
                         children: [
                           Container(
@@ -499,7 +552,14 @@ class _LeaderHomeScreenState extends State<LeaderHomeScreen> {
                                 const _OverallRankingsTab(),
                                 const MatchSchedulePage(),
                                 SuperScoutingPage(competition: _comp!),
-                                _LeaderPitTab(competition: _comp!),
+                                // The match form, for the chosen event.
+                                ScouterHomeScreen(
+                                  embedded: true,
+                                  competition: _comp,
+                                ),
+                                KeepAlivePage(
+                                  child: _LeaderPitTab(competition: _comp!),
+                                ),
                               ],
                             ),
                           ),
@@ -668,7 +728,7 @@ class _LeaderPitTabState extends State<_LeaderPitTab> {
       return TeamPicker(
         competition: widget.competition,
         accent: Elysium.primary,
-        onBack: () {},
+        onBack: null,
         onSelected: (picked) => setState(() => _team = picked),
       );
     }

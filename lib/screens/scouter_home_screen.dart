@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/scouting_entry.dart';
+import '../models/user_model.dart';
 import '../models/scouting_form_config.dart';
 import '../models/scouting_v4.dart';
 import '../models/team_model.dart';
@@ -22,22 +23,37 @@ import '../services/locale_service.dart';
 import '../widgets/match_schedule_page.dart';
 import '../widgets/localized_text.dart';
 import '../widgets/assigned_match_card.dart';
+import '../widgets/scout_match_picker.dart';
 import '../widgets/start_position_picker.dart';
 import '../widgets/profile_page.dart';
 import '../services/match_assignment_service.dart';
 import '../services/tba_service.dart';
 
 class ScouterHomeScreen extends StatefulWidget {
-  /// Inside another role's screen (the Strategy "Match Scouting" tab): no
-  /// app bar and no own back-button handling.
+  /// Inside another role's screen (the Strategy and Leader "Match Scouting"
+  /// tabs): no app bar and no own back-button handling.
   final bool embedded;
-  const ScouterHomeScreen({super.key, this.embedded = false});
+
+  /// Scout only this competition (the Leader screen already chose it), with
+  /// no competition list.
+  final CompetitionInfo? competition;
+
+  const ScouterHomeScreen({
+    super.key,
+    this.embedded = false,
+    this.competition,
+  });
 
   @override
   State<ScouterHomeScreen> createState() => _ScouterHomeScreenState();
 }
 
-class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
+class _ScouterHomeScreenState extends State<ScouterHomeScreen>
+    with AutomaticKeepAliveClientMixin {
+  /// Switching tabs must not throw away a half-filled form.
+  @override
+  bool get wantKeepAlive => widget.embedded;
+
   /// Competitions with matches assigned to this scouter.
   List<CompetitionInfo> _competitions = [];
 
@@ -48,6 +64,14 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
   /// The scouter chose to pick a match and robot themselves instead of using
   /// their to-do list.
   bool _selfPick = false;
+
+  /// Whether [_selfPick] was set from the role and assignments yet (the
+  /// person may change it afterwards).
+  bool _modeSet = false;
+
+  /// Free choice, but the match is not in the schedule: choose the robot
+  /// from all teams and type the match number.
+  bool _manualEntry = false;
   TeamInfo? _team;
   final List<MatchAssignment> _myAssignments = [];
   MatchAssignment? _selectedAssignment;
@@ -82,9 +106,26 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
   @override
   void initState() {
     super.initState();
+    _competition = widget.competition;
     AppNavigation.homeRequests.addListener(_onHomeRequested);
     TbaService.instance.refreshTick.addListener(_onTbaRefreshed);
     _loadCompetitions();
+  }
+
+  @override
+  void didUpdateWidget(covariant ScouterHomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.competition?.id != oldWidget.competition?.id) {
+      // The Leader chose another event: never carry a form over.
+      setState(() {
+        _competition = widget.competition;
+        _team = null;
+        _selectedAssignment = null;
+        _pickedMatch = null;
+        _manualEntry = false;
+        _step = 0;
+      });
+    }
   }
 
   /// Home button: back to the competition list (not to the login screen).
@@ -101,10 +142,11 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     }
     setState(() {
       _team = null;
-      _competition = null;
+      _competition = widget.competition;
       _selectedAssignment = null;
       _pickedMatch = null;
-      _selfPick = false;
+      _manualEntry = false;
+      _selfPick = _freeByDefault;
       _step = 0;
     });
   }
@@ -114,17 +156,24 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     if (mounted) _loadCompetitions();
   }
 
-  bool get _isLeader => AuthService.instance.currentUser?.role == 'Leader';
+  bool get _isScouter {
+    final role = AuthService.instance.currentUser?.role;
+    return role != UserRole.leader && role != UserRole.strategy;
+  }
 
-  /// Scouters normally scout only the matches on their to-do list; a Leader,
-  /// or a scouter who chose "Choose a match myself", picks freely.
-  bool get _limitedToAssignments => !_isLeader && !_selfPick;
+  /// Scouters start on their to-do list. Strategy and Leader accounts choose
+  /// any match, unless a Leader assigned them match scouting.
+  bool get _freeByDefault => !_isScouter && _myAssignments.isEmpty;
+
+  /// Scouting only the matches on the to-do list (until "Choose a match
+  /// myself").
+  bool get _limitedToAssignments => !_selfPick;
 
   Future<void> _loadCompetitions() async {
     setState(() => _loadingCompetitions = true);
     List<MatchAssignment> assignments = [];
     String? assignmentError;
-    if (!_isLeader) {
+    {
       try {
         assignments = (await MatchAssignmentService.instance.loadMine(
           refresh: true,
@@ -133,7 +182,11 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
             .where((a) => !a.isSuper)
             .toList();
       } catch (error) {
-        assignmentError = error.toString().replaceFirst('Exception: ', '');
+        // Strategy and Leader accounts scout freely; a missing to-do list is
+        // only news for Scouters.
+        if (_isScouter) {
+          assignmentError = error.toString().replaceFirst('Exception: ', '');
+        }
       }
     }
     List<CompetitionInfo> competitions;
@@ -149,12 +202,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
       return;
     }
     final all = competitions;
-    if (!_isLeader) {
-      final assignedIds =
-          assignments.map((assignment) => assignment.competitionId).toSet();
-      competitions =
-          competitions.where((item) => assignedIds.contains(item.id)).toList();
-    }
+    final assignedIds =
+        assignments.map((assignment) => assignment.competitionId).toSet();
+    competitions =
+        competitions.where((item) => assignedIds.contains(item.id)).toList();
     if (!mounted) return;
     setState(() {
       _myAssignments
@@ -164,7 +215,12 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
       _allCompetitions = all;
       _assignmentError = assignmentError;
       _loadingCompetitions = false;
-      if (_competition != null &&
+      if (!_modeSet) {
+        _modeSet = true;
+        _selfPick = _freeByDefault;
+      }
+      if (widget.competition == null &&
+          _competition != null &&
           !(_selfPick ? _allCompetitions : _competitions)
               .any((item) => item.id == _competition!.id)) {
         _competition = null;
@@ -208,19 +264,24 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
         } else {
           _team = null;
         }
-      } else if (_competition != null) {
+      } else if (_manualEntry) {
+        _manualEntry = false;
+      } else if (_competition != null && widget.competition == null) {
         _competition = null;
       }
     });
   }
 
-  int? get _matchNum => _limitedToAssignments
-      ? _selectedAssignment?.matchNumber
-      : int.tryParse(_matchController.text.trim());
-  String get _matchLevel =>
-      _limitedToAssignments ? _selectedAssignment?.matchLevel ?? 'qm' : 'qm';
-  int get _matchSet =>
-      _limitedToAssignments ? _selectedAssignment?.setNumber ?? 1 : 1;
+  /// The match comes from the to-do list or the schedule
+  /// ([_selectedAssignment]) or, for a match that is not listed, from the
+  /// number typed in.
+  int? get _matchNum => _selectedAssignment != null
+      ? _selectedAssignment!.matchNumber
+      : _limitedToAssignments
+          ? null
+          : int.tryParse(_matchController.text.trim());
+  String get _matchLevel => _selectedAssignment?.matchLevel ?? 'qm';
+  int get _matchSet => _selectedAssignment?.setNumber ?? 1;
 
   void _warn(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -405,7 +466,9 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
       if (!mounted) return;
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save scouting form: $error')),
+        const SnackBar(
+          content: Text('Could not save the form. Check your answers and try again.'),
+        ),
       );
       return;
     }
@@ -429,6 +492,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (widget.embedded) return _body();
     final user = AuthService.instance.currentUser!;
     final atRoot = _competition == null;
@@ -489,7 +553,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
                             .where((a) => a.competitionId == _competition!.id)
                             .toList(),
                         onBack: () => setState(() => _competition = null),
-                        onSelfPick: () => setState(() => _selfPick = true),
+                        onSelfPick: () => setState(() {
+                          _selfPick = true;
+                          _manualEntry = false;
+                        }),
                         onPick: (assignment, match) => setState(() {
                           _selectedAssignment = assignment;
                           _pickedMatch = match;
@@ -500,15 +567,39 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
                           _resetForm();
                         }),
                       )
-                    : TeamPicker(
-                        competition: _competition!,
-                        accent: Elysium.primary,
-                        onBack: () => setState(() => _competition = null),
-                        onSelected: (t) => setState(() {
-                          _team = t;
-                          _resetForm();
-                        }),
-                      ))
+                    : _manualEntry
+                        ? TeamPicker(
+                            competition: _competition!,
+                            accent: Elysium.primary,
+                            onBack: () => setState(() => _manualEntry = false),
+                            backLabel: 'Matches',
+                            onSelected: (t) => setState(() {
+                              _team = t;
+                              _selectedAssignment = null;
+                              _pickedMatch = null;
+                              _resetForm();
+                            }),
+                          )
+                        : ScoutMatchPicker(
+                            competition: _competition!,
+                            onBack: widget.competition != null
+                                ? null
+                                : () => setState(() => _competition = null),
+                            header: _toDoListLink(),
+                            onManual: () => setState(() => _manualEntry = true),
+                            onPick: (match, team) => setState(() {
+                              _pickedMatch = match;
+                              _selectedAssignment = MatchAssignment(
+                                competitionId: _competition!.id,
+                                matchLevel: match.matchLevel,
+                                setNumber: match.setNumber,
+                                matchNumber: match.matchNumber,
+                                teamNumber: team.number,
+                              );
+                              _team = team;
+                              _resetForm();
+                            }),
+                          ))
                 : _wizard();
 
   Widget _competitionMenu() {
@@ -550,7 +641,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
               style: const TextStyle(color: Elysium.warning),
             ),
           ),
-        if (_selfPick && !_isLeader) ...[
+        if (_selfPick && (_isScouter || _myAssignments.isNotEmpty)) ...[
           ElysiumCard(
             padding: const EdgeInsets.all(12),
             margin: const EdgeInsets.only(bottom: 12),
@@ -560,7 +651,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
                 const SizedBox(width: 10),
                 const Expanded(
                   child: Text(
-                    'Choose a match myself: pick any competition, then the robot and match number.',
+                    'Choose a match myself: pick any competition, then the match and the robot.',
                   ),
                 ),
                 TextButton(
@@ -614,7 +705,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
           ),
         ),
         // Side option, not the default: scout a match that is not assigned.
-        if (!_isLeader && !_selfPick) ...[
+        if (!_selfPick) ...[
           const SizedBox(height: 8),
           Center(
             child: TextButton.icon(
@@ -625,6 +716,34 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
           ),
         ],
       ],
+    );
+  }
+
+  /// In free choice: a way back to the to-do list, when there is one.
+  Widget? _toDoListLink() {
+    final mine = _myAssignments
+        .where((a) => a.competitionId == _competition?.id)
+        .length;
+    if (mine == 0) return null;
+    return ElysiumCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        children: [
+          const Icon(Icons.checklist_rounded, color: Elysium.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              mine == 1
+                  ? '1 match is on your to-do list'
+                  : '$mine matches are on your to-do list',
+            ),
+          ),
+          TextButton(
+            onPressed: () => setState(() => _selfPick = false),
+            child: const Text('My to-do list'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -697,7 +816,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
                     child: OutlinedButton.icon(
                       onPressed: _goBack,
                       icon: const Icon(Icons.arrow_back_rounded),
-                      label: Text(_step > 0 ? 'Back' : 'Change Team'),
+                      label: Text(_step > 0 ? 'Back' : 'Change robot'),
                     ),
                   ),
                 ),
@@ -795,7 +914,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_limitedToAssignments && _selectedAssignment != null)
+        if (_selectedAssignment != null)
           AssignedMatchCard(
             assignment: _selectedAssignment!,
             match: _pickedMatch,

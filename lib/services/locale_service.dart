@@ -69,12 +69,46 @@ class LocaleService extends ChangeNotifier {
         'התחרות נמחקה',
     'Delete':
         'מחיקה',
+    'Find a match or team number':
+        'חיפוש לפי מספר משחק או קבוצה',
+    'Hide matches I already scouted':
+        'הסתרת משחקים שכבר עשיתי להם סקאוטינג',
+    'No matches match your search.':
+        'אין משחקים שמתאימים לחיפוש.',
+    'Scouted':
+        'בוצע',
+    'You already scouted this robot':
+        'כבר עשית סקאוטינג לרובוט הזה',
+    'Choose the robot you are scouting':
+        'בחרו את הרובוט שאתם עושים לו סקאוטינג',
+    'No match schedule is available for this competition yet. Choose the robot and type the match number instead.':
+        'עדיין אין לוח משחקים לתחרות הזו. בחרו את הרובוט והקלידו את מספר המשחק.',
+    'The match after the last one you scouted':
+        'המשחק שאחרי האחרון שעשית לו סקאוטינג',
+    '1 match is on your to-do list':
+        'משחק אחד ברשימת המשימות שלך',
+    'Change robot':
+        'החלפת רובוט',
+    'Could not save the form. Check your answers and try again.':
+        'לא הצלחנו לשמור את הטופס. בדקו את התשובות ונסו שוב.',
+    'No competitions in this season yet.':
+        'עדיין אין תחרויות בעונה הזו.',
+    'Season':
+        'עונה',
+    'Show password':
+        'הצגת הסיסמה',
+    'Hide password':
+        'הסתרת הסיסמה',
+    'Submitted forms':
+        'טפסים שנשלחו',
+    'My Submitted Forms':
+        'הטפסים ששלחתי',
     'Choose a match myself':
         'לבחור משחק בעצמי',
     'My to-do list':
         'רשימת המשימות שלי',
-    'Choose a match myself: pick any competition, then the robot and match number.':
-        'בחירת משחק בעצמי: בחרו תחרות, ואז את הרובוט ואת מספר המשחק.',
+    'Choose a match myself: pick any competition, then the match and the robot.':
+        'בחירת משחק בעצמי: בחרו תחרות, ואז את המשחק ואת הרובוט.',
     'Scout a match that is not on my list':
         'סקאוטינג למשחק שלא ברשימה שלי',
     'Continue with Google':
