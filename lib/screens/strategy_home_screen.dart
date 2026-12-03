@@ -8,6 +8,7 @@ import '../theme/elysium_theme.dart';
 import '../widgets/analytics_dashboard.dart';
 import '../widgets/entry_detail_dialog.dart';
 import '../widgets/home_button.dart';
+import '../widgets/keep_alive_page.dart';
 import '../widgets/my_submissions_sheet.dart';
 import '../widgets/sync_status_badge.dart';
 import '../widgets/tba_refresh_button.dart';
@@ -154,7 +155,8 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
             const TbaRefreshButton(),
             IconButton(
               tooltip: 'Submitted forms',
-              onPressed: () => showMySubmissionsSheet(context, superMode: true),
+              onPressed: () =>
+                  showMySubmissionsSheet(context, superMode: true, all: true),
               icon: const Icon(Icons.history_rounded),
             ),
             IconButton(
@@ -163,24 +165,11 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
                   .push(MaterialPageRoute(builder: (_) => const ProfilePage())),
               icon: const Icon(Icons.account_circle_rounded),
             ),
-            IconButton(
-              tooltip: 'Match schedule',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => Scaffold(
-                    appBar: AppBar(
-                      title: const Text('Match Schedule'),
-                      actions: const [HomeButton()],
-                    ),
-                    body: const MatchSchedulePage(),
-                  ),
-                ),
-              ),
-              icon: const Icon(Icons.calendar_month_rounded),
-            ),
           ],
           bottom: TabBar(
             controller: _tabs,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             indicatorColor: Colors.white,
             indicatorWeight: 3,
             labelColor: Colors.white,
@@ -190,13 +179,13 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
                 icon: Icon(Icons.assignment_ind_rounded),
                 text: 'Super Scouting',
               ),
-              Tab(icon: Icon(Icons.bar_chart_rounded), text: 'Data'),
-              Tab(icon: Icon(Icons.calendar_month_rounded), text: 'Schedule'),
-              Tab(icon: Icon(Icons.handyman_rounded), text: 'Pit Scouting'),
               Tab(
                 icon: Icon(Icons.sports_score_rounded),
                 text: 'Match Scouting',
               ),
+              Tab(icon: Icon(Icons.bar_chart_rounded), text: 'Data'),
+              Tab(icon: Icon(Icons.calendar_month_rounded), text: 'Schedule'),
+              Tab(icon: Icon(Icons.handyman_rounded), text: 'Pit Scouting'),
             ],
           ),
         ),
@@ -204,11 +193,12 @@ class _StrategyHomeScreenState extends State<StrategyHomeScreen>
           controller: _tabs,
           children: [
             _superTab(),
+            // The match form: any match, or the ones a Leader assigned.
+            const ScouterHomeScreen(embedded: true),
             const AnalyticsDashboard(),
             const MatchSchedulePage(),
-            _pitTab(),
-            // Matches a Leader assigned to this account for the match form.
-            const ScouterHomeScreen(embedded: true),
+            // Keeps a half-filled pit form when another tab is opened.
+            KeepAlivePage(child: _pitTab()),
           ],
         ),
       ),

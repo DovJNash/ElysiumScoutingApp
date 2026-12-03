@@ -34,6 +34,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _manualTeamNumber = TextEditingController();
   final _manualTeamName = TextEditingController();
   bool _loading = false;
+  bool _showPassword = false;
   String? _error;
 
   /// Display name of the account that can sign in with fingerprint / face.
@@ -656,6 +657,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 TextField(
                   controller: _name,
                   textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.username],
                   decoration: InputDecoration(
                     labelText: LocaleService.instance.text('Name'),
                     prefixIcon: Icon(Icons.person_outline_rounded),
@@ -664,7 +666,12 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(height: 14),
                 TextField(
                   controller: _password,
-                  obscureText: true,
+                  obscureText: !_showPassword,
+                  autofillHints: [
+                    isSignUp
+                        ? AutofillHints.newPassword
+                        : AutofillHints.password,
+                  ],
                   decoration: InputDecoration(
                     labelText: LocaleService.instance.text('Password'),
                     helperText: isSignUp
@@ -672,6 +679,18 @@ class _AuthScreenState extends State<AuthScreen> {
                             'At least 5 characters, no spaces')
                         : null,
                     prefixIcon: Icon(Icons.lock_outline_rounded),
+                    suffixIcon: IconButton(
+                      tooltip: LocaleService.instance.text(
+                        _showPassword ? 'Hide password' : 'Show password',
+                      ),
+                      onPressed: () =>
+                          setState(() => _showPassword = !_showPassword),
+                      icon: Icon(
+                        _showPassword
+                            ? Icons.visibility_off_rounded
+                            : Icons.visibility_rounded,
+                      ),
+                    ),
                   ),
                   onSubmitted: (_) => _loading ? null : _submit(),
                 ),
