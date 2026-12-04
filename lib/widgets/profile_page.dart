@@ -55,10 +55,9 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   /// Google accounts have no password to type: their saved sign-in is used.
-  Future<String> _currentSecret() async =>
-      AuthService.instance.isGoogleAccount
-          ? await AuthService.instance.currentPassword() ?? ''
-          : _currentPassword.text;
+  Future<String> _currentSecret() async => AuthService.instance.isGoogleAccount
+      ? await AuthService.instance.currentPassword() ?? ''
+      : _currentPassword.text;
 
   @override
   void dispose() {
@@ -146,16 +145,16 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   children: [
                     CircleAvatar(
-                      radius: 32,
-                      backgroundColor: Elysium.primary,
+                      radius: 30,
+                      backgroundColor: Theme.of(context).colorScheme.onSurface,
                       child: Text(
                         current.name.isEmpty
                             ? '?'
                             : current.name.characters.first.toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.surface,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -164,7 +163,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       current.name,
                       style: const TextStyle(
                         fontSize: 20,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     Text(
@@ -179,15 +178,16 @@ class _ProfilePageState extends State<ProfilePage> {
               TextField(
                 controller: _name,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Name'),
+                decoration: InputDecoration(
+                    labelText: LocaleService.instance.text('Name')),
               ),
               if (!AuthService.instance.isGoogleAccount) ...[
                 const SizedBox(height: 10),
                 TextField(
                   controller: _currentPassword,
                   obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Current password',
+                  decoration: InputDecoration(
+                    labelText: LocaleService.instance.text('Current password'),
                   ),
                 ),
               ],
@@ -195,8 +195,9 @@ class _ProfilePageState extends State<ProfilePage> {
               TextField(
                 controller: _newPassword,
                 obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'New password (leave blank to keep current)',
+                decoration: InputDecoration(
+                  labelText: LocaleService.instance
+                      .text('New password (leave blank to keep current)'),
                 ),
               ),
               const SizedBox(height: 10),

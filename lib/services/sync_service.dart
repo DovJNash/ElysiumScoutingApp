@@ -109,7 +109,8 @@ class SyncService extends ChangeNotifier {
     final isLeader = requester.role == UserRole.leader;
     final isOwner = entry.scouterId == requester.id;
     if (!isLeader && !isOwner) {
-      throw Exception('Access denied: you can only delete forms you submitted.');
+      throw Exception(
+          'Access denied: you can only delete forms you submitted.');
     }
     await _localDb.deleteScoutingLocal(entry.id);
     await _localDb.queueDeletion(

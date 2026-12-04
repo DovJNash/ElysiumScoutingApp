@@ -136,7 +136,7 @@ class _StartupError extends StatelessWidget {
                   const SizedBox(height: 20),
                   const Text(
                     'The app could not start',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 10),
                   // Technical details only in development builds.

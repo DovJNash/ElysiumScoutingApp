@@ -33,7 +33,7 @@ class AllianceText extends StatelessWidget {
               text: '${teams[i]}${surrogates.contains(teams[i]) ? '*' : ''}',
               style: TextStyle(
                 color: color,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
                 decoration: teams[i] == highlight
                     ? TextDecoration.underline
                     : TextDecoration.none,
@@ -43,6 +43,9 @@ class AllianceText extends StatelessWidget {
           ],
         ];
     return Text.rich(
+      // Team numbers read left to right in Hebrew too; without this the
+      // "vs" ends up at the edge instead of between the alliances.
+      textDirection: TextDirection.ltr,
       TextSpan(
         style: const TextStyle(fontSize: 14, height: 1.3),
         children: [

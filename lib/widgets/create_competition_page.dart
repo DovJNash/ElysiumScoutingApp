@@ -178,6 +178,7 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
                   autocorrect: false,
                   decoration: InputDecoration(
                     labelText: LocaleService.instance.text('Competition ID'),
+                    hintMaxLines: 3,
                     hintText: 'e.g. 2027isr_practice',
                   ),
                 ),
@@ -186,8 +187,7 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
                   decoration: InputDecoration(
-                    labelText:
-                        LocaleService.instance.text('Competition name'),
+                    labelText: LocaleService.instance.text('Competition name'),
                   ),
                 ),
               ],
@@ -245,6 +245,7 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               labelText: LocaleService.instance.text('Existing team numbers'),
+              hintMaxLines: 3,
               hintText: '1937,1690,1574',
             ),
           ),
@@ -269,6 +270,7 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search_rounded),
+              hintMaxLines: 3,
               hintText:
                   LocaleService.instance.text('Search team number or name'),
             ),
@@ -282,7 +284,7 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
                 child: Text(
                   '${_selected.length} of ${_teams.length} teams selected',
                   style: const TextStyle(
-                      fontWeight: FontWeight.w800, color: Elysium.muted),
+                      fontWeight: FontWeight.w600, color: Elysium.muted),
                 ),
               ),
               TextButton(
@@ -293,9 +295,8 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
                 child: const Text('Select all'),
               ),
               TextButton(
-                onPressed: _selected.isEmpty
-                    ? null
-                    : () => setState(_selected.clear),
+                onPressed:
+                    _selected.isEmpty ? null : () => setState(_selected.clear),
                 child: const Text('Clear'),
               ),
             ],
@@ -324,8 +325,6 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
                       secondary: TeamLogo(team: team, size: 40),
                       title: material.Text(
                         '${team.number}  ${team.name}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     );

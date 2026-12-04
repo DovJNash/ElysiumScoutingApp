@@ -41,9 +41,8 @@ class MatchAssignment {
         setNumber: (row['set_number'] as num).toInt(),
         matchNumber: (row['match_number'] as num).toInt(),
         teamNumber: (row['team_number'] as num?)?.toInt() ?? 0,
-        kind: row['kind']?.toString() == superScouting
-            ? superScouting
-            : scouting,
+        kind:
+            row['kind']?.toString() == superScouting ? superScouting : scouting,
       );
 
   Map<String, dynamic> toMap() => {

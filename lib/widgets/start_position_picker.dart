@@ -61,7 +61,7 @@ class StartPositionPicker extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
           Center(
@@ -74,7 +74,7 @@ class StartPositionPicker extends StatelessWidget {
                     final scaleX = constraints.maxWidth / imageWidth;
                     final scaleY = constraints.maxHeight / imageHeight;
                     return ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(4),
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTapUp: (details) {
@@ -98,7 +98,7 @@ class StartPositionPicker extends StatelessWidget {
                                     'Field image could not be loaded.',
                                     style: TextStyle(
                                       color: dark
-                                          ? const Color(0xFFB4C4D9)
+                                          ? Elysium.darkMuted
                                           : Elysium.muted,
                                     ),
                                   ),
@@ -117,7 +117,7 @@ class StartPositionPicker extends StatelessWidget {
                                       decoration: BoxDecoration(
                                         color: const Color(0xFFFFD166)
                                             .withAlpha(110),
-                                        borderRadius: BorderRadius.circular(8),
+                                        borderRadius: BorderRadius.circular(4),
                                         border: Border.all(
                                           color: const Color(0xFFFFD166),
                                           width: 3,
@@ -146,7 +146,7 @@ class StartPositionPicker extends StatelessWidget {
           Text(
             'Tap the area where the robot started the match.',
             style: TextStyle(
-              color: dark ? const Color(0xFFB4C4D9) : Elysium.muted,
+              color: dark ? Elysium.darkMuted : Elysium.muted,
               fontSize: 12,
             ),
           ),
@@ -158,7 +158,7 @@ class StartPositionPicker extends StatelessWidget {
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Elysium.primary,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],

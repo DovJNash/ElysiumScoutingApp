@@ -1,0 +1,118 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// One match of the live Nexus schedule (https://frc.nexus).
+class NexusMatch {
+  /// TBA style match id: 'qm' 1 12, 'sf' 8 1, 'f' 1 2.
+  final String matchLevel;
+  final int setNumber;
+  final int matchNumber;
+
+  /// "Qualification 12", as Nexus names it.
+  final String label;
+
+  /// "Now queuing", "On deck", "On field"... ('' when unknown).
+  final String status;
+  final DateTime? estimatedQueueTime;
+  final DateTime? estimatedStartTime;
+
+  const NexusMatch({
+    required this.matchLevel,
+    required this.setNumber,
+    required this.matchNumber,
+    required this.label,
+    required this.status,
+    this.estimatedQueueTime,
+    this.estimatedStartTime,
+  });
+
+  /// The robots are about to play or playing.
+  bool get isOnFieldOrDeck {
+    final s = status.toLowerCase();
+    return s.contains('on deck') || s.contains('on field');
+  }
+
+  bool matches(String level, int set, int number) =>
+      matchLevel == level && setNumber == set && matchNumber == number;
+
+  /// Reads a Nexus label: "Qualification 12" → ('qm', 1, 12), "Playoff 8" →
+  /// ('sf', 8, 1), "Final 2" → ('f', 1, 2). Practice matches (and anything
+  /// unknown) give null. A " Replay" suffix is the same match.
+  static (String, int, int)? parseLabel(String label) {
+    final m = RegExp(r'^(Qualification|Playoff|Final)\s+(\d+)')
+        .firstMatch(label.trim());
+    if (m == null) return null;
+    final n = int.parse(m.group(2)!);
+    return switch (m.group(1)) {
+      'Qualification' => ('qm', 1, n),
+      'Playoff' => ('sf', n, 1),
+      _ => ('f', 1, n),
+    };
+  }
+
+  static NexusMatch? fromJson(Map<String, dynamic> json) {
+    final label = (json['label'] ?? '').toString();
+    final id = parseLabel(label);
+    if (id == null) return null;
+    final times = json['times'] is Map
+        ? Map<String, dynamic>.from(json['times'] as Map)
+        : const <String, dynamic>{};
+    DateTime? time(String key) {
+      final ms = (times[key] as num?)?.toInt();
+      return ms == null || ms <= 0
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(ms);
+    }
+
+    return NexusMatch(
+      matchLevel: id.$1,
+      setNumber: id.$2,
+      matchNumber: id.$3,
+      label: label,
+      status: (json['status'] ?? '').toString(),
+      estimatedQueueTime: time('estimatedQueueTime'),
+      estimatedStartTime: time('estimatedStartTime'),
+    );
+  }
+}
+
+/// Reads the live schedule of an event from Nexus through the `nexus-proxy`
+/// server function. Events that do not use Nexus (or a server without the
+/// Nexus key) give null, and the app falls back to the TBA schedule.
+class NexusService {
+  NexusService._();
+  static final instance = NexusService._();
+
+  static const functionName = 'nexus-proxy';
+
+  final Map<String, ({DateTime at, List<NexusMatch>? matches})> _cache = {};
+
+  /// The matches of [eventKey] (null when Nexus has nothing for it). Asks the
+  /// server at most every 20 seconds, and every 5 minutes after a failure.
+  Future<List<NexusMatch>?> matchesFor(String eventKey) async {
+    if (!RegExp(r'^\d{4}[a-z0-9]+$').hasMatch(eventKey)) return null;
+    final cached = _cache[eventKey];
+    final wait = cached?.matches == null
+        ? const Duration(minutes: 5)
+        : const Duration(seconds: 20);
+    if (cached != null && DateTime.now().difference(cached.at) < wait) {
+      return cached.matches;
+    }
+    List<NexusMatch>? matches;
+    try {
+      final response = await Supabase.instance.client.functions
+          .invoke(functionName, body: {'eventKey': eventKey})
+          .timeout(const Duration(seconds: 15));
+      final data = response.data;
+      if (response.status == 200 && data is Map && data['matches'] is List) {
+        matches = [
+          for (final raw in data['matches'] as List)
+            if (raw is Map) NexusMatch.fromJson(Map<String, dynamic>.from(raw)),
+        ].whereType<NexusMatch>().toList();
+      }
+    } catch (_) {
+      matches = null;
+    }
+    _cache[eventKey] = (at: DateTime.now(), matches: matches);
+    return matches;
+  }
+}

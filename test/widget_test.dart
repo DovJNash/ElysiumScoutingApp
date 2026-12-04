@@ -345,7 +345,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('What is your role?'), findsOneWidget);
-      expect(find.text('1690 - Orbit'), findsOneWidget);
+      expect(find.text('1690 · Orbit'), findsOneWidget);
     },
   );
 
@@ -427,10 +427,10 @@ void main() {
       ];
       final inactive = [
         TeleopPhaseV4(active: false)
-          ..action = 'Defense'
+          ..actions = ['Defense']
           ..defenseEffectiveness = 4,
         TeleopPhaseV4(active: false)
-          ..action = 'Delivery'
+          ..actions = ['Delivery']
           ..ballsDelivered = 21,
       ];
       var a = 0;
@@ -534,7 +534,7 @@ void main() {
           'כמה סייקלים הרובוט ביצע?');
       expect(he.text('3 fuels'), '3 פיולים');
       expect(he.text('Phase 2 · Active · Balls shot'),
-          'שלב 2 · פעיל · פיולים שנורו');
+          'שיפט 2 · פעיל · פיולים שנורו');
       expect(he.text('Endgame · Climb level'), 'אנדגיים · רמת טיפוס');
     });
   });
@@ -584,7 +584,9 @@ void main() {
     });
 
     test('a Super Scouting report shows the V5 answers in the details', () {
-      final form = SuperV5Data()..shooting = true;
+      final form = SuperV5Data()
+        ..shooting = true
+        ..bps = 3;
       final entry = SuperScoutingEntry.fromMap({
         'ID': 's1',
         'uniqueKey': 'k',

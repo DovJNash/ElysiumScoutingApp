@@ -115,9 +115,8 @@ class ScheduleService {
   }
 
   static TbaMatch _fromRow(String competitionId, Map<String, dynamic> row) {
-    List<int> ints(Object? raw) => ((raw as List?) ?? const [])
-        .map((n) => (n as num).toInt())
-        .toList();
+    List<int> ints(Object? raw) =>
+        ((raw as List?) ?? const []).map((n) => (n as num).toInt()).toList();
     return TbaMatch(
       key: row['id'].toString(),
       competitionKey: competitionId,

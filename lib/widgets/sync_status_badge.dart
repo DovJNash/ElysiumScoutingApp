@@ -15,14 +15,14 @@ class SyncStatusBadge extends StatelessWidget {
       listenable: SyncService.instance,
       builder: (context, _) {
         final sync = SyncService.instance;
-        final theme = Theme.of(context);
-        final dark = theme.brightness == Brightness.dark;
         final pending = sync.pendingCount;
-        final problem = sync.isOnline && !sync.isSyncing && sync.lastError != null;
+        final problem =
+            sync.isOnline && !sync.isSyncing && sync.lastError != null;
 
         Color color;
         IconData icon;
         String label;
+        var healthy = false;
 
         if (!sync.isOnline) {
           color = Elysium.warning;
@@ -40,8 +40,12 @@ class SyncStatusBadge extends StatelessWidget {
           color = Elysium.success;
           icon = Icons.cloud_done_rounded;
           label = 'Live';
+          healthy = true;
         }
 
+        // All good: show nothing. The badge only appears when forms are
+        // waiting or something is wrong.
+        if (healthy) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: InkWell(
@@ -52,24 +56,30 @@ class SyncStatusBadge extends StatelessWidget {
                 sync.syncAll();
               }
             },
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: dark ? const Color(0xFF243A56) : Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: color.fade(0.5)),
-              ),
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 15, color: color),
-                  const SizedBox(width: 5),
+                  if (healthy)
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                      ),
+                    )
+                  else
+                    Icon(icon, size: 16, color: Colors.white),
+                  const SizedBox(width: 6),
                   Text(label,
                       style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: color)),
+                          fontSize: 12.5,
+                          fontWeight:
+                              healthy ? FontWeight.w400 : FontWeight.w600,
+                          color: Colors.white)),
                 ],
               ),
             ),
@@ -86,11 +96,11 @@ class SyncStatusBadge extends StatelessWidget {
         backgroundColor: Theme.of(ctx).colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(4),
           side: BorderSide(color: Theme.of(ctx).dividerColor),
         ),
         title: const Text('Sync problem',
-            style: TextStyle(fontWeight: FontWeight.w900)),
+            style: TextStyle(fontWeight: FontWeight.w700)),
         content: Text(
           '${sync.lastError}\n\nYour forms are safe on this device and will '
           'upload automatically once this is fixed.',

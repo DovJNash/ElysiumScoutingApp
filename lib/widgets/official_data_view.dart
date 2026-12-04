@@ -1,3 +1,4 @@
+import '../services/locale_service.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
@@ -56,13 +57,15 @@ class _OfficialDataViewState extends State<OfficialDataView> {
     Object? error;
     var fromCache = false;
     try {
-      rankings = await TbaService.instance.rankingsAtEvent(widget.competition.id);
+      rankings =
+          await TbaService.instance.rankingsAtEvent(widget.competition.id);
     } catch (e) {
       error = e;
     }
     if (rankings == null && error == null) {
       // Nothing from TBA (event has no rankings yet): show the saved copy.
-      rankings = await TbaService.instance.cachedRankings(widget.competition.id);
+      rankings =
+          await TbaService.instance.cachedRankings(widget.competition.id);
       fromCache = rankings != null;
     }
     if (!mounted) return;
@@ -109,8 +112,8 @@ class _OfficialDataViewState extends State<OfficialDataView> {
             _custom
                 ? 'Official data comes from The Blue Alliance, so it is only available for TBA events, not for competitions created in the app.'
                 : _error != null
-                ? _errorText
-                : 'The official ranking is not available yet. It appears once qualification matches have been played.',
+                    ? _errorText
+                    : 'The official ranking is not available yet. It appears once qualification matches have been played.',
             textAlign: TextAlign.center,
             style: const TextStyle(color: Elysium.muted),
           ),
@@ -127,7 +130,7 @@ class _OfficialDataViewState extends State<OfficialDataView> {
     }
 
     final header = theme.textTheme.bodyMedium!.copyWith(
-      fontWeight: FontWeight.w800,
+      fontWeight: FontWeight.w600,
     );
     DataColumn column(String label, {bool numeric = false}) => DataColumn(
           numeric: numeric,
@@ -148,7 +151,7 @@ class _OfficialDataViewState extends State<OfficialDataView> {
           Center(
             child: material.Text(
               value,
-              style: TextStyle(fontWeight: bold ? FontWeight.w900 : null),
+              style: TextStyle(fontWeight: bold ? FontWeight.w700 : null),
             ),
           ),
         );
@@ -165,11 +168,11 @@ class _OfficialDataViewState extends State<OfficialDataView> {
               const Expanded(
                 child: Text(
                   'Official ranking',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
               ),
               IconButton(
-                tooltip: 'Refresh',
+                tooltip: LocaleService.instance.text('Refresh'),
                 onPressed: _load,
                 icon: const Icon(Icons.refresh_rounded),
               ),
@@ -199,7 +202,7 @@ class _OfficialDataViewState extends State<OfficialDataView> {
                 dataRowMinHeight: 40,
                 dataRowMaxHeight: 44,
                 headingRowColor: WidgetStatePropertyAll(
-                  dark ? const Color(0xFF1B304C) : Elysium.surface2,
+                  dark ? Elysium.darkRaised : Elysium.surface2,
                 ),
                 columns: [
                   narrow('Rank'),

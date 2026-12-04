@@ -8,6 +8,7 @@ import '../services/auth_service.dart';
 import '../services/current_event.dart';
 import '../services/data_repository.dart';
 import '../services/locale_service.dart';
+import '../services/match_reminder_service.dart';
 import '../theme/elysium_theme.dart';
 import 'app_back.dart';
 import 'entry_detail_dialog.dart';
@@ -59,6 +60,8 @@ class _RoleShellState extends State<RoleShell> {
     super.initState();
     AppBack.instance.addListener(_refresh);
     FormFocus.instance.addListener(_refresh);
+    MatchReminderService.instance.addListener(_maybeRemind);
+    MatchReminderService.instance.start();
     if (AuthService.instance.currentUser?.role != UserRole.leader) {
       CurrentEvent.instance.pickFromAssignments();
     }
@@ -68,13 +71,66 @@ class _RoleShellState extends State<RoleShell> {
   void dispose() {
     AppBack.instance.removeListener(_refresh);
     FormFocus.instance.removeListener(_refresh);
+    MatchReminderService.instance.removeListener(_maybeRemind);
+    // Logged out (or another role screen takes over and starts it again).
+    MatchReminderService.instance.stop();
     super.dispose();
+  }
+
+  bool _reminding = false;
+
+  /// A match assigned to this account is starting: ask to scout it (not in
+  /// the middle of another form; the reminder waits until it is closed).
+  Future<void> _maybeRemind() async {
+    final reminder = MatchReminderService.instance.due;
+    if (!mounted || _reminding || reminder == null) return;
+    if (FormFocus.instance.active) return;
+    _reminding = true;
+    final t = LocaleService.instance.text;
+    final a = reminder.assignment;
+    final when = reminder.startsAt == null
+        ? ''
+        : ' ${t('at')} ${MaterialLocalizations.of(context).formatTimeOfDay(
+            TimeOfDay.fromDateTime(reminder.startsAt!),
+            alwaysUse24HourFormat: true,
+          )}';
+    final start = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.notifications_active_rounded),
+        title: const Text('Your match is starting'),
+        content: material.Text(
+          '${t(reminder.matchTitle)}$when'
+          '${a.hasTeam ? '\n${t('Your robot')}: ${a.teamNumber}' : ''}'
+          '${a.isSuper ? '\n${t('Super Scouting')}' : ''}',
+          style: const TextStyle(fontSize: 16),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Later'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Start scouting'),
+          ),
+        ],
+      ),
+    );
+    _reminding = false;
+    MatchReminderService.instance.dismiss(reminder);
+    if (start != true || !mounted) return;
+    final scout = widget.destinations.indexWhere((d) => d.label == 'Scout');
+    if (scout >= 0 && scout != _index) _select(scout);
+    AppNavigation.scoutRequest.value = a;
   }
 
   final _contentKey = GlobalKey();
 
   void _refresh() {
     if (mounted) setState(() {});
+    // A form was closed: a waiting reminder can be shown now.
+    if (!FormFocus.instance.active) _maybeRemind();
   }
 
   void _select(int index) {
@@ -91,7 +147,6 @@ class _RoleShellState extends State<RoleShell> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 840;
     final focus = FormFocus.instance.active;
     final destination = widget.destinations[_index];
     final showNav = widget.destinations.length > 1 && !focus;
@@ -125,87 +180,98 @@ class _RoleShellState extends State<RoleShell> {
       },
       child: Scaffold(
         appBar: AppBar(
-          titleSpacing: wide ? 16 : 4,
+          titleSpacing: 0,
           leading: const Padding(
-            padding: EdgeInsets.all(12),
+            padding: EdgeInsets.all(13),
             child: ElysiumLogo(size: 28, wordmark: false, onDark: true),
           ),
-          title: _Title(label: destination.label),
+          title: const material.Text('Elysium 1937'),
           actions: const [
             SyncStatusBadge(),
-            SizedBox(width: 4),
+            SizedBox(width: 2),
             _AccountButton(),
-            SizedBox(width: 8),
+            SizedBox(width: 6),
           ],
+          // The sections as text tabs under the title (hidden while a form
+          // is open, so the form gets the whole screen).
+          bottom: showNav
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(44),
+                  child: _TopTabs(
+                    labels: [for (final d in widget.destinations) d.label],
+                    index: _index,
+                    onSelect: _select,
+                  ),
+                )
+              : null,
         ),
         // Always a Row: changing the body's shape would rebuild every tab and
         // throw away an open form.
         body: Row(
-                children: [
-                  if (wide && showNav) ...[
-                  NavigationRail(
-                    selectedIndex: _index,
-                    onDestinationSelected: _select,
-                    labelType: NavigationRailLabelType.all,
-                    destinations: [
-                      for (final d in widget.destinations)
-                        NavigationRailDestination(
-                          icon: Icon(d.icon),
-                          selectedIcon: Icon(d.selectedIcon),
-                          label: Text(d.label),
-                        ),
-                    ],
-                  ),
-                  const VerticalDivider(width: 1),
-                  ],
-                  Expanded(child: KeyedSubtree(key: _contentKey, child: content)),
-                ],
-              ),
-        bottomNavigationBar: !wide && showNav
-            ? NavigationBar(
-                selectedIndex: _index,
-                onDestinationSelected: _select,
-                destinations: [
-                  for (final d in widget.destinations)
-                    NavigationDestination(
-                      icon: Icon(d.icon),
-                      selectedIcon: Icon(d.selectedIcon),
-                      label: LocaleService.instance.text(d.label),
-                      tooltip: '',
-                    ),
-                ],
-              )
-            : null,
+          children: [
+            Expanded(child: KeyedSubtree(key: _contentKey, child: content)),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _Title extends StatelessWidget {
-  final String label;
-  const _Title({required this.label});
+/// The section tabs in the blue top bar: words, with a white line under the
+/// open one. Scrolls sideways when they do not fit.
+class _TopTabs extends StatelessWidget {
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onSelect;
+  const _TopTabs({
+    required this.labels,
+    required this.index,
+    required this.onSelect,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final user = AuthService.instance.currentUser;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-        if (user != null)
-          Text(
-            '${user.name} · ${LocaleService.instance.text(user.role)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0,
-              color: Colors.white70,
+    Widget tab(int i) => InkWell(
+          onTap: () => onSelect(i),
+          child: Container(
+            height: 44,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  width: 3,
+                  color: i == index ? Colors.white : Colors.transparent,
+                ),
+              ),
+            ),
+            child: Text(
+              labels[i],
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: i == index ? FontWeight.w600 : FontWeight.w400,
+                color: i == index ? Colors.white : Colors.white70,
+              ),
             ),
           ),
-      ],
+        );
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: box.maxWidth),
+          child: Row(
+            children: [
+              for (var i = 0; i < labels.length; i++)
+                labels.length <= 3
+                    ? SizedBox(
+                        width: box.maxWidth / labels.length, child: tab(i))
+                    : tab(i),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -223,13 +289,14 @@ class _AccountButton extends StatelessWidget {
       tooltip: LocaleService.instance.text('Account and settings'),
       onPressed: () => showAccountSheet(context),
       icon: CircleAvatar(
-        radius: 16,
+        radius: 15,
         backgroundColor: Colors.white,
         child: material.Text(
           initial,
           style: const TextStyle(
             color: Elysium.primary,
-            fontWeight: FontWeight.w900,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),
@@ -266,16 +333,16 @@ Future<void> showAccountSheet(BuildContext context) {
           children: [
             ListTile(
               leading: CircleAvatar(
-                radius: 24,
-                backgroundColor: Elysium.primary,
+                radius: 22,
+                backgroundColor: Theme.of(sheet).colorScheme.onSurface,
                 child: material.Text(
                   user.name.trim().isEmpty
                       ? '?'
                       : user.name.trim().characters.first.toUpperCase(),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
+                  style: TextStyle(
+                    color: Theme.of(sheet).colorScheme.surface,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -283,7 +350,7 @@ Future<void> showAccountSheet(BuildContext context) {
                 user.name,
                 style: const TextStyle(
                   fontSize: 18,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               subtitle: Text(
@@ -294,14 +361,11 @@ Future<void> showAccountSheet(BuildContext context) {
             ),
             const Divider(),
             ListTile(
-              leading: const Icon(Icons.manage_accounts_rounded),
               title: const Text('Profile and sign-in'),
-              subtitle: const Text('Name, password, fingerprint, Google'),
               onTap: () => open(const ProfilePage()),
             ),
             if (user.role != UserRole.scouter)
               ListTile(
-                leading: const Icon(Icons.history_rounded),
                 title: const Text('My submitted forms'),
                 onTap: () {
                   Navigator.of(context).pop();
@@ -310,24 +374,19 @@ Future<void> showAccountSheet(BuildContext context) {
               ),
             if (isLeader)
               ListTile(
-                leading: const Icon(Icons.admin_panel_settings_rounded),
                 title: const Text('Leader tools'),
-                subtitle: const Text('Members, assignments and access codes'),
                 onTap: () => open(const LeaderOperationsPage()),
               ),
             if (!FormFocus.instance.active)
+              ListTile(
+                title: const Text('Change event'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  showEventPicker(context);
+                },
+              ),
             ListTile(
-              leading: const Icon(Icons.emoji_events_rounded),
-              title: const Text('Change event'),
-              onTap: () {
-                Navigator.of(context).pop();
-                showEventPicker(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.sync_rounded),
               title: const Text('Refresh competition data'),
-              subtitle: const Text('Load the latest events, teams and matches'),
               onTap: () {
                 Navigator.of(context).pop();
                 refreshTbaData(context);
@@ -335,13 +394,11 @@ Future<void> showAccountSheet(BuildContext context) {
             ),
             const Divider(),
             SwitchListTile(
-              secondary: const Icon(Icons.dark_mode_rounded),
               title: const Text('Dark mode'),
               value: AppSettingsService.instance.isDarkMode,
               onChanged: AppSettingsService.instance.setDarkMode,
             ),
             ListTile(
-              leading: const Icon(Icons.language_rounded),
               title: const Text('Language'),
               trailing: SegmentedButton<String>(
                 showSelectedIcon: false,
@@ -356,7 +413,6 @@ Future<void> showAccountSheet(BuildContext context) {
             ),
             const Divider(),
             ListTile(
-              leading: const Icon(Icons.logout_rounded, color: Elysium.danger),
               title: const Text(
                 'Log out',
                 style: TextStyle(color: Elysium.danger),
@@ -386,6 +442,18 @@ Future<void> showAccountSheet(BuildContext context) {
                 await CurrentEvent.instance.select(null);
                 await AuthService.instance.logout();
               },
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: material.Text(
+                'Elysium 1937 · ${LocaleService.instance.text('Version')} '
+                '\u2066${Elysium.version}\u2069',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Elysium.mutedOf(sheet),
+                ),
+              ),
             ),
           ],
         ),

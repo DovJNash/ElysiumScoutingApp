@@ -17,7 +17,7 @@ void main() {
   test('form titles', () {
     expect(he('All Submitted Forms (12)'), 'כל הטפסים שנשלחו (12)');
     expect(he('Match 4 • Team 1937'), 'משחק 4 • קבוצה 1937');
-    expect(he('Super Scouting • Team 1690'), 'סקאוטינג מתקדם • קבוצה 1690');
+    expect(he('Super Scouting • Team 1690'), 'סופר סקאוטינג • קבוצה 1690');
     expect(he('Pit scouting • Team 1574'), 'סקאוטינג פיט • קבוצה 1574');
     expect(he('Pit Scouting • Team 1574'), 'סקאוטינג פיט • קבוצה 1574');
     expect(he('Team 1937 • latest report'), 'קבוצה 1937 • הדוח האחרון');
@@ -27,7 +27,7 @@ void main() {
     expect(he('Up next: Qualification 12'), 'הבא בתור: קוואל 12');
     expect(
       he('Super Scouting for Team 1937 (Qualification 3) saved & synced!'),
-      'הסקאוטינג המתקדם לקבוצה 1937 (קוואל 3) נשמר וסונכרן!',
+      'הסופר סקאוטינג לקבוצה 1937 (קוואל 3) נשמר וסונכרן!',
     );
   });
 
@@ -48,7 +48,7 @@ void main() {
     expect(he('1 cycle completed'), 'סייקל אחד הושלם');
     expect(he('4 cycles completed'), '4 סייקלים הושלמו');
     expect(he('7 matches are on your to-do list'),
-        '7 משחקים ברשימת המשימות שלך');
+        '7 משחקים שצריך לעשות עליהם סקאוט');
     expect(he('Create competition (30 teams, 60 quals)'),
         'יצירת תחרות (30 קבוצות, 60 קוואלים)');
     expect(he('Create competition (30 teams)'), 'יצירת תחרות (30 קבוצות)');

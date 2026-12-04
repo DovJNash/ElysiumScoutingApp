@@ -999,6 +999,35 @@ begin
 end;
 $$;
 
+-- V1.3: match forms of every team at one event, for the "All teams" data
+-- view. Scouter names and ids of other teams are not sent: each form only
+-- says which team scouted it. Super Scouting and pit forms stay private.
+create or replace function public.all_teams_scouting(
+  p_user_id text,
+  p_password text,
+  p_competition text
+)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return query
+  select to_jsonb(s) || jsonb_build_object(
+    'scouterId', 'team:' || u.team_number,
+    'scouterName', 'Team ' || u.team_number,
+    'scoutingTeam', u.team_number
+  )
+  from public."Scouting" s
+  join public.app_users u on u.id = s."scouterId"
+  where s.competition = p_competition;
+end;
+$$;
+
 create or replace function public.team_super_scouting(p_user_id text, p_password text)
 returns setof public."SuperScouting"
 language plpgsql
@@ -1108,12 +1137,14 @@ end;
 $$;
 
 revoke all on function public.team_scouting(text, text) from public;
+revoke all on function public.all_teams_scouting(text, text, text) from public;
 revoke all on function public.team_super_scouting(text, text) from public;
 revoke all on function public.team_pit_scouting(text, text) from public;
 revoke all on function public.submit_scouting(text, text, jsonb) from public;
 revoke all on function public.submit_super_scouting(text, text, jsonb) from public;
 revoke all on function public.submit_pit_scouting(text, text, jsonb) from public;
 grant execute on function public.team_scouting(text, text) to anon, authenticated;
+grant execute on function public.all_teams_scouting(text, text, text) to anon, authenticated;
 grant execute on function public.team_super_scouting(text, text) to anon, authenticated;
 grant execute on function public.team_pit_scouting(text, text) to anon, authenticated;
 grant execute on function public.submit_scouting(text, text, jsonb) to anon, authenticated;

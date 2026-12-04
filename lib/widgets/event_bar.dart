@@ -29,48 +29,19 @@ class EventBar extends StatelessWidget {
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: theme.dividerColor)),
               ),
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 10, 8),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 10, 12),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.emoji_events_rounded,
-                    color: theme.colorScheme.primary,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          competition?.name ?? 'Choose your event',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                            color: competition == null
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurface,
-                          ),
-                        ),
-                        Text(
-                          competition == null
-                              ? LocaleService.instance.text(
-                                  'Tap to choose the competition',
-                                )
-                              : '${LocaleService.instance.text('Season')} '
-                                  '${events.year} · ${competition.teams.length} '
-                                  '${LocaleService.instance.text('teams')}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Elysium.muted,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      competition?.name ?? 'Choose your event',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14.5,
+                        color: competition == null
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurface,
+                      ),
                     ),
                   ),
                   if (events.loading)
@@ -82,7 +53,15 @@ class EventBar extends StatelessWidget {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     ),
-                  const Icon(Icons.unfold_more_rounded, color: Elysium.muted),
+                  Text(
+                    'Change',
+                    style: TextStyle(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                 ],
               ),
             ),
@@ -109,10 +88,9 @@ class ChooseEventPrompt extends StatelessWidget {
                 icon: Icons.emoji_events_outlined,
                 title: 'Choose your event',
                 message: message,
-                action: FilledButton.icon(
+                action: FilledButton(
                   onPressed: () => showEventPicker(context),
-                  icon: const Icon(Icons.search_rounded),
-                  label: const Text('Choose event'),
+                  child: const Text('Choose event'),
                 ),
               )
             : const Center(child: CircularProgressIndicator()),
@@ -180,12 +158,7 @@ class _EventPicker extends StatelessWidget {
           children: [
             const Text(
               'Choose your event',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Every tab uses this competition. You can change it any time.',
-              style: TextStyle(color: Elysium.muted),
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 14),
             SegmentedButton<int>(
@@ -205,12 +178,12 @@ class _EventPicker extends StatelessWidget {
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (events.competitions.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Text(
                   'No competitions in this season yet.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Elysium.muted),
+                  style: TextStyle(color: Elysium.mutedOf(context)),
                 ),
               )
             else
@@ -224,17 +197,16 @@ class _EventPicker extends StatelessWidget {
                     child: ListTile(
                       contentPadding:
                           const EdgeInsetsDirectional.only(start: 16, end: 6),
-                      leading: Icon(
-                        competition.id == current?.id
-                            ? Icons.check_circle_rounded
-                            : Icons.circle_outlined,
-                        color: competition.id == current?.id
-                            ? theme.colorScheme.primary
-                            : Elysium.muted,
-                      ),
+                      leading: competition.id == current?.id
+                          ? Icon(
+                              Icons.check_rounded,
+                              color: theme.colorScheme.primary,
+                            )
+                          : const SizedBox(width: 24),
+                      minLeadingWidth: 24,
                       title: Text(
                         competition.name,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                        style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                       subtitle: Text(
                         '${competition.teams.length} '
@@ -291,7 +263,7 @@ class _EventPicker extends StatelessWidget {
                 ),
             if (isLeader) ...[
               const SizedBox(height: 8),
-              OutlinedButton.icon(
+              TextButton.icon(
                 onPressed: () {
                   Navigator.of(context).pop();
                   CompetitionActions.create(outerContext);
@@ -333,30 +305,26 @@ class EmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.fade(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, size: 36, color: theme.colorScheme.primary),
-              ),
-              const SizedBox(height: 16),
+              Icon(icon, size: 32, color: Elysium.mutedOf(context)),
+              const SizedBox(height: 12),
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
               if (message != null) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
                   message!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Elysium.muted, height: 1.4),
+                  style: TextStyle(
+                    color: Elysium.mutedOf(context),
+                    height: 1.4,
+                  ),
                 ),
               ],
               if (action != null) ...[

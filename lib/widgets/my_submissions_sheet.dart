@@ -105,7 +105,7 @@ class MySubmissionsList extends StatelessWidget {
               '${items.length} ${LocaleService.instance.text(items.length == 1 ? 'form' : 'forms')}',
               style: const TextStyle(
                 fontSize: 18,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 2),
@@ -136,17 +136,15 @@ class MySubmissionsList extends StatelessWidget {
           title: item.title,
           rows: item.rows(),
         ),
-        leading: CircleAvatar(
-          backgroundColor: (item.isSuper ? Elysium.accent : Elysium.primary)
-              .fade(0.14),
-          child: Icon(
-            item.isSuper ? Icons.assignment_ind_rounded : Icons.sports_score_rounded,
-            color: item.isSuper ? Elysium.accent : theme.colorScheme.primary,
-          ),
+        leading: Icon(
+          item.isSuper
+              ? Icons.assignment_ind_outlined
+              : Icons.sports_score_rounded,
+          color: item.isSuper ? Elysium.accent : theme.colorScheme.primary,
         ),
         title: Text(
           item.title,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
         ),
         subtitle: Text(
           [
@@ -154,8 +152,6 @@ class MySubmissionsList extends StatelessWidget {
             _when(item.createdAt),
             if (!item.synced) LocaleService.instance.text('Waiting to upload'),
           ].where((s) => s.isNotEmpty).join(' · '),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
         ),
         trailing: IconButton(
           tooltip: LocaleService.instance.text('Delete this form'),
@@ -204,7 +200,8 @@ class _Item {
       scouting?.detailRows() ?? superScouting!.detailRows();
 
   Future<void> delete(user) => scouting != null
-      ? SyncService.instance.deleteScoutingRecord(entry: scouting!, requester: user)
+      ? SyncService.instance
+          .deleteScoutingRecord(entry: scouting!, requester: user)
       : SyncService.instance
           .deleteSuperScoutingRecord(entry: superScouting!, requester: user);
 }

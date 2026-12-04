@@ -70,6 +70,9 @@ class ScoutPerformanceSummary {
 }
 
 class AnalyticsService {
+  /// Team averages and ratings, from the match forms only (Super Scouting
+  /// reports are kept with each team to be read one by one, but do not
+  /// change any number). Only teams with at least one match form are listed.
   static List<TeamStandingSummary> computeTeamStandings({
     required CompetitionInfo competition,
     required List<ScoutingEntry> scoutingEntries,
@@ -83,11 +86,7 @@ class AnalyticsService {
     final Map<int, TeamInfo> catalog = {
       for (final t in competition.teams) t.number: t
     };
-    final allTeams = <int>{
-      ...catalog.keys,
-      ...compScouting.map((e) => e.teamNum),
-      ...compSuper.map((e) => e.teamNum),
-    };
+    final allTeams = <int>{...compScouting.map((e) => e.teamNum)};
 
     final summaries = <TeamStandingSummary>[];
 
@@ -111,27 +110,21 @@ class AnalyticsService {
       double meanOf(List<double> v) =>
           v.isEmpty ? 0.0 : v.reduce((a, b) => a + b) / v.length;
 
-      final estBps = meanOf(supers
-          .map((s) => _firstNumber(s.bps))
-          .whereType<double>()
-          .toList());
+      // Shown next to the Super Scouting reports only (not in the rating).
+      final estBps = meanOf(
+          supers.map((s) => _firstNumber(s.bps)).whereType<double>().toList());
       final estMiss = meanOf(supers
           .map((s) => _firstNumber(s.missPercent))
           .whereType<double>()
           .toList());
 
-      // Teams with no scouted match yet get 0 (no invented ratings).
-      final composite = rows.isEmpty
-          ? 0.0
-          : (autoShoot * 3.0) +
-              (autoIntake * 1.2) +
-              (teleShoot * 2.0) +
-              (teleIntake * 0.8) +
-              (driver * 2.5) +
-              (doingDef * 1.2) +
-              (standDef * 1.0) +
-              (estBps * 2.0) -
-              (estMiss * 0.15);
+      final composite = (autoShoot * 3.0) +
+          (autoIntake * 1.2) +
+          (teleShoot * 2.0) +
+          (teleIntake * 0.8) +
+          (driver * 2.5) +
+          (doingDef * 1.2) +
+          (standDef * 1.0);
 
       summaries.add(TeamStandingSummary(
         teamNum: teamNum,
@@ -215,9 +208,18 @@ class AnalyticsService {
         var total = 0.0;
         for (final s in mySuper) {
           final filled = [
-            s.auto, s.bps, s.shootingLimits, s.missPercent, s.intakeSpeed,
-            s.robotCap, s.robotLimits, s.driverSkills, s.penalties,
-            s.bumpSpeed, s.driverTechnique, s.defenceStyle,
+            s.auto,
+            s.bps,
+            s.shootingLimits,
+            s.missPercent,
+            s.intakeSpeed,
+            s.robotCap,
+            s.robotLimits,
+            s.driverSkills,
+            s.penalties,
+            s.bumpSpeed,
+            s.driverTechnique,
+            s.defenceStyle,
           ].where((f) => f.trim().isNotEmpty).length;
           total += filled / 12.0 * 100.0;
         }
@@ -226,9 +228,10 @@ class AnalyticsService {
         var sum = 0.0;
         var judged = 0;
         for (final sub in mine) {
-          final samematch = (matchGroups['${sub.matchNum}_${sub.teamNum}'] ?? [])
-              .where((e) => e.scouterId != sId)
-              .toList();
+          final samematch =
+              (matchGroups['${sub.matchNum}_${sub.teamNum}'] ?? [])
+                  .where((e) => e.scouterId != sId)
+                  .toList();
           List<ScoutingEntry> ref = samematch;
           if (samematch.isNotEmpty) {
             peerVerified++;

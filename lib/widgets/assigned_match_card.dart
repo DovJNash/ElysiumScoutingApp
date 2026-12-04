@@ -72,7 +72,7 @@ class AssignedMatchCard extends StatelessWidget {
     } else {
       // Schedule unavailable: show the assigned robot only.
       body = Padding(
-        padding: const EdgeInsets.fromLTRB(60, 26, 60, 14),
+        padding: const EdgeInsets.fromLTRB(60, 4, 60, 14),
         child: assignment.hasTeam
             ? _tile(assignment.teamNumber, blue, true)
             : Center(
@@ -84,101 +84,58 @@ class AssignedMatchCard extends StatelessWidget {
       );
     }
 
+    final titleColor = tabColors[1];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16, top: 6),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            margin: const EdgeInsets.only(top: 18),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withAlpha(dark ? 90 : 28),
-                  blurRadius: 14,
-                  offset: const Offset(0, 5),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(22),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: onTap,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      body,
-                      if (hasAlliances)
-                        Container(
-                          width: 36,
-                          height: 36,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: dark
-                                ? const Color(0xFF1B304C)
-                                : Colors.white,
-                            border: Border.all(
-                              color: dark
-                                  ? const Color(0xFF526783)
-                                  : const Color(0xFFC9CFE6),
-                            ),
-                          ),
-                          child: Text(
-                            'VS',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w900,
-                              color: dark
-                                  ? const Color(0xFFB4C4D9)
-                                  : const Color(0xFF3B4A66),
-                            ),
-                          ),
-                        ),
-                    ],
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: dark ? Elysium.darkSurface : Elysium.surface,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Elysium.radius),
+          side: BorderSide(
+            color: dark ? Elysium.darkBorder : Elysium.border,
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 8),
+                child: Text(
+                  matchTitle(
+                    assignment.matchLevel,
+                    assignment.setNumber,
+                    assignment.matchNumber,
+                  ),
+                  style: TextStyle(
+                    color: dark && hasAlliances
+                        ? Color.lerp(titleColor, Colors.white, 0.35)
+                        : titleColor,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
                   ),
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            left: 8,
-            top: 0,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: tabColors,
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withAlpha(40),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  body,
+                  if (hasAlliances)
+                    Text(
+                      'vs',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Elysium.mutedOf(context),
+                      ),
+                    ),
                 ],
               ),
-              child: Text(
-                matchTitle(
-                  assignment.matchLevel,
-                  assignment.setNumber,
-                  assignment.matchNumber,
-                ),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 16,
-                ),
-              ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -186,7 +143,7 @@ class AssignedMatchCard extends StatelessWidget {
   Widget _alliance(List<int> teams, _Palette palette, bool left) {
     return Container(
       color: palette.fill,
-      padding: EdgeInsets.fromLTRB(left ? 8 : 24, 34, left ? 24 : 8, 12),
+      padding: EdgeInsets.fromLTRB(left ? 8 : 14, 10, left ? 14 : 8, 10),
       child: Row(
         children: [
           for (final number in teams)
@@ -209,10 +166,10 @@ class AssignedMatchCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           decoration: BoxDecoration(
             color: palette.tile,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(6),
             border: Border.all(
               color: assigned ? palette.selected : palette.border,
-              width: assigned ? 3.5 : 1.5,
+              width: assigned ? 2.5 : 1,
             ),
           ),
           child: Column(
@@ -226,7 +183,7 @@ class AssignedMatchCard extends StatelessWidget {
                   '$number',
                   style: TextStyle(
                     fontSize: 18,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                     color: palette.text,
                   ),
                 ),
@@ -419,7 +376,7 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
               padding: EdgeInsets.all(16),
               child: Text(
                 'Which robot do you scout?',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
               ),
             ),
             for (final team in teams)
@@ -485,7 +442,7 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
             children: [
               if (widget.onBack != null)
                 IconButton(
-                  tooltip: 'Back',
+                  tooltip: LocaleService.instance.text('Back'),
                   onPressed: widget.onBack,
                   icon: const Icon(Icons.arrow_back_rounded),
                 ),
@@ -512,7 +469,7 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
                     style: TextStyle(
                       color: todo.isEmpty ? Elysium.success : Elysium.muted,
                       fontWeight:
-                          todo.isEmpty ? FontWeight.w900 : FontWeight.w600,
+                          todo.isEmpty ? FontWeight.w700 : FontWeight.w600,
                     ),
                   ),
                 ),
@@ -522,7 +479,7 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
             LinearProgressIndicator(
               value: done.length / sorted.length,
               minHeight: 8,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(4),
               color: todo.isEmpty ? Elysium.success : null,
             ),
             const SizedBox(height: 14),
@@ -547,18 +504,19 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
               child: Text(
-                'Every assigned match has been submitted. Great work!',
+                'All your assigned matches are submitted.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Elysium.success,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           for (final assignment in todo) card(assignment),
           if (done.isNotEmpty)
             Theme(
-              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              data:
+                  Theme.of(context).copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 leading: const Icon(
@@ -567,7 +525,7 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
                 ),
                 title: Text(
                   'Already submitted (${done.length})',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 children: [for (final assignment in done) card(assignment)],
               ),

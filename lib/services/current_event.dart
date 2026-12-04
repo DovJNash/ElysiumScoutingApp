@@ -142,7 +142,10 @@ class CurrentEvent extends ChangeNotifier {
   void upsert(CompetitionInfo competition) {
     final exists = _competitions.any((c) => c.id == competition.id);
     _competitions = exists
-        ? [for (final c in _competitions) c.id == competition.id ? competition : c]
+        ? [
+            for (final c in _competitions)
+              c.id == competition.id ? competition : c
+          ]
         : [..._competitions, competition];
     if (_competition?.id == competition.id) _competition = competition;
     notifyListeners();

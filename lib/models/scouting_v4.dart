@@ -82,14 +82,32 @@ class TeleopPhaseV4 {
   /// Played defense while the Hub was active (uses [defenseEffectiveness]).
   bool defendedWhileActive = false;
 
-  // Inactive phase.
-  String action = ScoutingFormConfig.inactiveActions.last; // Nothing
+  // Inactive phase: everything the robot did (several can be picked, for
+  // example defense and collecting). Empty = not answered.
+  List<String> actions = [];
   int defenseEffectiveness = 3; // 1..5
   int ballsDelivered = 0;
 
+  /// The actions as one text ("Defense, Delivery"; '' when not answered).
+  String get action => actions.join(', ');
+
   bool get playedDefense =>
-      active ? defendedWhileActive : action == 'Defense';
-  bool get delivered => !active && action == 'Delivery';
+      active ? defendedWhileActive : actions.contains('Defense');
+  bool get delivered => !active && actions.contains('Delivery');
+
+  /// Turns [option] on or off. "Nothing" excludes every other action.
+  void toggleAction(String option) {
+    if (actions.contains(option)) {
+      actions = [...actions]..remove(option);
+    } else if (option == ScoutingFormConfig.inactiveNothing) {
+      actions = [option];
+    } else {
+      actions = [
+        ...actions.where((a) => a != ScoutingFormConfig.inactiveNothing),
+        option,
+      ];
+    }
+  }
 
   Map<String, dynamic> toJson() => active
       ? {
@@ -106,8 +124,9 @@ class TeleopPhaseV4 {
       : {
           'type': 'Inactive',
           'action': action,
-          'defenseEffectiveness': action == 'Defense' ? defenseEffectiveness : 0,
-          'ballsDelivered': action == 'Delivery' ? ballsDelivered : 0,
+          'actions': actions,
+          'defenseEffectiveness': playedDefense ? defenseEffectiveness : 0,
+          'ballsDelivered': delivered ? ballsDelivered : 0,
         };
 
   factory TeleopPhaseV4.fromJson(Map<String, dynamic> m) {
@@ -123,7 +142,13 @@ class TeleopPhaseV4 {
         ..defenseEffectiveness = _int(m['defenseEffectiveness'], 3);
     } else {
       phase
-        ..action = (m['action'] ?? 'Nothing').toString()
+        ..actions = m['actions'] is List
+            ? _stringList(m['actions'])
+            : (m['action'] ?? '')
+                .toString()
+                .split(', ')
+                .where((a) => a.isNotEmpty)
+                .toList()
         ..defenseEffectiveness = _int(m['defenseEffectiveness'], 3)
         ..ballsDelivered = _int(m['ballsDelivered'], 0);
     }
@@ -197,13 +222,15 @@ class ScoutingV4Data {
   bool get committedFouls => fouls == 'Yes';
 
   /// Transition (when present) followed by the four Teleop phases.
-  List<TeleopPhaseV4> get _allPhases => [if (transition != null) transition!, ...phases];
+  List<TeleopPhaseV4> get _allPhases =>
+      [if (transition != null) transition!, ...phases];
 
   /// `true` = Active, `false` = Inactive, then the Endgame.
   /// Alliance won autonomous: Inactive, Active, Inactive, Active, Endgame.
   /// Otherwise: Active, Inactive, Active, Inactive, Endgame.
-  static List<bool> phaseOrder({required bool allianceWon}) =>
-      allianceWon ? const [false, true, false, true] : const [true, false, true, false];
+  static List<bool> phaseOrder({required bool allianceWon}) => allianceWon
+      ? const [false, true, false, true]
+      : const [true, false, true, false];
 
   bool get allianceWonAuto => auto.allianceWon ?? false;
 
@@ -237,7 +264,8 @@ class ScoutingV4Data {
 
   factory ScoutingV4Data.fromJson(Map<String, dynamic> m) => ScoutingV4Data(
         startZone: (m['startZone'] ?? '').toString(),
-        auto: AutoV4.fromJson(Map<String, dynamic>.from(m['auto'] as Map? ?? {})),
+        auto:
+            AutoV4.fromJson(Map<String, dynamic>.from(m['auto'] as Map? ?? {})),
         transition: m['transition'] is Map
             ? TeleopPhaseV4.fromJson(
                 Map<String, dynamic>.from(m['transition'] as Map),
@@ -284,8 +312,7 @@ class ScoutingV4Data {
     return (values.reduce((a, b) => a + b) / values.length).round();
   }
 
-  bool get facedDefense =>
-      _allPhases.any((p) => p.active && p.facedDefense);
+  bool get facedDefense => _allPhases.any((p) => p.active && p.facedDefense);
 
   /// Average handling of defense (1..5) over the phases that faced it, else 0.
   int get defenseResilience {
@@ -344,11 +371,12 @@ class ScoutingV4Data {
       if (p.active) {
         activeRows(head, p);
       } else {
-        rows['$head · Action'] = p.action;
+        rows['$head · Action'] = list(p.actions);
         if (p.playedDefense) {
           rows['$head · Defense effectiveness'] = '${p.defenseEffectiveness}/5';
         }
-        if (p.delivered) rows['$head · Balls delivered'] = '${p.ballsDelivered}';
+        if (p.delivered)
+          rows['$head · Balls delivered'] = '${p.ballsDelivered}';
       }
     }
 

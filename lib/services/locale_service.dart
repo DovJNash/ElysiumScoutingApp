@@ -39,187 +39,123 @@ class LocaleService extends ChangeNotifier {
         'פג תוקף ההתחברות. יש להתנתק ולהתחבר שוב.',
     'Your sign-in has expired. Log out and log in again':
         'פג תוקף ההתחברות. יש להתנתק ולהתחבר שוב.',
-    'Only a Leader can do this.':
-        'רק מנהל יכול לעשות את זה.',
-    'Only a Leader can generate quals.':
-        'רק מנהל יכול ליצור קוואלים.',
-    'At least 5 characters, no spaces':
-        'לפחות 5 תווים, בלי רווחים',
+    'Only a Leader can do this.': 'רק מנהל יכול לעשות את זה.',
+    'Only a Leader can generate quals.': 'רק מנהל יכול ליצור קוואלים.',
+    'At least 5 characters, no spaces': 'לפחות 5 תווים, בלי רווחים',
     'The password must be at least 5 characters.':
         'הסיסמה חייבת להכיל לפחות 5 תווים.',
-    'The password cannot contain spaces.':
-        'הסיסמה לא יכולה להכיל רווחים.',
+    'The password cannot contain spaces.': 'הסיסמה לא יכולה להכיל רווחים.',
     'Enter the access code your team Leader gave you.':
         'יש להזין את קוד הגישה שקיבלתם מראש הצוות.',
     'Leave a code empty to keep it. Scouters can only sign up once the Scouter code is set.':
         'השאירו קוד ריק כדי לא לשנות אותו. סקאוטרים יכולים להירשם רק אחרי שנקבע קוד סקאוטר.',
-    'New Scouter code':
-        'קוד סקאוטר חדש',
+    'New Scouter code': 'קוד סקאוטר חדש',
     'Codes are stored only on the server and are never bundled in the app.':
         'הקודים נשמרים רק בשרת ולעולם לא נכללים באפליקציה.',
-    'Edit competition':
-        'עריכת תחרות',
-    'Delete competition':
-        'מחיקת תחרות',
-    'Edit or delete this competition':
-        'עריכה או מחיקה של התחרות',
-    'Competition updated':
-        'התחרות עודכנה',
-    'Competition deleted':
-        'התחרות נמחקה',
-    'Delete':
-        'מחיקה',
-    'Find a match or team number':
-        'חיפוש לפי מספר משחק או קבוצה',
-    'Hide matches I already scouted':
-        'הסתרת משחקים שכבר עשיתי להם סקאוטינג',
-    'No matches match your search.':
-        'אין משחקים שמתאימים לחיפוש.',
-    'Scouted':
-        'בוצע',
-    'You already scouted this robot':
-        'כבר עשית סקאוטינג לרובוט הזה',
-    'Choose the robot you are scouting':
-        'בחרו את הרובוט שאתם עושים לו סקאוטינג',
+    'Edit competition': 'עריכת תחרות',
+    'Delete competition': 'מחיקת תחרות',
+    'Edit or delete this competition': 'עריכה או מחיקה של התחרות',
+    'Competition updated': 'התחרות עודכנה',
+    'Competition deleted': 'התחרות נמחקה',
+    'Delete': 'מחיקה',
+    'Find a match or team number': 'חיפוש לפי מספר משחק או קבוצה',
+    'Hide matches I already scouted': 'להסתיר משחקים שכבר עשיתי',
+    'No matches match your search.': 'אין משחקים שמתאימים לחיפוש.',
+    'Scouted': 'בוצע',
+    'You already scouted this robot': 'כבר עשית סקאוטינג לרובוט הזה',
+    'Choose the robot you are scouting': 'על איזה רובוט אתם עושים סקאוט?',
     'No match schedule is available for this competition yet. Choose the robot and type the match number instead.':
         'עדיין אין לוח משחקים לתחרות הזו. בחרו את הרובוט והקלידו את מספר המשחק.',
     'The match after the last one you scouted':
         'המשחק שאחרי האחרון שעשית לו סקאוטינג',
-    '1 match is on your to-do list':
-        'משחק אחד ברשימת המשימות שלך',
-    'Change robot':
-        'החלפת רובוט',
+    '1 match is on your to-do list': 'משחק אחד שצריך לעשות עליו סקאוט',
+    'Change robot': 'החלפת רובוט',
     'Could not save the form. Check your answers and try again.':
         'לא הצלחנו לשמור את הטופס. בדקו את התשובות ונסו שוב.',
-    'No competitions in this season yet.':
-        'עדיין אין תחרויות בעונה הזו.',
-    'Season':
-        'עונה',
-    'Show password':
-        'הצגת הסיסמה',
-    'Hide password':
-        'הסתרת הסיסמה',
-    'Submitted forms':
-        'טפסים שנשלחו',
-    'My Submitted Forms':
-        'הטפסים ששלחתי',
-    'Choose a match myself':
-        'לבחור משחק בעצמי',
-    'My to-do list':
-        'רשימת המשימות שלי',
+    'No competitions in this season yet.': 'עדיין אין תחרויות בעונה הזו.',
+    'Season': 'עונה',
+    'Show password': 'הצגת הסיסמה',
+    'Hide password': 'הסתרת הסיסמה',
+    'Submitted forms': 'טפסים שנשלחו',
+    'My Submitted Forms': 'הטפסים ששלחתי',
+    'Choose a match myself': 'לבחור משחק בעצמי',
+    'My to-do list': 'המקצים שצריך לעשות עליהם סקאוט',
     'Choose a match myself: pick any competition, then the match and the robot.':
         'בחירת משחק בעצמי: בחרו תחרות, ואז את המשחק ואת הרובוט.',
-    'Scout a match that is not on my list':
-        'סקאוטינג למשחק שלא ברשימה שלי',
-    'Continue with Google':
-        'המשך עם Google',
-    'Sign in faster next time?':
-        'להתחבר מהר יותר בפעם הבאה?',
+    'Scout a match that is not on my list': 'סקאוטינג למשחק שלא ברשימה שלי',
+    'Continue with Google': 'המשך עם Google',
+    'Sign in faster next time?': 'להתחבר מהר יותר בפעם הבאה?',
     'Your account is ready. You can also sign in with Google or with your fingerprint or face. You can change this later in your profile.':
         'החשבון שלך מוכן. אפשר גם להתחבר עם Google או עם טביעת אצבע או זיהוי פנים. אפשר לשנות את זה אחר כך בפרופיל.',
-    'Not now':
-        'לא עכשיו',
-    'Fingerprint / face':
-        'טביעת אצבע / פנים',
-    'Link Google':
-        'קישור Google',
-    'Fingerprint / face sign-in is on':
-        'ההתחברות עם טביעת אצבע / פנים הופעלה',
-    'Link my Google account':
-        'קישור חשבון ה־Google שלי',
-    'Sign-in':
-        'התחברות',
-    'Sign in with fingerprint or face':
-        'התחברות עם טביעת אצבע או פנים',
+    'Not now': 'לא עכשיו',
+    'Fingerprint / face': 'טביעת אצבע / פנים',
+    'Link Google': 'קישור Google',
+    'Fingerprint / face sign-in is on': 'ההתחברות עם טביעת אצבע / פנים הופעלה',
+    'Link my Google account': 'קישור חשבון ה־Google שלי',
+    'Sign-in': 'התחברות',
+    'Sign in with fingerprint or face': 'התחברות עם טביעת אצבע או פנים',
     'Uses the fingerprint or face already saved on this device.':
         'משתמש בטביעת האצבע או בזיהוי הפנים שכבר שמורים במכשיר.',
-    'Nothing to set up on this device.':
-        'אין מה להגדיר במכשיר הזה.',
+    'Nothing to set up on this device.': 'אין מה להגדיר במכשיר הזה.',
     'Google account linked. You can now log in with Google.':
         'חשבון ה־Google קושר. אפשר להתחבר עכשיו עם Google.',
     'No account is linked to this Google account yet. Log in with your name and password, then link Google from your profile.':
         'עדיין אין חשבון שמקושר לחשבון ה־Google הזה. התחברו עם שם וסיסמה, ואז קשרו את Google מהפרופיל.',
-    'Enter your name first.':
-        'יש להזין קודם את השם.',
-    'Transition':
-        'מעבר',
+    'Enter your name first.': 'יש להזין קודם את השם.',
+    'Transition': 'טראנזישן',
     'Transition · Hub active for both alliances':
-        'מעבר · ההאב פעיל לשתי הבריתות',
+        'טראנזישן · ההאב פעיל לשתי הבריתות',
     'Did the robot play defense while the Hub was active?':
         'האם הרובוט שיחק הגנה כשההאב היה פעיל?',
-    'Played defense':
-        'שיחק הגנה',
-    'Fouls':
-        'עבירות',
-    'Did the robot commit any fouls?':
-        'האם הרובוט ביצע עבירות?',
-    'Unsure':
-        'לא בטוח',
-    'Describe the fouls':
-        'תיאור העבירות',
-    'In a sentence: what happened and when...':
-        'במשפט: מה קרה ומתי...',
-    'Briefly describe the fouls.':
-        'יש לתאר בקצרה את העבירות.',
-    'Description':
-        'תיאור',
-    'To-do list':
-        'רשימת משימות',
+    'Played defense': 'שיחק הגנה',
+    'Fouls': 'עבירות',
+    'Did the robot commit any fouls?': 'האם הרובוט עשה פנלטיז?',
+    'Unsure': 'לא בטוח',
+    'Describe the fouls': 'תיאור פנלטיז',
+    'In a sentence: what happened and when...': 'במשפט: מה קרה ומתי...',
+    'Briefly describe the fouls.': 'יש לתאר איזה פנלטיז הרובוט ביצע',
+    'Description': 'תיאור',
+    'To-do list': 'רשימת משימות',
     'All done! Every assigned match has been submitted.':
         'הכול הושלם! כל המשחקים שהוקצו לך נשלחו.',
-    'Match scouting':
-        'סקאוטינג משחק',
+    'Match scouting': 'סקאוטינג משחק',
     'This Strategy member can do match scouting or Super Scouting. Choose the type, then tap a robot.':
-        'חבר אסטרטגיה יכול לבצע סקאוטינג משחק או סקאוטינג מתקדם. יש לבחור את הסוג ואז ללחוץ על רובוט.',
+        'חבר אסטרטגיה יכול לבצע סקאוטינג משחק או סופר סקאוטינג. יש לבחור את הסוג ואז ללחוץ על רובוט.',
     'Official data comes from The Blue Alliance, so it is only available for TBA events, not for competitions created in the app.':
         'הנתונים הרשמיים מגיעים מ-The Blue Alliance, ולכן הם זמינים רק לאירועי TBA ולא לתחרויות שנוצרו באפליקציה.',
-    'Choose the match you are watching':
-        'בחירת המשחק שבו צופים',
-    'Your assigned matches':
-        'המשחקים שהוקצו לך',
-    'All matches':
-        'כל המשחקים',
-    'Choose the robot to Super Scout':
-        'בחירת הרובוט לסקאוטינג מתקדם',
-    'Red alliance':
-        'הברית האדומה',
-    'Blue alliance':
-        'הברית הכחולה',
-    'Your assigned robot':
-        'הרובוט שהוקצה לך',
-    'Surrogate':
-        'מחליף',
+    'Choose the match you are watching': 'על איזה משחק אתם עושים סקאוט?',
+    'Your assigned matches': 'המשחקים שהוקצו לך',
+    'All matches': 'כל המשחקים',
+    'Choose the robot to Super Scout': 'בחירת הרובוט לסופר סקאוטינג',
+    'Red alliance': 'הברית האדומה',
+    'Blue alliance': 'הברית הכחולה',
+    'Your assigned robot': 'הרובוט שהוקצה לך',
+    'Surrogate': 'מחליף',
     'Match not listed? Enter its number':
-        'המשחק לא ברשימה? הזינו את מספרו',
+        'המשחק לא מופיע? אפשר להקליד את המספר',
     'No match schedule is available for this competition yet.':
         'עדיין אין לוח משחקים לתחרות הזו.',
-    'Qualification match number':
-        'מספר משחק קוואל',
-    'Generate quals':
-        'יצירת קוואלים',
-    'Regenerate quals':
-        'יצירת קוואלים מחדש',
-    'Generating quals...':
-        'יוצר קוואלים...',
-    'Regenerate quals?':
-        'ליצור קוואלים מחדש?',
-    'Regenerate':
-        'יצירה מחדש',
-    'No qualification matches generated yet.':
-        'עדיין לא נוצרו משחקי קוואל.',
+    'Qualification match number': 'מספר קוואל',
+    'Generate quals': 'יצירת קוואלים',
+    'Regenerate quals': 'יצירת קוואלים מחדש',
+    'Generating quals...': 'יוצר קוואלים...',
+    'Regenerate quals?': 'ליצור קוואלים מחדש?',
+    'Regenerate': 'יצירה מחדש',
+    'No qualification matches generated yet.': 'עדיין לא נוצרו משחקי קוואל.',
     '* surrogate: plays to fill the match, the result does not count for that team.':
         '* מחליף: משחק כדי להשלים את המשחק, והתוצאה לא נספרת לקבוצה הזו.',
     'SCOUTING SYSTEM': 'מערכת סקאוטינג',
     'LOG IN': 'כניסה',
     'SIGN UP': 'הרשמה',
     'Choose your team': 'בחירת הקבוצה שלך',
-    'Israeli FRC teams — 2027 season': 'קבוצות FRC בישראל — עונת 2027',
+    'Israeli FRC teams — 2027 season': 'קבוצות FRC בישראל שרשומות לעונת 2027',
     'Loading teams...': 'טוען קבוצות...',
-    'No teams found. Try again later.': 'לא נמצאו קבוצות. נסו שוב מאוחר יותר.',
+    'No teams found. Try again later.':
+        'לא נמצאו קבוצות, ודאו שיש אינטרנט ורעננו',
     'Team number': 'מספר קבוצה',
     'Team name': 'שם הקבוצה',
     'Team name (optional)': 'שם הקבוצה (לא חובה)',
-    'Enter a valid team number.': 'יש להזין מספר קבוצה תקין.',
+    'Enter a valid team number.': 'כתבו מספר קבוצה',
     'Continue with this team': 'המשך עם הקבוצה הזו',
     'Back to team list': 'חזרה לרשימת הקבוצות',
     'Can’t load or find your team? Enter it manually':
@@ -227,7 +163,7 @@ class LocaleService extends ChangeNotifier {
     'e.g. 1937': 'לדוגמה, 1937',
     'e.g. Elysium': 'לדוגמה, אליסיום',
     'Team name could not be found. Please enter it manually.':
-        'לא נמצא שם הקבוצה. יש להזין אותו ידנית.',
+        'לא נמצאה הקבוצה, כתבו אותה ידנית',
     'Could not look up the team name. Please enter it manually.':
         'לא ניתן לאתר את שם הקבוצה. יש להזין אותו ידנית.',
     'Looking up team...': 'מחפש את הקבוצה...',
@@ -244,9 +180,10 @@ class LocaleService extends ChangeNotifier {
     'Scouter': 'סקאוטר',
     'Strategy': 'אסטרטגיה',
     'Leader': 'מנהל',
-    'Live match data collection (access code)': 'איסוף נתונים בזמן משחק (נדרש קוד)',
+    'Live match data collection (access code)':
+        'איסוף נתונים בזמן משחק (נדרש קוד)',
     'Super scouting & analytics (access code)':
-        'סקאוטינג מתקדם וניתוח נתונים (נדרש קוד)',
+        'סופר סקאוטינג וניתוח נתונים (נדרש קוד)',
     'Scout rankings & moderation (access code)':
         'דירוג סקאוטרים וניהול טפסים (נדרש קוד)',
     'Back': 'חזרה',
@@ -265,7 +202,7 @@ class LocaleService extends ChangeNotifier {
     'Strategy access code': 'קוד גישה לאסטרטגיה',
     'Leader access code': 'קוד גישה למנהל',
     'Ask your team lead for the code for this team':
-        'יש לבקש ממוביל הקבוצה את הקוד הייעודי לקבוצה',
+        'יש לבקש מראש צוות הסקאוטינג או מהצוות המוביל את הקוד לקבוצה',
     'Please enter both name and password.': 'יש להזין שם וסיסמה.',
     'Invalid name or password.': 'השם או הסיסמה שגויים.',
     'Name and password cannot be empty.': 'שם וסיסמה אינם יכולים להיות ריקים.',
@@ -283,7 +220,7 @@ class LocaleService extends ChangeNotifier {
         'השרת דחה את החשבון הזה. יש להתנתק ולהתחבר שוב.',
     'Could not reach The Blue Alliance. Check your internet connection.':
         'לא ניתן להתחבר ל־The Blue Alliance. יש לבדוק את החיבור לאינטרנט.',
-    'Enter a valid match number first.': 'יש להזין תחילה מספר משחק תקין.',
+    'Enter a valid match number first.': 'יש לכתוב מספר משחק תקין',
     'Choose another team': 'בחירת קבוצה אחרת',
     'e.g. 2025isde1': 'לדוגמה, 2025isde1',
     'Competition ID': 'מזהה תחרות',
@@ -299,14 +236,14 @@ class LocaleService extends ChangeNotifier {
     'Overall': 'דירוג כללי',
     'Schedule': 'לוח משחקים',
     'Pit': 'סקאוטינג פיט',
-    'Super Scouting': 'סקאוטינג מתקדם',
+    'Super Scouting': 'סופר סקאוטינג',
     'Match Scouting': 'סקאוטינג משחק',
     'My Submissions': 'הטפסים שלי',
     'My Reports': 'הדוחות שלי',
     'Log Out': 'יציאה',
     'Competition': 'תחרות',
     'Select Competition': 'בחירת תחרות',
-    'Select Competition for Super Scouting': 'בחירת תחרות לסקאוטינג מתקדם',
+    'Select Competition for Super Scouting': 'בחירת תחרות לסופר סקאוטינג',
     'Select Competition for Pit Scouting': 'בחירת תחרות לסקאוטינג פיט',
     'Search team number or name': 'חיפוש לפי מספר קבוצה או שם',
     'Competitions': 'תחרויות',
@@ -329,7 +266,7 @@ class LocaleService extends ChangeNotifier {
     'Left bump': 'באמפ ימין',
     'Right bump': 'באמפ שמאל',
     'Exit Path': 'מסלול יציאה',
-    'AUTONOMOUS PERIOD': 'שלב אוטונומי',
+    'AUTONOMOUS PERIOD': 'אוטונומי',
     'Auto Game Pieces Scored': 'משחקים שנצברו באוטונומי',
     'How Many Fuels Passed to Alliance Zone':
         'כמה פיולים הרובוט העביר לאזור הברית',
@@ -407,7 +344,7 @@ class LocaleService extends ChangeNotifier {
     'No scouted matches for this competition yet.':
         'עדיין לא נסרקו משחקים בתחרות זו.',
     'No Super Scouting reports for this competition yet.':
-        'אין עדיין דוחות סקאוטינג מתקדם לתחרות זו.',
+        'אין עדיין דוחות סופר סקאוטינג לתחרות זו.',
     'Scout Performance Rankings': 'דירוג ביצועי סקאוטרים',
     'Overall Team Rankings': 'דירוג קבוצות כללי',
     'All Submitted Forms': 'כל הטפסים שנשלחו',
@@ -445,11 +382,11 @@ class LocaleService extends ChangeNotifier {
     'How is the team different': 'במה הקבוצה מיוחדת',
     'Other notes': 'הערות נוספות',
     'Submit Pit Scouting': 'שליחת סקאוטינג פיט',
-    'Submit Super Scouting': 'שליחת סקאוטינג מתקדם',
+    'Submit Super Scouting': 'שליחת סופר סקאוטינג',
     'Select another team': 'בחירת קבוצה אחרת',
     'Replace': 'החלפה',
     'Already submitted': 'כבר נשלח',
-    'Report already exists': 'הדוח כבר קיים',
+    'Report already exists': 'כבר עשית למשחק הזה סקאוט',
     'Form time': 'משך מילוי הטופס',
     'Synced': 'מסונכרן',
     'Waiting for internet': 'ממתין לחיבור לאינטרנט',
@@ -515,7 +452,7 @@ class LocaleService extends ChangeNotifier {
     'Yes': 'כן',
     'No': 'לא',
     'Selecting No will submit this match with empty gameplay values and a note that the robot did not show up.':
-        'בחירה ב״לא״ תשלח את הטופס עם שדות משחק ריקים והערה שהרובוט לא הגיע.',
+        'בחירה ב-"לא" תשלח את הטופס ריק עם הערה שהרובוט לא עלה',
     'Robot exit path': 'מסלול יציאת הרובוט',
     'Tap where the robot exited the blue alliance zone.':
         'יש לבחור היכן הרובוט יצא מאזור הברית הכחולה.',
@@ -689,198 +626,124 @@ class LocaleService extends ChangeNotifier {
         'לא הוגדרו קודי גישה לצוות זה.',
     'Choose a Scouter or Strategy user from your team':
         'יש לבחור משתמש סקאוטר או אסטרטגיה מהצוות שלך.',
-    '1. Pre-Match':
-        '1. לפני המשחק',
-    '2. Autonomous':
-        '2. אוטונומי',
-    '3. Teleop + Endgame':
-        '3. טלאופ + אנדגיים',
-    'Right Trench':
-        'טראנצ ימין',
-    'Left Trench':
-        'טראנצ שמאל',
-    'Right Bump':
-        'באמפ ימין',
-    'Left Bump':
-        'באמפ שמאל',
-    'Outpost':
-        'אאוטפוסט',
-    'Depot':
-        'דיפו',
-    'Delivery':
-        'העברה',
-    'Collected balls only':
-        'רק איסוף פיולים',
-    'Nothing':
-        'כלום',
-    'Inactive':
-        'לא פעיל',
-    'Active':
-        'פעיל',
-    'Endgame':
-        'אנדגיים',
+    '1. Pre-Match': '1. לפני המשחק',
+    '2. Autonomous': '2. אוטונומי',
+    '3. Teleop + Endgame': '3. טלאופ + אנדגיים',
+    'Right Trench': 'טראנצ ימין',
+    'Left Trench': 'טראנצ שמאל',
+    'Right Bump': 'באמפ ימין',
+    'Left Bump': 'באמפ שמאל',
+    'Outpost': 'אאוטפוסט',
+    'Depot': 'דיפו',
+    'Delivery': 'העברה',
+    'Collected balls only': 'רק איסוף פיולים',
+    'Nothing': 'כלום',
+    'Inactive': 'לא פעיל',
+    'Active': 'פעיל',
+    'Endgame': 'אנדגיים',
     'Transition, Inactive, Active, Inactive, Active, Endgame':
-        'מעבר, לא פעיל, פעיל, לא פעיל, פעיל, אנדגיים',
+        'טראנזישן, לא פעיל, פעיל, לא פעיל, פעיל, אנדגיים',
     'Transition, Active, Inactive, Active, Inactive, Endgame':
-        'מעבר, פעיל, לא פעיל, פעיל, לא פעיל, אנדגיים',
-    'Field image could not be loaded.':
-        'לא ניתן לטעון את תמונת המגרש.',
+        'טראנזישן, פעיל, לא פעיל, פעיל, לא פעיל, אנדגיים',
+    'Field image could not be loaded.': 'לא ניתן לטעון את תמונת המגרש.',
     'Tap the area where the robot started the match.':
         'יש ללחוץ על האזור שבו הרובוט התחיל את המשחק.',
     'Tap the robot starting position on the field image.':
         'יש לבחור את עמדת ההתחלה של הרובוט בתמונת המגרש.',
     'Did the robot alliance win the autonomous period?':
-        'האם הברית של הרובוט ניצחה בשלב האוטונומי?',
+        'האם הברית של הרובוט ניצחה באוטונומי?',
     'Did the robot move during the autonomous period?':
-        'האם הרובוט זז במהלך שלב האוטונומי?',
-    'Number of cycles':
-        'מספר סייקלים',
-    'Number of balls shot by the robot':
-        'מספר הפיולים שהרובוט ירה',
+        'האם הרובוט זז באוטונומי?',
+    'Number of cycles': 'מספר סייקלים',
+    'Number of balls shot by the robot': 'מספר הפיולים שהרובוט ירה',
     'Did the robot collect balls during the autonomous period?':
-        'האם הרובוט אסף פיולים במהלך שלב האוטונומי?',
-    'Where did the robot collect balls from?':
-        'מאיפה הרובוט אסף פיולים?',
-    'Select all that apply.':
-        'ניתן לבחור כמה אפשרויות.',
+        'הרובוט אסף פיולים באוטונומי?',
+    'Where did the robot collect balls from?': 'מאיפה הרובוט אסף פיולים?',
+    'Select all that apply.': 'אפשר לבחור כמה אפשרויות',
     'Alliance won autonomous: the order is':
-        'הברית ניצחה באוטונומי: סדר השלבים הוא',
+        'הברית ניצחה באוטונומי: סדר השיפטים הוא',
     'Alliance did not win autonomous: the order is':
-        'הברית לא ניצחה באוטונומי: סדר השלבים הוא',
-    'Did the robot score during this phase?':
-        'האם הרובוט הבקיע בשלב הזה?',
-    'How many balls were shot?':
-        'כמה פיולים נורו?',
-    'Where were the balls collected from?':
-        'מאיפה נאספו הפיולים?',
-    'Did the robot face defense?':
-        'האם הרובוט התמודד עם הגנה?',
+        'הברית לא ניצחה באוטונומי: סדר השיפטים הוא',
+    'Did the robot score during this phase?': 'הרובוט ירה בשיפט הזה?',
+    'How many balls were shot?': 'כמה פיולים נורו?',
+    'Where were the balls collected from?': 'מאיפה נאספו הפיולים?',
+    'Did the robot face defense?': 'האם הרובוט התמודד עם הגנה?',
     'How well did the robot handle the defense?':
         'עד כמה הרובוט התמודד טוב עם ההגנה?',
-    'What did the robot do during this phase?':
-        'מה הרובוט עשה בשלב הזה?',
-    'How effective was the defense?':
-        'עד כמה ההגנה הייתה אפקטיבית?',
-    'How many balls were delivered?':
-        'כמה פיולים הועברו?',
-    'What did the robot do during the Endgame?':
-        'מה הרובוט עשה באנדגיים?',
-    'Shot balls':
-        'ירי פיולים',
-    'Alliance won autonomous':
-        'הברית ניצחה באוטונומי',
-    'Teleop order':
-        'סדר שלבי הטלאופ',
-    'Auto: robot moved':
-        'אוטונומי: הרובוט זז',
-    'Auto: cycles':
-        'אוטונומי: סייקלים',
-    'Auto: balls shot':
-        'אוטונומי: פיולים שנורו',
-    'Auto: collected balls':
-        'אוטונומי: איסוף פיולים',
-    'Auto: collected from':
-        'אוטונומי: נאסף מ',
-    'Auto: climbed':
-        'אוטונומי: טיפוס',
-    'Auto: climb level':
-        'אוטונומי: רמת טיפוס',
-    'Scored':
-        'הבקיע',
-    'Balls shot':
-        'פיולים שנורו',
-    'Collected from':
-        'נאסף מ',
-    'Faced defense':
-        'התמודד עם הגנה',
-    'Handling of defense':
-        'התמודדות עם הגנה',
-    'Action':
-        'פעולה',
-    'Defense effectiveness':
-        'אפקטיביות ההגנה',
-    'Balls delivered':
-        'פיולים שהועברו',
-    'Climbed':
-        'טיפס',
+    'What did the robot do during this phase?': 'מה הרובוט עשה בשיפט?',
+    'How effective was the defense?': 'עד כמה ההגנה הייתה אפקטיבית?',
+    'How many balls were delivered?': 'לכמה פיולים הוא עשה דליברי?',
+    'What did the robot do during the Endgame?': 'מה הרובוט עשה באנדגיים?',
+    'Shot balls': 'ירי פיולים',
+    'Alliance won autonomous': 'הברית ניצחה באוטונומי',
+    'Teleop order': 'סדר השיפטים בטלאופ',
+    'Auto: robot moved': 'אוטונומי: הרובוט זז',
+    'Auto: cycles': 'אוטונומי: סייקלים',
+    'Auto: balls shot': 'אוטונומי: פיולים שנורו',
+    'Auto: collected balls': 'אוטונומי: איסוף פיולים',
+    'Auto: collected from': 'אוטונומי: נאסף מ',
+    'Auto: climbed': 'אוטונומי: טיפוס',
+    'Auto: climb level': 'אוטונומי: רמת טיפוס',
+    'Scored': 'הבקיע',
+    'Balls shot': 'פיולים שנורו',
+    'Collected from': 'נאסף מ',
+    'Faced defense': 'התמודד עם הגנה',
+    'Handling of defense': 'התמודדות עם הגנה',
+    'Action': 'פעולה',
+    'Defense effectiveness': 'אפקטיביות ההגנה',
+    'Balls delivered': 'פיולים שהועברו',
+    'Climbed': 'טיפס',
     'Choose a match, then tap the robot this person should scout in it. Unassigned matches stay hidden from that account.':
         'בחרו משחק ואז לחצו על הרובוט שהאדם הזה צריך לסקאוטל בו. משחקים שלא הוקצו נשארים מוסתרים מהחשבון.',
-    'Assigned (no robot)':
-        'הוקצה (ללא רובוט)',
-    'Tap to choose a robot':
-        'לחצו כדי לבחור רובוט',
-    'The match schedule is not available yet.':
-        'לוח המשחקים עדיין לא זמין.',
-    'Which robot do you scout?':
-        'איזה רובוט אתם מסקאוטים?',
+    'Assigned (no robot)': 'הוקצה (ללא רובוט)',
+    'Tap to choose a robot': 'לחצו כדי לבחור רובוט',
+    'The match schedule is not available yet.': 'לוח המשחקים עדיין לא זמין.',
+    'Which robot do you scout?': 'על איזה רובוט אתם עושים סקאוט?',
     'Tap a match to start scouting the outlined robot.':
         'לחצו על משחק כדי להתחיל לסקאוטל את הרובוט המסומן.',
     'No matches have been assigned to you in this competition.':
         'לא הוקצו לכם משחקים בתחרות הזו.',
-    'Does the robot shoot?':
-        'האם הרובוט יורה?',
-    'Shooting rate (balls per second)':
-        'קצב ירי (פיולים בשנייה)',
-    'Shooting accuracy':
-        'דיוק ירי',
-    'Shooting while moving':
-        'ירי בתנועה',
-    'Shooting details (optional)':
-        'פרטי ירי (אופציונלי)',
+    'Does the robot shoot?': 'האם הרובוט יורה?',
+    'Shooting rate (balls per second)': 'קצב ירי (BPS)',
+    'Shooting accuracy': 'דיוק ירי',
+    'Shooting while moving': 'ירי בתנועה',
+    'Shooting details (optional)': 'פרטי ירי (אופציונלי)',
     'In a sentence: mechanism, range, anything unusual...':
         'במשפט: מנגנון, טווח, כל דבר חריג...',
-    'Collection speed':
-        'מהירות איסוף',
-    'Does the robot climb?':
-        'האם הרובוט מטפס?',
-    'Times the robot emptied its container':
-        'כמה פעמים הרובוט רוקן את המכל',
-    'Does the robot switch to a defensive role?':
-        'האם הרובוט עובר לתפקיד הגנה?',
-    'How does it play defense?':
-        'איך הוא משחק הגנה?',
+    'Collection speed': 'מהירות איסוף',
+    'Does the robot climb?': 'האם הרובוט מטפס?',
+    'Times the robot emptied its container': 'כמה פעמים הרובוט רוקן את המחסנית',
+    'Does the robot switch to a defensive role?': 'הרובוט עובר להגנה?',
+    'How does it play defense?': 'איך הוא משחק הגנה?',
     'In a sentence or two: when it switches and how effective it is...':
         'במשפט או שניים: מתי הוא עובר ומה היעילות שלו...',
-    'Does the robot face defense?':
-        'האם הרובוט מתמודד עם הגנה?',
-    'How does it deal with defense?':
-        'איך הוא מתמודד עם הגנה?',
+    'Does the robot face defense?': 'האם הרובוט מתמודד עם הגנה?',
+    'How does it deal with defense?': 'איך הוא מתמודד עם הגנה?',
     'In a sentence or two: does it get stuck, escape, adapt...':
         'במשפט או שניים: האם הוא נתקע, מתחמק, מסתגל...',
-    'How is the robot driving?':
-        'איך הנהיגה של הרובוט?',
-    'Did the robot break?':
-        'האם הרובוט התקלקל?',
-    'What broke?':
-        'מה התקלקל?',
-    'In a sentence: what failed and when...':
-        'במשפט: מה נכשל ומתי...',
-    'Slow: about 2–5 balls per second.':
-        'איטי: כ-2–5 פיולים בשנייה.',
-    'Moderate: about 5–8 balls per second.':
-        'בינוני: כ-5–8 פיולים בשנייה.',
-    'Good: about 8–11 balls per second.':
-        'טוב: כ-8–11 פיולים בשנייה.',
-    'Fast: about 11–14 balls per second.':
-        'מהיר: כ-11–14 פיולים בשנייה.',
+    'How is the robot driving?': 'איך הנהיגה של הרובוט?',
+    'Did the robot break?': 'האם הרובוט נשבר/התקלקל?',
+    'What broke?': 'מה התקלקל?',
+    'In a sentence: what failed and when...': 'במשפט: מה נכשל ומתי...',
+    'Slow: about 2–5 balls per second.': 'איטי: כ-2–5 פיולים בשנייה.',
+    'Moderate: about 5–8 balls per second.': 'בינוני: כ-5–8 פיולים בשנייה.',
+    'Good: about 8–11 balls per second.': 'טוב: כ-8–11 פיולים בשנייה.',
+    'Fast: about 11–14 balls per second.': 'מהיר: כ-11–14 פיולים בשנייה.',
     'Very fast: 14 or more balls per second.':
         'מהיר מאוד: 14 פיולים בשנייה ומעלה.',
     'Rarely scores: most shots miss (under about 20% go in).':
         'כמעט לא קולע: רוב הירי מחטיא (פחות מכ-20% נכנסים).',
     'Low accuracy: about 20–40% of the shots go in.':
         'דיוק נמוך: כ-20–40% מהירי נכנס.',
-    'Mixed: about 40–60% of the shots go in.':
-        'מעורב: כ-40–60% מהירי נכנס.',
-    'Good: about 60–80% of the shots go in.':
-        'טוב: כ-60–80% מהירי נכנס.',
+    'Mixed: about 40–60% of the shots go in.': 'מעורב: כ-40–60% מהירי נכנס.',
+    'Good: about 60–80% of the shots go in.': 'טוב: כ-60–80% מהירי נכנס.',
     'Excellent: more than 80% of the shots go in.':
         'מצוין: מעל 80% מהירי נכנס.',
     'Cannot shoot while moving: it has to stop first.':
         'לא יכול לירות בתנועה: חייב לעצור קודם.',
     'Tries to shoot while moving but almost always misses.':
         'מנסה לירות בתנועה אבל כמעט תמיד מחטיא.',
-    'Hits some shots while driving slowly.':
-        'קולע חלק מהירי בנסיעה איטית.',
+    'Hits some shots while driving slowly.': 'קולע חלק מהירי בנסיעה איטית.',
     'Reliable shots while driving at a moderate speed.':
         'ירי אמין בנסיעה במהירות בינונית.',
     'Accurate even while driving at full speed.':
@@ -905,168 +768,110 @@ class LocaleService extends ChangeNotifier {
         'טוב: חלק, מהיר ונמנע ממגע היטב.',
     'Excellent: precise, fast and confident even under pressure.':
         'מצוין: מדויק, מהיר ובטוח גם תחת לחץ.',
-    'Shooting':
-        'ירי',
-    'Shooting details':
-        'פרטי ירי',
-    'Climbing':
-        'טיפוס',
-    'Times the container was emptied':
-        'כמה פעמים המכל רוקן',
-    'Switches to a defensive role':
-        'עובר לתפקיד הגנה',
-    'Defensive role details':
-        'פרטי תפקיד ההגנה',
-    'Faces defense':
-        'מתמודד עם הגנה',
-    'Facing defense details':
-        'פרטי ההתמודדות עם הגנה',
-    'Driving':
-        'נהיגה',
-    'Robot broke':
-        'הרובוט התקלקל',
-    'Breakage details':
-        'פרטי התקלה',
-    'Number of balls in the container':
-        'מספר הפיולים במכל',
+    'Shooting': 'ירי',
+    'Shooting details': 'פרטי ירי',
+    'Climbing': 'טיפוס',
+    'Times the container was emptied': 'כמה פעמים המחסנית רוקנה',
+    'Switches to a defensive role': 'עובר להגנה',
+    'Defensive role details': 'פירוט של ההגנה',
+    'Faces defense': 'מתמודד עם הגנה',
+    'Facing defense details': 'פרטי ההתמודדות עם הגנה',
+    'Driving': 'נהיגה',
+    'Robot broke': 'הרובוט התקלקל',
+    'Breakage details': 'פרטי התקלה',
+    'Number of balls in the container': 'מספר הפיולים במכל',
     'How many balls the container holds, and how they are loaded...':
         'כמה פיולים המכל מחזיק ואיך הם נטענים...',
-    'BPS (balls per second)':
-        'BPS (פיולים בשנייה)',
+    'BPS (balls per second)': 'BPS (פיולים בשנייה)',
     'How fast the robot shoots, burst and sustained...':
         'כמה מהר הרובוט יורה, בפרץ וברצף...',
     'How accurate the robot is, and how it was measured...':
         'כמה הרובוט מדויק ואיך זה נמדד...',
-    'Shooting accuracy: distance':
-        'דיוק ירי: מרחק',
+    'Shooting accuracy: distance': 'דיוק ירי: מרחק',
     'From which distances it shoots, and how accurate it is from each...':
         'מאילו מרחקים הוא יורה ומה הדיוק מכל מרחק...',
-    'Shooting accuracy: while moving':
-        'דיוק ירי: בתנועה',
+    'Shooting accuracy: while moving': 'דיוק ירי: בתנועה',
     'Whether it shoots while driving, and how accurate it is...':
         'האם הוא יורה תוך כדי נסיעה ומה הדיוק...',
-    'Climbing (which stages)':
-        'טיפוס (אילו שלבים)',
+    'Climbing (which stages)': 'טיפוס (אילו שלבים)',
     'Which levels it can climb (L1, L2, L3) and how reliably...':
         'אילו רמות הוא מטפס (L1, L2, L3) ובאיזו אמינות...',
-    'Crossing the bump / trench':
-        'חציית הבאמפ / הטראנצ׳',
+    'Crossing the bump / trench': 'חציית הבאמפ / הטראנצ׳',
     'Which of them it can cross, how fast, and any risk...':
         'איזה מהם הוא יכול לחצות, באיזו מהירות ואם יש סיכון...',
-    'Autonomous type':
-        'סוג אוטונומי',
+    'Autonomous type': 'סוג אוטונומי',
     'Describe the autonomous routines, paths and reliability...':
         'תארו את שגרות האוטונומי, המסלולים והאמינות...',
-    'Scouting data':
-        'נתוני סקאוטינג',
-    'Official data':
-        'נתונים רשמיים',
-    'Official ranking':
-        'דירוג רשמי',
-    'Source: The Blue Alliance':
-        'מקור: The Blue Alliance',
-    'Showing the last saved copy.':
-        'מוצג העותק האחרון ששמור.',
+    'Scouting data': 'נתוני סקאוטינג',
+    'Official data': 'נתונים רשמיים',
+    'Official ranking': 'דירוג רשמי',
+    'Source: The Blue Alliance': 'מקור: The Blue Alliance',
+    'Showing the last saved copy.': 'מוצג העותק האחרון ששמור.',
     '* Extra statistic reported by The Blue Alliance.':
         '* נתון נוסף שמדווח על ידי The Blue Alliance.',
-    'Retry':
-        'נסו שוב',
+    'Retry': 'נסו שוב',
     'The Blue Alliance has no ranking for this competition yet.':
         'ל-The Blue Alliance אין עדיין דירוג לתחרות הזו.',
     'Could not load the official ranking. Check your internet connection.':
         'לא ניתן לטעון את הדירוג הרשמי. בדקו את החיבור לאינטרנט.',
     'The official ranking is not available yet. It appears once qualification matches have been played.':
         'הדירוג הרשמי עדיין לא זמין. הוא מופיע לאחר שמשחקי הקוואל נערכו.',
-    'Home':
-        'בית',
-    'Refresh TBA data':
-        'רענון נתוני TBA',
-    'TBA data refreshed.':
-        'נתוני TBA רועננו.',
+    'Home': 'בית',
+    'Refresh TBA data': 'רענון נתוני TBA',
+    'TBA data refreshed.': 'נתוני TBA רועננו.',
     'Could not reach The Blue Alliance. Showing the saved data.':
         'לא ניתן להתחבר ל-The Blue Alliance. מוצגים הנתונים השמורים.',
-    'Leave this form?':
-        'לעזוב את הטופס?',
+    'Leave this form?': 'לעזוב את הטופס?',
     'The answers you entered for this match will be lost.':
         'התשובות שהזנתם למשחק הזה יאבדו.',
-    'Leave':
-        'עזיבה',
-    'The form you are filling in will be lost.':
-        'הטופס שאתם ממלאים יאבד.',
+    'Leave': 'עזיבה',
+    'The form you are filling in will be lost.': 'הנתונים של הטופס ייזרקו לפח',
     'The answers you entered for this team will be lost.':
         'התשובות שהזנתם לקבוצה הזו יאבדו.',
     'Could not load your assigned matches.':
         'לא הצלחנו לטעון את המשחקים ששובצו לך.',
-    'Try again':
-        'נסו שוב',
-    'Go back to the start?':
-        'לחזור להתחלה?',
+    'Try again': 'נסו שוב',
+    'Go back to the start?': 'לחזור להתחלה?',
     'A form you have not submitted yet will be lost.':
         'טופס שעוד לא נשלח יאבד.',
-    'Go back':
-        'חזרה',
-    'No competitions found for this season.':
-        'לא נמצאו תחרויות לעונה הזו.',
+    'Go back': 'חזרה',
+    'No competitions found for this season.': 'לא נמצאו תחרויות לעונה הזו.',
     'Choose another season to see its data.':
         'בחרו עונה אחרת כדי לראות את הנתונים שלה.',
-    'Loading...':
-        'טוען...',
-    'Drive type':
-        'סוג הנעה',
-    'Tank':
-        'טנק',
-    'Swerve':
-        'סוורב',
-    'Which swerve type?':
-        'איזה סוג סוורב?',
+    'Loading...': 'טוען...',
+    'Drive type': 'סוג הנעה',
+    'Tank': 'טנק',
+    'Swerve': 'סוורב',
+    'Which swerve type?': 'איזה סוג סוורב?',
     'Module or brand, for example MK4i, MAXSwerve...':
         'מודול או יצרן, למשל MK4i, MAXSwerve...',
-    'Drive motors':
-        'מנועי הנעה',
-    'Kraken':
-        'קראקן',
-    'NEO':
-        'NEO',
-    'Falcon':
-        'פלקון',
-    'Intake locations':
-        'מיקומי איסוף',
-    'Floor':
-        'רצפה',
-    'Shooter type':
-        'סוג מערכת ירי',
-    'Single':
-        'יחיד',
-    'Double':
-        'כפול',
-    'Wide':
-        'רחב',
-    'Turret':
-        'צריחון',
-    'Conveyance / transport mechanism':
-        'מנגנון העברה / הובלה',
-    'Spindle':
-        'ספינדל',
-    'Rollers':
-        'רולרים',
-    'Belts':
-        'רצועות',
-    'Conveyance details':
-        'פרטי מנגנון ההעברה',
-    'Other mechanisms, how it is built...':
-        'מנגנונים נוספים, איך הוא בנוי...',
-    'Can cross the bump':
-        'יכול לעבור על הבאמפ',
-    'Can pass under the trench':
-        'יכול לעבור מתחת לטראנצ׳',
+    'Drive motors': 'מנועי הנעה',
+    'Kraken': 'קראקן',
+    'NEO': 'NEO',
+    'Falcon': 'פלקון',
+    'Intake locations': 'מיקומי איסוף',
+    'Floor': 'רצפה',
+    'Shooter type': 'סוג מערכת ירי',
+    'Single': 'יחיד',
+    'Double': 'כפול',
+    'Wide': 'רחב',
+    'Turret': 'צריח',
+    'Conveyance / transport mechanism': 'מנגנון העברה / הובלה',
+    'Spindle': 'ספינדל',
+    'Rollers': 'רולרים',
+    'Belts': 'רצועות',
+    'Conveyance details': 'פרטי מנגנון ההעברה',
+    'Other mechanisms, how it is built...': 'מנגנונים נוספים, איך הוא בנוי...',
+    'Can cross the bump': 'יכול לעבור על הבאמפ',
+    'Can pass under the trench': 'יכול לעבור מתחת לטראנצ׳',
     // V1.2.3
     'Create account': 'יצירת חשבון',
     'Match scouting, strategy and analytics in one place':
         'סקאוטינג משחקים, אסטרטגיה וניתוח נתונים במקום אחד',
     'Enter team manually': 'הזנת קבוצה ידנית',
     'or': 'או',
-    'Switch to light mode': 'מעבר למצב בהיר',
-    'Switch to dark mode': 'מעבר למצב כהה',
+    'Switch to light mode': 'מצב בהיר',
+    'Switch to dark mode': 'מצב כהה',
     'Confirm it is you to turn on quick sign-in':
         'אשרו שזה אתם כדי להפעיל התחברות מהירה',
     'Sign in to Elysium Scouting': 'התחברות ל־Elysium Scouting',
@@ -1079,20 +884,19 @@ class LocaleService extends ChangeNotifier {
     'My submitted forms': 'הטפסים ששלחתי',
     'Members, assignments and access codes': 'חברי צוות, שיבוצים וקודי גישה',
     'Change event': 'החלפת תחרות',
-    'Refresh competition data': 'רענון נתוני התחרות',
+    'Refresh competition data': 'רענון נתונים מ-TBA',
     'Load the latest events, teams and matches':
         'טעינת התחרויות, הקבוצות והמשחקים העדכניים',
     'Log out?': 'לצאת מהחשבון?',
-    'You can sign in again any time.': 'אפשר להתחבר שוב בכל רגע.',
+    'You can sign in again any time.': 'אפשר להתחבר שוב בכל רגע',
     'Some of your forms are not uploaded yet. Connect to the internet and wait until they upload before logging out.':
         'חלק מהטפסים שלך עוד לא הועלו. התחברו לאינטרנט וחכו שיועלו לפני היציאה מהחשבון.',
     'Choose your event': 'בחירת תחרות',
     'Choose event': 'בחירת תחרות',
     'Tap to choose the competition': 'הקישו כדי לבחור תחרות',
-    'Choose the competition you are working on.':
-        'בחרו את התחרות שאתם עובדים עליה.',
+    'Choose the competition you are working on.': 'באיזו תחרות אתם?',
     'Choose the competition you are scouting.':
-        'בחרו את התחרות שבה אתם עושים סקאוטינג.',
+        'באיזו תחרות אתם עושים סקאוטינג?',
     'Every tab uses this competition. You can change it any time.':
         'כל הלשוניות משתמשות בתחרות הזו. אפשר להחליף אותה בכל רגע.',
     'teams': 'קבוצות',
@@ -1103,13 +907,13 @@ class LocaleService extends ChangeNotifier {
     'No connection. Showing the data saved on this device.':
         'אין חיבור. מוצגים הנתונים השמורים במכשיר.',
     'Match': 'משחק',
-    'Super': 'מתקדם',
+    'Super': 'סופר',
     'Pre-match': 'לפני המשחק',
-    'Phase': 'שלב',
+    'Phase': 'שיפט',
     'Moved': 'זז',
     'Hub active for both alliances': 'ההאב פעיל לשתי הבריתות',
-    'Hub active for this alliance': 'ההאב פעיל לברית הזו',
-    'Hub inactive for this alliance': 'ההאב לא פעיל לברית הזו',
+    'Hub active for this alliance': 'ההאב פעיל',
+    'Hub inactive for this alliance': 'ההאב לא פעיל',
     'e.g., 14': 'לדוגמה 14',
     'e.g. 12': 'לדוגמה 12',
     'e.g. 2027isr_practice': 'לדוגמה 2027isr_practice',
@@ -1117,7 +921,7 @@ class LocaleService extends ChangeNotifier {
     'Saved on this device. It will upload automatically when internet returns.':
         'נשמר במכשיר ויועלה אוטומטית כשהאינטרנט יחזור.',
     'Saved on this device. It will upload when internet returns.':
-        'נשמר במכשיר ויועלה כשהאינטרנט יחזור.',
+        'נשמר בטלפון ויעלה כשיהיה אינטרנט',
     'Pit scouting saved locally and synced when available':
         'סקאוטינג הפיט נשמר במכשיר ויסונכרן כשיהיה חיבור',
     'All done!': 'הכול הושלם!',
@@ -1129,8 +933,8 @@ class LocaleService extends ChangeNotifier {
         'מנהל משבץ משחקים בכלי המנהל. בינתיים אפשר לעשות סקאוטינג לכל משחק בעצמך.',
     'Every assigned match has been submitted. Great work!':
         'כל המשחקים המשובצים נשלחו. עבודה מצוינת!',
-    'Your robot': 'הרובוט שלך',
-    'Your robot (Super Scouting)': 'הרובוט שלך (סקאוטינג מתקדם)',
+    'Your robot': 'הרובוט שלכם',
+    'Your robot (Super Scouting)': 'הרובוט שלך (סופר סקאוטינג)',
     'No connection. Showing the events saved on this device.':
         'אין חיבור. מוצגות התחרויות השמורות במכשיר.',
     'Could not load the competitions. Check your connection.':
@@ -1164,23 +968,23 @@ class LocaleService extends ChangeNotifier {
     'Scouters': 'סקאוטרים',
     'Teams, all events': 'קבוצות, כל התחרויות',
     'Who scouts accurately, often and on time.':
-        'מי עושה סקאוטינג מדויק, הרבה ובזמן.',
+        'מי עושה את הסקאוטינג הכי מדויק, מילא הכי הרבה טפסים ומילא את הטפסים הכי מהר',
     'How the score works': 'איך מחושב הציון',
     'How is the score calculated?': 'איך מחושב הציון?',
     'Score = Accuracy 55% + Volume 25% + Speed 20%.\n\nAccuracy compares each form to what the other scouters entered for the same match and robot.\n\nVolume: 12.5 points per form, up to 100.\n\nSpeed: forms filled in about 2 minutes score highest.':
         'ציון = דיוק 55% + כמות 25% + מהירות 20%.\n\nדיוק משווה כל טופס למה שסקאוטרים אחרים מילאו על אותו משחק ואותו רובוט.\n\nכמות: 12.5 נקודות לכל טופס, עד 100.\n\nמהירות: טפסים שמולאו בתוך כ־2 דקות מקבלים את הציון הגבוה ביותר.',
     'No forms for this event yet': 'עדיין אין טפסים לתחרות הזו',
     'Scouters appear here after they submit forms.':
-        'סקאוטרים יופיעו כאן אחרי שישלחו טפסים.',
+        'ברגע שמישהו ישלח טופס, הוא יופיע פה.',
     'Average composite rating across every competition with this team scouted.':
         'דירוג משוקלל ממוצע בכל התחרויות שבהן נעשה סקאוטינג לקבוצה.',
     'not verifiable yet': 'עדיין לא ניתן לאמת',
-    'Not enough peer forms':'אין מספיק טפסים להשוואה',
+    'Not enough peer forms': 'אין מספיק טפסים להשוואה',
     'High form accuracy': 'דיוק טפסים גבוה',
     'Low form accuracy': 'דיוק טפסים נמוך',
     'Moderate form accuracy': 'דיוק טפסים בינוני',
     'Tap to inspect. Lead privilege: delete any form.':
-        'הקישו לצפייה. הרשאת מנהל: מחיקת כל טופס.',
+        'לחצו לצפייה. הרשאת מוביל: מחיקת טופס',
     'This deletes the competition, its qualification matches and every match assignment for it. Submitted forms are kept on the server: creating a competition with the same ID shows them again.':
         'פעולה זו מוחקת את התחרות, את משחקי הקוואל שלה ואת כל השיבוצים למשחקים בה. טפסים שנשלחו נשמרים בשרת: יצירת תחרות עם אותו מזהה תציג אותם שוב.',
     'Team access codes updated': 'קודי הגישה של הקבוצה עודכנו',
@@ -1190,10 +994,10 @@ class LocaleService extends ChangeNotifier {
     'Official': 'רשמי',
     'Avg auto scored': 'ממוצע ניקוד באוטונומי',
     'Avg teleop scored': 'ממוצע ניקוד בטלאופ',
-    'Scouting + super scouting combined': 'סקאוטינג וסקאוטינג מתקדם יחד',
+    'Scouting + super scouting combined': 'סקאוטינג וסופר סקאוטינג יחד',
     'Overall Team Standing': 'דירוג קבוצות כללי',
     'Weighted index of auto, teleop, driver, defense and super-scouting data':
-        'מדד משוקלל של אוטונומי, טלאופ, נהג, הגנה ונתוני סקאוטינג מתקדם',
+        'מדד משוקלל של אוטונומי, טלאופ, נהג, הגנה ונתוני סופר סקאוטינג',
     'Auto Shot Est.': 'הערכת ירי באוטונומי',
     'Auto Fuel Est.': 'הערכת פיולים באוטונומי',
     'Tele Shot Est.': 'הערכת ירי בטלאופ',
@@ -1201,7 +1005,7 @@ class LocaleService extends ChangeNotifier {
     'Zone Control (seconds) & Defense / Driver Ratings':
         'שליטה באזורים (שניות) ודירוגי הגנה / נהג',
     'Super Scouting Intelligence (tap a team for the full report)':
-        'מודיעין סקאוטינג מתקדם (הקישו על קבוצה לדוח המלא)',
+        'מודיעין סופר סקאוטינג (הקישו על קבוצה לדוח המלא)',
     'Rank': 'מקום',
     'Record (W-L-T)': 'מאזן (נ-ה-ת)',
     'Played': 'משחקים',
@@ -1240,8 +1044,8 @@ class LocaleService extends ChangeNotifier {
     'Shoots': 'יורה',
     'Does not shoot': 'לא יורה',
     'Broke': 'התקלקל',
-    'Did not break': 'לא התקלקל',
-    'Stays on offense': 'נשאר בהתקפה',
+    'Did not break': 'לא נשבר',
+    'Stays on offense': 'נשאר בירי',
     'Does not face defense': 'לא מתמודד עם הגנה',
     'Left trench, left bump, hub, right bump, right trench, or none':
         'טראנץ׳ שמאל, באמפ שמאל, האב, באמפ ימין, טראנץ׳ ימין, או אף אחד',
@@ -1266,6 +1070,102 @@ class LocaleService extends ChangeNotifier {
     'No connection to the server.': 'אין חיבור לשרת.',
     'The server did not allow deleting a form (it belongs to another account or team).':
         'השרת לא אפשר למחוק את הטופס (הוא שייך לחשבון או לקבוצה אחרים).',
+    // V1.3.0
+    'Collected balls':
+        'איסוף פיולים',
+    'Scout Ratings':
+        'דירוג סקאוטרים',
+    'Every question is optional. Skip what you did not see.':
+        'כל השאלות לא חובה. דלגו על מה שלא ראיתם.',
+    'Does the robot have a turret or a static shooter?':
+        'לרובוט יש צריח או שוטר סטטי?',
+    'Static shooter':
+        'שוטר סטטי',
+    'Shooter':
+        'שוטר',
+    'Collection technique':
+        'טכניקת איסוף',
+    'How does it collect? For example: drives through the balls, from the outpost...':
+        'איך הוא אוסף? למשל: נוסע דרך הפיולים, מהאאוטפוסט...',
+    'Not rated':
+        'לא דורג',
+    'Move the slider to rate, or skip it.':
+        'הזיזו את הסליידר כדי לדרג, או דלגו.',
+    'The match started: start the timer':
+        'המשחק התחיל: הפעילו את הטיימר',
+    'Match over':
+        'המשחק נגמר',
+    'Stop the timer':
+        'עצירת הטיימר',
+    'Your match is starting':
+        'המשחק שלכם מתחיל',
+    'at':
+        'בשעה',
+    'Later':
+        'אחר כך',
+    'Start scouting':
+        'להתחיל סקאוטינג',
+    'Our team':
+        'הקבוצה שלנו',
+    'All teams':
+        'כל הקבוצות',
+    'Download data':
+        'הורדת נתונים',
+    'Could not load the forms of all teams.':
+        'לא ניתן לטעון את הטפסים של כל הקבוצות.',
+    'Could not load the forms of all teams. Check your internet connection.':
+        'לא ניתן לטעון את הטפסים של כל הקבוצות. בדקו את החיבור לאינטרנט.',
+    'Weighted index of auto, teleop, driver and defense from the match forms':
+        'מדד משוקלל של אוטונומי, טלאופ, נהיגה והגנה מטופסי המשחקים',
+    'Super Scouting reports':
+        'דוחות סופר סקאוטינג',
+    'Read each report. They are not part of the data analysis.':
+        'אפשר לקרוא כל דוח. הדוחות לא נכללים בניתוח הנתונים.',
+    'report':
+        'דוח',
+    'reports':
+        'דוחות',
+    'Tap a report to read it.':
+        'לחצו על דוח כדי לקרוא אותו.',
+    'No match':
+        'ללא משחק',
+    'Only forms written by your team. Choose the fields to include.':
+        'רק טפסים שהקבוצה שלכם מילאה. בחרו אילו שדות לכלול.',
+    'No forms of this type for this competition yet.':
+        'אין עדיין טפסים מהסוג הזה בתחרות.',
+    'fields':
+        'שדות',
+    'Clear all':
+        'ניקוי הכול',
+    'Download CSV':
+        'הורדת CSV',
+    'Saved':
+        'נשמר',
+    'Could not save the file.':
+        'לא ניתן לשמור את הקובץ.',
+    // V1.2.4
+    'What kind exactly?': 'איזה סוג בדיוק?',
+    'For example: double turret, double shooter...':
+        'למשל: צריח כפול, שוטר כפול...',
+    'Version': 'גרסה',
+    'Elysium Scouting': 'הסקאוטינג של אליסיום',
+    'Made by team 1937 for FRC teams in Israel.':
+        'נוצר על ידי אליסיום 1937 💙🐇',
+    'Log in': 'התחברות',
+    'Use the name and password you signed up with.':
+        'השתמשו באותו שם וסיסמה שנרשמתם איתם',
+    'You fill in a form for each match you watch.':
+        'ממלאים טופס על כל משחק שצופים',
+    'Super scouting, team data and alliance picks.':
+        'סופר סקאוטינג, נתוני תחרות ובחירת בריתות',
+    'Runs the scouting: assignments, codes and rankings.':
+        'מנהלי סקאוטינג: שיבוצים, קודי קבוצה ודירוגים',
+    'Every role needs the access code your team lead gives you.':
+        'את קוד הגישה מקבלים מראש צוות הסקאוטינג או מהצוות המוביל בקבוצה',
+    'All your assigned matches are submitted.': 'סיימת את כל המשחקים שלך',
+    'No scouting data yet': 'עוד אין נתונים',
+    'Charts and tables appear here after the first match forms are submitted.':
+        'הגרפים יופיעו פה אחרי הטפסים הראשונים.',
   };
 
   String? _translateDynamic(String value) {
@@ -1336,6 +1236,10 @@ class LocaleService extends ChangeNotifier {
           'כחול: ${allianceScores.group(2)}'
           '${assigned == null ? '' : '\nהרובוט ששובץ: $assigned'}';
     }
+    final assignedRobot = RegExp(r'^Assigned robot: (\d+)$').firstMatch(value);
+    if (assignedRobot != null) {
+      return 'הרובוט ששובץ: ${assignedRobot.group(1)}';
+    }
     final rating = RegExp(r'^(.+) pts$').firstMatch(value);
     if (rating != null) return '${rating.group(1)} נק׳';
     final createAccount =
@@ -1382,10 +1286,10 @@ class LocaleService extends ChangeNotifier {
     if (quals != null) return 'קוואל ${quals.group(1)}';
     final scouts = RegExp(r'^Scouts (\d+)$').firstMatch(value);
     if (scouts != null) return 'סקאוטינג ל-${scouts.group(1)}';
-    final phase =
-        RegExp(r'^Phase (\d) · (Active|Inactive)(?: · (.+))?$').firstMatch(value);
+    final phase = RegExp(r'^Phase (\d) · (Active|Inactive)(?: · (.+))?$')
+        .firstMatch(value);
     if (phase != null) {
-      final head = 'שלב ${phase.group(1)} · ${_he[phase.group(2)]}';
+      final head = 'שיפט ${phase.group(1)} · ${_he[phase.group(2)]}';
       final rest = phase.group(3);
       return rest == null ? head : '$head · ${text(rest)}';
     }
@@ -1401,7 +1305,7 @@ class LocaleService extends ChangeNotifier {
     }
     final superScouts = RegExp(r'^Super Scouts (\d+)$').firstMatch(value);
     if (superScouts != null) {
-      return 'סקאוטינג מתקדם ל-${superScouts.group(1)}';
+      return 'סופר סקאוטינג ל-${superScouts.group(1)}';
     }
     final submitted =
         RegExp(r'^Already submitted \((\d+)\)$').firstMatch(value);
@@ -1420,10 +1324,18 @@ class LocaleService extends ChangeNotifier {
   String? _translateDynamicV123(String value) {
     RegExpMatch? m(String pattern) => RegExp(pattern).firstMatch(value);
 
+    // Sign-up steps (V1.2.4).
+    final step = m(r'^Step (\d+) of (\d+)$');
+    if (step != null) return 'שלב ${step.group(1)} מתוך ${step.group(2)}';
+
     // Sync badge.
     final badge = m(r'^(Offline|Problem|Syncing) \((\d+)\)$');
     if (badge != null) {
-      const labels = {'Offline': 'לא מקוון', 'Problem': 'בעיה', 'Syncing': 'מסנכרן'};
+      const labels = {
+        'Offline': 'לא מקוון',
+        'Problem': 'בעיה',
+        'Syncing': 'מסנכרן'
+      };
       return '${labels[badge.group(1)]} (${badge.group(2)})';
     }
     final syncError = RegExp(
@@ -1443,8 +1355,8 @@ class LocaleService extends ChangeNotifier {
       return 'משחק ${matchTeam.group(1)} • קבוצה ${matchTeam.group(2)}';
     }
     const formKinds = {
-      'Super Scouting': 'סקאוטינג מתקדם',
-      'Super scouting': 'סקאוטינג מתקדם',
+      'Super Scouting': 'סופר סקאוטינג',
+      'Super scouting': 'סופר סקאוטינג',
       'Match scouting': 'סקאוטינג משחק',
       'Pit scouting': 'סקאוטינג פיט',
       'Pit Scouting': 'סקאוטינג פיט',
@@ -1458,9 +1370,8 @@ class LocaleService extends ChangeNotifier {
     }
     final kindRow = m(r'^(Match|Super scouting|Pit scouting) • (.+)$');
     if (kindRow != null) {
-      final head = kindRow.group(1) == 'Match'
-          ? 'משחק'
-          : formKinds[kindRow.group(1)];
+      final head =
+          kindRow.group(1) == 'Match' ? 'משחק' : formKinds[kindRow.group(1)];
       return '$head • ${kindRow.group(2)}';
     }
     final latest = m(r'^Team (\d+) • latest report$');
@@ -1472,7 +1383,7 @@ class LocaleService extends ChangeNotifier {
     }
     final leaderSuperRow = m(r'^\[Super\] Team (\d+) — (.*)$');
     if (leaderSuperRow != null) {
-      return '[מתקדם] קבוצה ${leaderSuperRow.group(1)} — '
+      return '[סופר] קבוצה ${leaderSuperRow.group(1)} — '
           '${leaderSuperRow.group(2)}';
     }
     final leaderRowStats = m(
@@ -1514,8 +1425,8 @@ class LocaleService extends ChangeNotifier {
     final todo = m(r'^(\d+) matches are on your to-do list$');
     if (todo != null) {
       return todo.group(1) == '1'
-          ? 'משחק אחד ברשימת המשימות שלך'
-          : '${todo.group(1)} משחקים ברשימת המשימות שלך';
+          ? 'משחק אחד שצריך לעשות עליו סקאוט'
+          : '${todo.group(1)} משחקים שצריך לעשות עליהם סקאוט';
     }
     final upNext = m(r'^Up next: (.+)$');
     if (upNext != null) return 'הבא בתור: ${text(upNext.group(1)!)}';
@@ -1528,20 +1439,24 @@ class LocaleService extends ChangeNotifier {
       r'Replace it\?$',
     );
     if (superExists != null) {
-      return 'כבר כתבת דוח סקאוטינג מתקדם לקבוצה ${superExists.group(1)} '
+      return 'כבר כתבת דוח סופר סקאוטינג לקבוצה ${superExists.group(1)} '
           'ב־${text(superExists.group(2)!)}. להחליף אותו?';
     }
     final superSaved =
         m(r'^Super Scouting for Team (\d+) \((.+)\) saved & synced!$');
     if (superSaved != null) {
-      return 'הסקאוטינג המתקדם לקבוצה ${superSaved.group(1)} '
+      return 'הסופר סקאוטינג לקבוצה ${superSaved.group(1)} '
           '(${text(superSaved.group(2)!)}) נשמר וסונכרן!';
     }
 
     // Analytics.
+    final teamLine2 = m(r'^Matches (\d+) • Driver (.+)/10$');
+    if (teamLine2 != null) {
+      return 'משחקים ${teamLine2.group(1)} • נהג ${teamLine2.group(2)}/10';
+    }
     final teamLine = m(r'^Matches (\d+) • Super (\d+) • Driver (.+)/10$');
     if (teamLine != null) {
-      return 'משחקים ${teamLine.group(1)} • מתקדם ${teamLine.group(2)} • '
+      return 'משחקים ${teamLine.group(1)} • סופר ${teamLine.group(2)} • '
           'נהג ${teamLine.group(3)}/10';
     }
 
@@ -1568,7 +1483,8 @@ class LocaleService extends ChangeNotifier {
       return 'יצירת תחרות (${createQuals.group(1)} קבוצות, '
           '${createQuals.group(2)} קוואלים)';
     }
-    final created = m(r'^Competition created with (\d+) qualification matches$');
+    final created =
+        m(r'^Competition created with (\d+) qualification matches$');
     if (created != null) {
       return 'התחרות נוצרה עם ${created.group(1)} משחקי קוואל';
     }

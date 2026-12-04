@@ -107,18 +107,20 @@ class PitScoutingEntry {
   }
 
   /// Whether [field] was asked in a form with these [answers].
-  static bool isAsked(PitScoutingFieldSchema field, Map<String, String> answers) =>
+  static bool isAsked(
+          PitScoutingFieldSchema field, Map<String, String> answers) =>
       field.showWhenKey == null ||
-      answers[field.showWhenKey] == field.showWhenValue;
+      (field.showWhenValue == null
+          ? (answers[field.showWhenKey] ?? '').trim().isNotEmpty
+          : answers[field.showWhenKey] == field.showWhenValue);
 
   bool _isAsked(PitScoutingFieldSchema field, Map<String, String> answers) =>
       isAsked(field, answers);
 
   static String encodeV5(Map<String, String> answers) => json.encode({
         for (final field in PitScoutingV5Config.fields)
-          field.key: isAsked(field, answers)
-              ? (answers[field.key] ?? '').trim()
-              : '',
+          field.key:
+              isAsked(field, answers) ? (answers[field.key] ?? '').trim() : '',
       });
 
   Map<String, String> detailRows() {
