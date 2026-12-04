@@ -149,11 +149,13 @@ class MatchReminderService extends ChangeNotifier {
           tba = m;
         }
       }
-      final startsAt = nexus?.estimatedStartTime ?? tba?.scheduledAt;
-      final dueNow = nexus?.isOnFieldOrDeck == true ||
-          (startsAt != null &&
-              !now.isBefore(startsAt.subtract(before)) &&
-              now.isBefore(startsAt.add(after)));
+      final startsAt = nexus?.startTime ?? tba?.scheduledAt;
+      if (startsAt == null || !now.isBefore(startsAt.add(after))) continue;
+      // Ask 2 minutes before the start, or as soon as the robots are on
+      // deck (Nexus keeps "On field" on old matches, hence the time check).
+      final dueNow = !now.isBefore(startsAt.subtract(before)) ||
+          (nexus?.isOnFieldOrDeck == true &&
+              !now.isBefore(startsAt.subtract(const Duration(minutes: 15))));
       if (!dueNow) continue;
       final reminder = MatchReminder(
         assignment: a,

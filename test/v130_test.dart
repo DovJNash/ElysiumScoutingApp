@@ -47,8 +47,19 @@ void main() {
         'status': 'On deck',
         'redTeams': ['1937', '2', '3'],
         'blueTeams': ['4', '5', '6'],
-        'times': {'estimatedStartTime': 1716593362045},
+        'times': {
+          'estimatedStartTime': 1716593362045,
+          'scheduledStartTime': 1716593000000,
+        },
       })!;
+      expect(match.startTime!.millisecondsSinceEpoch, 1716593362045);
+      expect(
+        NexusMatch.fromJson({
+          'label': 'Qualification 4',
+          'times': {'scheduledStartTime': 1716593000000},
+        })!.startTime!.millisecondsSinceEpoch,
+        1716593000000,
+      );
       expect(match.matches('qm', 1, 3), isTrue);
       expect(match.isOnFieldOrDeck, isTrue);
       expect(match.estimatedStartTime!.millisecondsSinceEpoch, 1716593362045);
