@@ -1392,3 +1392,71 @@ where routine_schema = 'public'
     'profile_delete_account'
   )
 order by routine_name;
+
+-- V1.3.1: Form Customization. Each team can remove questions from its forms;
+-- the list of removed questions applies to every member of the team.
+create table if not exists public.team_form_settings (
+  team_number integer primary key,
+  hidden jsonb not null default '[]'::jsonb,
+  updated_by text,
+  updated_at timestamptz not null default now()
+);
+alter table public.team_form_settings enable row level security;
+revoke all on public.team_form_settings from anon, authenticated;
+
+-- The removed questions of the account's team (any member).
+create or replace function public.team_form_settings_get(
+  p_user_id text,
+  p_password text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return coalesce(
+    (select hidden from public.team_form_settings
+     where team_number = v_user.team_number),
+    '[]'::jsonb
+  );
+end;
+$$;
+
+-- Leader only: save the removed questions for the whole team.
+create or replace function public.leader_save_form_settings(
+  p_user_id text,
+  p_password text,
+  p_hidden jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can change the team forms';
+  end if;
+  if jsonb_typeof(p_hidden) <> 'array' or jsonb_array_length(p_hidden) > 200 then
+    raise exception 'Invalid form settings';
+  end if;
+  insert into public.team_form_settings (team_number, hidden, updated_by, updated_at)
+  values (v_user.team_number, p_hidden, v_user.id, now())
+  on conflict (team_number) do update
+    set hidden = excluded.hidden,
+        updated_by = excluded.updated_by,
+        updated_at = excluded.updated_at;
+end;
+$$;
+
+revoke all on function public.team_form_settings_get(text, text) from public;
+revoke all on function public.leader_save_form_settings(text, text, jsonb) from public;
+grant execute on function public.team_form_settings_get(text, text) to anon, authenticated;
+grant execute on function public.leader_save_form_settings(text, text, jsonb) to anon, authenticated;

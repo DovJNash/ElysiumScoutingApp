@@ -167,8 +167,8 @@ class MatchReminderService extends ChangeNotifier {
         startsAt: startsAt,
       );
       if (best == null ||
-          (startsAt != null &&
-              (best.startsAt == null || startsAt.isBefore(best.startsAt!)))) {
+          best.startsAt == null ||
+          startsAt.isBefore(best.startsAt!)) {
         best = reminder;
       }
     }

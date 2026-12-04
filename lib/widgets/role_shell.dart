@@ -5,10 +5,12 @@ import '../models/user_model.dart';
 import '../services/app_navigation.dart';
 import '../services/app_settings_service.dart';
 import '../services/auth_service.dart';
+import '../services/form_settings_service.dart';
 import '../services/current_event.dart';
 import '../services/data_repository.dart';
 import '../services/locale_service.dart';
 import '../services/match_reminder_service.dart';
+import '../services/update_service.dart';
 import '../theme/elysium_theme.dart';
 import 'app_back.dart';
 import 'entry_detail_dialog.dart';
@@ -62,6 +64,8 @@ class _RoleShellState extends State<RoleShell> {
     FormFocus.instance.addListener(_refresh);
     MatchReminderService.instance.addListener(_maybeRemind);
     MatchReminderService.instance.start();
+    _checkForUpdate();
+    FormSettingsService.instance.load();
     if (AuthService.instance.currentUser?.role != UserRole.leader) {
       CurrentEvent.instance.pickFromAssignments();
     }
@@ -75,6 +79,49 @@ class _RoleShellState extends State<RoleShell> {
     // Logged out (or another role screen takes over and starts it again).
     MatchReminderService.instance.stop();
     super.dispose();
+  }
+
+  static bool _updateOffered = false;
+
+  /// Once per app start: if a newer version is out, offer to install it.
+  Future<void> _checkForUpdate() async {
+    if (_updateOffered) return;
+    await UpdateService.instance.check(quiet: true);
+    final u = UpdateService.instance;
+    if (!mounted || _updateOffered || u.state != UpdateState.available) return;
+    if (!u.canInstall) return;
+    _updateOffered = true;
+    final t = LocaleService.instance.text;
+    final update = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.system_update_rounded),
+        title: const Text('A new version is available'),
+        content: material.Text(
+          '${t('Version')} \u2066${u.latest!.version}\u2069 · '
+          '${t('You have')} \u2066${UpdateService.currentVersion}\u2069',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Later'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Update now'),
+          ),
+        ],
+      ),
+    );
+    if (update != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(content: Text(LocaleService.instance.text('Updating...'))),
+    );
+    final error = await u.install();
+    if (error != null) {
+      messenger.showSnackBar(SnackBar(content: material.Text(t(error))));
+    }
   }
 
   bool _reminding = false;

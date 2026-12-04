@@ -6,6 +6,7 @@ import '../models/pit_scouting_entry.dart';
 import '../models/scouting_form_config.dart';
 import '../models/team_model.dart';
 import '../services/auth_service.dart';
+import '../services/form_settings_service.dart';
 import '../services/locale_service.dart';
 import '../services/pit_scouting_service.dart';
 import '../theme/elysium_theme.dart';
@@ -55,7 +56,19 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
   final Map<String, String> _choices = {};
 
   @override
+  void initState() {
+    super.initState();
+    FormSettingsService.instance.addListener(_onFormSettings);
+    FormSettingsService.instance.load();
+  }
+
+  void _onFormSettings() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    FormSettingsService.instance.removeListener(_onFormSettings);
     for (final controller in _controllers.values) {
       controller.dispose();
     }
@@ -178,7 +191,8 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
             padding: const EdgeInsets.all(16),
             children: [
               for (final field in PitScoutingV5Config.fields)
-                if (PitScoutingEntry.isAsked(field, _answers()))
+                if (FormSettingsService.instance.showsPit(field) &&
+                    PitScoutingEntry.isAsked(field, _answers()))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 14),
                     child: _fieldWidget(field),
