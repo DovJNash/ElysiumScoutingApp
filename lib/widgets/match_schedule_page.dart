@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as material show Text;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/team_model.dart';
@@ -8,6 +11,7 @@ import '../services/auth_service.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../services/match_assignment_service.dart';
+import '../services/nexus_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
@@ -40,6 +44,39 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   bool _generating = false;
   Object? _error;
 
+  /// Live times and status from Nexus (empty when the event does not use
+  /// it). Read again every 30 seconds while the page is open.
+  List<NexusMatch> _nexus = [];
+  Timer? _nexusTimer;
+
+  Future<void> _loadNexus() async {
+    final event = _selectedEvent;
+    if (event == null || CompetitionRepository.isCustom(event.key)) return;
+    final live = await NexusService.instance.matchesFor(event.key);
+    if (!mounted || _selectedEvent?.key != event.key) return;
+    setState(() => _nexus = live ?? const []);
+  }
+
+  NexusMatch? _nexusFor(TbaMatch match) {
+    for (final m in _nexus) {
+      if (m.matches(match.matchLevel, match.setNumber, match.matchNumber)) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  /// "10:05", with the date when it is not today.
+  static String _time(DateTime time) {
+    final t = time.toLocal();
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final clock = '${two(t.hour)}:${two(t.minute)}';
+    return t.year == now.year && t.month == now.month && t.day == now.day
+        ? clock
+        : '${two(t.day)}/${two(t.month)} $clock';
+  }
+
   bool get _isLeader =>
       AuthService.instance.currentUser?.role == UserRole.leader;
 
@@ -51,6 +88,9 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   void initState() {
     super.initState();
     TbaService.instance.refreshTick.addListener(_onTbaRefreshed);
+    _nexusTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (TickerMode.getNotifier(context).value) _loadNexus();
+    });
     if (widget.competition != null) {
       _loadFixed();
     } else {
@@ -89,6 +129,7 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   @override
   void dispose() {
     TbaService.instance.refreshTick.removeListener(_onTbaRefreshed);
+    _nexusTimer?.cancel();
     super.dispose();
   }
 
@@ -194,7 +235,9 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
       _error = null;
       _matches.clear();
       _teams.clear();
+      _nexus = [];
     });
+    _loadNexus();
     final custom = CompetitionRepository.isCustom(event.key);
     try {
       final matches = await ScheduleService.instance.matchesFor(event.key);
@@ -388,6 +431,14 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
               style: TextStyle(color: Elysium.mutedOf(context), fontSize: 12),
             ),
           ),
+        if (_nexus.isNotEmpty && !busy)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              'Live times from Nexus (frc.nexus)',
+              style: TextStyle(color: Elysium.mutedOf(context), fontSize: 12),
+            ),
+          ),
         if (busy)
           const Expanded(child: Center(child: CircularProgressIndicator()))
         else
@@ -426,6 +477,13 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                       itemBuilder: (context, index) {
                         final match = _matches[index];
                         final mine = _mine(match);
+                        final live = _nexusFor(match);
+                        final startsAt =
+                            live?.startTime ?? match.scheduledAt;
+                        // Nexus keeps "On field" on finished matches.
+                        final status = match.redScore == null
+                            ? (live?.status ?? '')
+                            : '';
                         final dark =
                             Theme.of(context).brightness == Brightness.dark;
                         return Container(
@@ -451,9 +509,33 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                                     _Score(
                                       red: match.redScore!,
                                       blue: match.blueScore ?? 0,
+                                    )
+                                  else if (startsAt != null)
+                                    material.Text(
+                                      _time(startsAt),
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color: Elysium.mutedOf(context),
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
                                     ),
                                 ],
                               ),
+                              if (status.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 2),
+                                  child: Text(
+                                    status,
+                                    style: const TextStyle(
+                                      color: Elysium.primary,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
                               const SizedBox(height: 3),
                               AllianceText(
                                 red: match.redTeams,

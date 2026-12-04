@@ -8,6 +8,7 @@ import '../models/team_model.dart';
 import '../services/app_navigation.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
+import '../services/form_settings_service.dart';
 import '../services/locale_service.dart';
 import '../models/user_model.dart';
 import '../services/match_assignment_service.dart';
@@ -66,7 +67,13 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     super.initState();
     TbaService.instance.refreshTick.addListener(_loadMatches);
     AppNavigation.scoutRequest.addListener(_onScoutRequest);
+    FormSettingsService.instance.addListener(_onFormSettings);
+    FormSettingsService.instance.load();
     _loadMatches();
+  }
+
+  void _onFormSettings() {
+    if (mounted) setState(() {});
   }
 
   /// "Start scouting" from the match reminder: open that match (and the
@@ -223,6 +230,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   void dispose() {
     TbaService.instance.refreshTick.removeListener(_loadMatches);
     AppNavigation.scoutRequest.removeListener(_onScoutRequest);
+    FormSettingsService.instance.removeListener(_onFormSettings);
     _shootingNote.dispose();
     _defensiveNote.dispose();
     _facesDefenseNote.dispose();
@@ -642,39 +650,44 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   /// it.
   List<Widget> _formFields() {
     final f = _form;
+    // Questions the team removed (Leader tools → Form Customization).
+    bool shows(String key) => FormSettingsService.instance.shows('super.$key');
     return [
       Text(
         'Every question is optional. Skip what you did not see.',
         style: TextStyle(color: Elysium.mutedOf(context)),
       ),
       const SizedBox(height: 10),
-      ElysiumCard(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Does the robot have a turret or a static shooter?',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 10),
-            _chipGroup(
-              SuperV5Data.shooterTypes,
-              f.shooterType,
-              (value) => setState(
-                () => f.shooterType = f.shooterType == value ? '' : value,
+      if (shows('shooterType'))
+        ElysiumCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Does the robot have a turret or a static shooter?',
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              _chipGroup(
+                SuperV5Data.shooterTypes,
+                f.shooterType,
+                (value) => setState(
+                  () => f.shooterType = f.shooterType == value ? '' : value,
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
-      _gap,
-      _yesNo(
-        'Does the robot shoot?',
-        f.shooting,
-        (value) => setState(() => f.shooting = value),
-      ),
-      if (f.shooting == true) ...[
+      if (shows('shooting')) ...[
+        _gap,
+        _yesNo(
+          'Does the robot shoot?',
+          f.shooting,
+          (value) => setState(() => f.shooting = value),
+        ),
+      ],
+      if (f.shooting == true && shows('shooting')) ...[
         _gap,
         _sliderCard(
           'Shooting rate (balls per second)',
@@ -703,19 +716,22 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           'In a sentence: mechanism, range, anything unusual...',
         ),
       ],
-      _gap,
-      _noteField(
-        _collectionNote,
-        'Collection technique',
-        'How does it collect? For example: drives through the balls, from the outpost...',
-      ),
-      _gap,
-      _yesNo(
-        'Does the robot climb?',
-        f.climbing,
-        (value) => setState(() => f.climbing = value),
-      ),
-      if (f.climbing == true) ...[
+      if (shows('collectionTechnique')) _gap,
+      if (shows('collectionTechnique'))
+        _noteField(
+          _collectionNote,
+          'Collection technique',
+          'How does it collect? For example: drives through the balls, from the outpost...',
+        ),
+      if (shows('climbing')) ...[
+        _gap,
+        _yesNo(
+          'Does the robot climb?',
+          f.climbing,
+          (value) => setState(() => f.climbing = value),
+        ),
+      ],
+      if (f.climbing == true && shows('climbing')) ...[
         const SizedBox(height: 8),
         ElysiumCard(
           padding: const EdgeInsets.all(14),
@@ -738,7 +754,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       ],
       // A turret shoots while it collects, so "emptied its container" says
       // nothing about it.
-      if (!f.hasTurret) ...[
+      if (!f.hasTurret && shows('containerEmptied')) ...[
         _gap,
         ResponsiveCounterPad(
           label: 'Times the robot emptied its container',
@@ -747,13 +763,15 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           onChanged: (v) => setState(() => f.containerEmptied = v),
         ),
       ],
-      _gap,
-      _yesNo(
-        'Does the robot switch to a defensive role?',
-        f.defensiveRole,
-        (value) => setState(() => f.defensiveRole = value),
-      ),
-      if (f.defensiveRole == true) ...[
+      if (shows('defensiveRole')) ...[
+        _gap,
+        _yesNo(
+          'Does the robot switch to a defensive role?',
+          f.defensiveRole,
+          (value) => setState(() => f.defensiveRole = value),
+        ),
+      ],
+      if (f.defensiveRole == true && shows('defensiveRole')) ...[
         const SizedBox(height: 8),
         _noteField(
           _defensiveNote,
@@ -761,13 +779,15 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           'In a sentence or two: when it switches and how effective it is...',
         ),
       ],
-      _gap,
-      _yesNo(
-        'Does the robot face defense?',
-        f.facesDefense,
-        (value) => setState(() => f.facesDefense = value),
-      ),
-      if (f.facesDefense == true) ...[
+      if (shows('facesDefense')) ...[
+        _gap,
+        _yesNo(
+          'Does the robot face defense?',
+          f.facesDefense,
+          (value) => setState(() => f.facesDefense = value),
+        ),
+      ],
+      if (f.facesDefense == true && shows('facesDefense')) ...[
         const SizedBox(height: 8),
         _noteField(
           _facesDefenseNote,
@@ -775,20 +795,24 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           'In a sentence or two: does it get stuck, escape, adapt...',
         ),
       ],
-      _gap,
-      _sliderCard(
-        'How is the robot driving?',
-        f.driving,
-        SuperScoutingV5Config.drivingDescriptions,
-        (v) => setState(() => f.driving = v),
-      ),
-      _gap,
-      _yesNo(
-        'Did the robot break?',
-        f.broke,
-        (value) => setState(() => f.broke = value),
-      ),
-      if (f.broke == true) ...[
+      if (shows('driving')) ...[
+        _gap,
+        _sliderCard(
+          'How is the robot driving?',
+          f.driving,
+          SuperScoutingV5Config.drivingDescriptions,
+          (v) => setState(() => f.driving = v),
+        ),
+      ],
+      if (shows('broke')) ...[
+        _gap,
+        _yesNo(
+          'Did the robot break?',
+          f.broke,
+          (value) => setState(() => f.broke = value),
+        ),
+      ],
+      if (f.broke == true && shows('broke')) ...[
         const SizedBox(height: 8),
         _noteField(
           _brokeNote,

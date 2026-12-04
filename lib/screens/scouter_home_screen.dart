@@ -39,6 +39,8 @@ import '../widgets/start_position_picker.dart';
 import '../widgets/profile_page.dart';
 import '../services/match_assignment_service.dart';
 import '../services/match_clock.dart';
+import '../services/form_settings_service.dart';
+import '../services/nexus_service.dart';
 import '../services/tba_service.dart';
 
 class ScouterHomeScreen extends StatefulWidget {
@@ -128,6 +130,67 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   /// scouter can still go back to fix an answer).
   int _clockStep = 0;
 
+  /// Nexus times for the match being scouted, for the "Starts in about"
+  /// countdown before the timer is started (Nexus has no live match clock,
+  /// only an estimated start).
+  NexusMatch? _nexus;
+  String? _nexusKey;
+  Timer? _nexusTicker;
+  int _nexusTicks = 0;
+
+  void _onNexusTick() {
+    if (!mounted) return;
+    final event = _competition;
+    final number = _matchNum;
+    if (_team == null ||
+        _clockStart != null ||
+        event == null ||
+        number == null ||
+        CompetitionRepository.isCustom(event.id)) {
+      if (_nexus != null) setState(() => _nexus = null);
+      _nexusKey = null;
+      return;
+    }
+    final key = '${event.id}|$_matchLevel|$_matchSet|$number';
+    if (key != _nexusKey || _nexusTicks++ % 20 == 0) {
+      if (key != _nexusKey) {
+        _nexusKey = key;
+        _nexusTicks = 1;
+        _nexus = null;
+      }
+      final level = _matchLevel, set = _matchSet;
+      NexusService.instance.matchesFor(event.id).then((matches) {
+        if (!mounted || _nexusKey != key) return;
+        NexusMatch? found;
+        for (final m in matches ?? const <NexusMatch>[]) {
+          if (m.matches(level, set, number)) found = m;
+        }
+        setState(() => _nexus = found);
+      });
+    }
+    // The countdown moves every second.
+    if (_nexus != null) setState(() {});
+  }
+
+  /// "Starts in about 3:20 · On deck", or null without Nexus times.
+  String? _nexusCountdown() {
+    final start = _nexus?.startTime;
+    if (start == null) return null;
+    final left = start.difference(DateTime.now());
+    final t = LocaleService.instance.text;
+    // Old matches keep their times: show nothing once it surely ended.
+    if (left < const Duration(minutes: -5) || left > const Duration(hours: 6)) {
+      return null;
+    }
+    final status = _nexus!.status.isEmpty ? '' : ' · ${t(_nexus!.status)}';
+    if (left <= Duration.zero) return '${t('Should start now')}$status';
+    final h = left.inHours, m = left.inMinutes % 60, sec = left.inSeconds % 60;
+    final time = h > 0
+        ? '$h:${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}'
+        : '$m:${sec.toString().padLeft(2, '0')}';
+    return '${t('Starts in about')} \u2066$time\u2069$status';
+  }
+
   Duration get _clockElapsed => _clockStart == null
       ? Duration.zero
       : DateTime.now().difference(_clockStart!);
@@ -180,10 +243,21 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     _competition = widget.competition;
     AppNavigation.homeRequests.addListener(_onHomeRequested);
     AppNavigation.scoutRequest.addListener(_onScoutRequest);
+    FormSettingsService.instance.addListener(_onFormSettings);
+    FormSettingsService.instance.load();
     TbaService.instance.refreshTick.addListener(_onTbaRefreshed);
     _loadCompetitions();
+    _nexusTicker =
+        Timer.periodic(const Duration(seconds: 1), (_) => _onNexusTick());
     WidgetsBinding.instance.addPostFrameCallback((_) => _onScoutRequest());
   }
+
+  void _onFormSettings() {
+    if (mounted) setState(() {});
+  }
+
+  /// Whether the team shows the question [key] (Form Customization).
+  bool _shows(String key) => FormSettingsService.instance.shows('match.$key');
 
   /// "Start scouting" from the match reminder: open the form of that match
   /// (unless another form is open).
@@ -332,11 +406,13 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   void dispose() {
     AppNavigation.homeRequests.removeListener(_onHomeRequested);
     AppNavigation.scoutRequest.removeListener(_onScoutRequest);
+    FormSettingsService.instance.removeListener(_onFormSettings);
     TbaService.instance.refreshTick.removeListener(_onTbaRefreshed);
     _matchController.dispose();
     _notesController.dispose();
     _foulsController.dispose();
     _clockTicker?.cancel();
+    _nexusTicker?.cancel();
     super.dispose();
   }
 
@@ -482,11 +558,13 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         _warn('Did the robot alliance win the autonomous period?');
         return;
       }
-      if (_fouls.isEmpty) {
+      if (_fouls.isEmpty && _shows('fouls')) {
         _warn('Did the robot commit any fouls?');
         return;
       }
-      if (_fouls == 'Yes' && _foulsController.text.trim().isEmpty) {
+      if (_shows('fouls') &&
+          _fouls == 'Yes' &&
+          _foulsController.text.trim().isEmpty) {
         _warn('Briefly describe the fouls.');
         return;
       }
@@ -981,13 +1059,40 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   Widget _clockBar() {
     final theme = Theme.of(context);
     if (_clockStart == null) {
-      return SizedBox(
+      final countdown = _nexusCountdown();
+      final button = SizedBox(
         height: 44,
         child: OutlinedButton.icon(
           onPressed: _startClock,
           icon: const Icon(Icons.timer_outlined),
           label: const Text('The match started: start the timer'),
         ),
+      );
+      if (countdown == null) return button;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: [
+                Icon(Icons.schedule_rounded,
+                    size: 18, color: Elysium.mutedOf(context)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: material_text(
+                    countdown,
+                    style: TextStyle(
+                      color: Elysium.mutedOf(context),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          button,
+        ],
       );
     }
     final elapsed = _clockElapsed;
@@ -1004,7 +1109,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       ),
       child: Row(
         children: [
-          Icon(Icons.timer_outlined, size: 20, color: theme.colorScheme.primary),
+          Icon(Icons.timer_outlined,
+              size: 20, color: theme.colorScheme.primary),
           const SizedBox(width: 8),
           material_text(
             MatchClock.format(MatchClock.remaining(elapsed)),
@@ -1341,56 +1447,60 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ..._endgameFields(_endgame),
-          _gap,
-          _phaseHeader('Fouls', Elysium.danger),
-          const SizedBox(height: 8),
-          ElysiumCard(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Did the robot commit any fouls?',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 10),
-                _chipGroup(
-                  ScoutingFormConfig.foulAnswers,
-                  _fouls,
-                  (answer) => setState(() => _fouls = answer),
-                ),
-              ],
-            ),
-          ),
-          if (_fouls == 'Yes') ...[
+          if (_shows('fouls')) ...[
+            _gap,
+            _phaseHeader('Fouls', Elysium.danger),
             const SizedBox(height: 8),
+            ElysiumCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Did the robot commit any fouls?',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 10),
+                  _chipGroup(
+                    ScoutingFormConfig.foulAnswers,
+                    _fouls,
+                    (answer) => setState(() => _fouls = answer),
+                  ),
+                ],
+              ),
+            ),
+            if (_fouls == 'Yes') ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _foulsController,
+                maxLines: 2,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: LocaleService.instance.text('Describe the fouls'),
+                  hintMaxLines: 3,
+                  hintText: LocaleService.instance.text(
+                    'In a sentence: what happened and when...',
+                  ),
+                  alignLabelWithHint: true,
+                ),
+              ),
+            ],
+          ],
+          if (_shows('notes')) ...[
+            const SizedBox(height: 18),
             TextField(
-              controller: _foulsController,
-              maxLines: 2,
-              textCapitalization: TextCapitalization.sentences,
+              controller: _notesController,
+              maxLines: 4,
               decoration: InputDecoration(
-                labelText: LocaleService.instance.text('Describe the fouls'),
+                labelText: LocaleService.instance.text('Notes about the match'),
                 hintMaxLines: 3,
                 hintText: LocaleService.instance.text(
-                  'In a sentence: what happened and when...',
+                  'Add notes about the robot or match...',
                 ),
                 alignLabelWithHint: true,
               ),
             ),
           ],
-          const SizedBox(height: 18),
-          TextField(
-            controller: _notesController,
-            maxLines: 4,
-            decoration: InputDecoration(
-              labelText: LocaleService.instance.text('Notes about the match'),
-              hintMaxLines: 3,
-              hintText: LocaleService.instance.text(
-                'Add notes about the robot or match...',
-              ),
-              alignLabelWithHint: true,
-            ),
-          ),
         ],
       );
 
@@ -1458,26 +1568,31 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           (value) => setState(() => auto.moved = value),
         ),
         if (auto.moved) ...[
-          _gap,
-          ResponsiveCounterPad(
-            label: 'Number of cycles',
-            value: auto.cycles,
-            accentColor: Elysium.accent,
-            onChanged: (v) => setState(() => auto.cycles = v),
-          ),
-          _gap,
-          _ballsCounter(
-            'Number of balls shot by the robot',
-            auto.ballsShot,
-            (v) => setState(() => auto.ballsShot = v),
-          ),
-          _gap,
-          _yesNo(
-            'Did the robot collect balls during the autonomous period?',
-            auto.collected,
-            (value) => setState(() => auto.collected = value),
-          ),
-          if (auto.collected) ...[
+          if (_shows('auto.cycles')) ...[
+            _gap,
+            ResponsiveCounterPad(
+              label: 'Number of cycles',
+              value: auto.cycles,
+              accentColor: Elysium.accent,
+              onChanged: (v) => setState(() => auto.cycles = v),
+            ),
+          ],
+          if (_shows('auto.ballsShot')) ...[
+            _gap,
+            _ballsCounter(
+              'Number of balls shot by the robot',
+              auto.ballsShot,
+              (v) => setState(() => auto.ballsShot = v),
+            ),
+          ],
+          if (_shows('auto.collected')) _gap,
+          if (_shows('auto.collected'))
+            _yesNo(
+              'Did the robot collect balls during the autonomous period?',
+              auto.collected,
+              (value) => setState(() => auto.collected = value),
+            ),
+          if (auto.collected && _shows('auto.collected')) ...[
             const SizedBox(height: 8),
             _collectSourcesCard(
               'Where did the robot collect balls from?',
@@ -1491,13 +1606,15 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
               ),
             ),
           ],
-          _gap,
-          _yesNo(
-            'Did the robot climb?',
-            auto.climbed,
-            (value) => setState(() => auto.climbed = value),
-          ),
-          if (auto.climbed) ...[
+          if (_shows('auto.climbed')) ...[
+            _gap,
+            _yesNo(
+              'Did the robot climb?',
+              auto.climbed,
+              (value) => setState(() => auto.climbed = value),
+            ),
+          ],
+          if (auto.climbed && _shows('auto.climbed')) ...[
             const SizedBox(height: 8),
             _climbLevelCard(
               auto.climbLevel,
@@ -1544,89 +1661,103 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       );
 
   List<Widget> _activePhaseFields(TeleopPhaseV4 phase) => [
-        _yesNo(
-          'Did the robot score during this phase?',
-          phase.scored,
-          (value) => setState(() => phase.scored = value),
-        ),
-        if (phase.scored) ...[
-          _gap,
-          _ballsCounter(
-            'How many balls were shot?',
-            phase.ballsShot,
-            (v) => setState(() => phase.ballsShot = v),
+        if (_shows('phase.scored')) ...[
+          _yesNo(
+            'Did the robot score during this phase?',
+            phase.scored,
+            (value) => setState(() => phase.scored = value),
           ),
+          if (phase.scored) ...[
+            _gap,
+            _ballsCounter(
+              'How many balls were shot?',
+              phase.ballsShot,
+              (v) => setState(() => phase.ballsShot = v),
+            ),
+          ],
+          _gap,
         ],
-        _gap,
-        _collectSourcesCard(
-          'Where were the balls collected from?',
-          phase.collectSources,
-          (source) => setState(
-            () => phase.collectSources = toggleInOrder(
-              phase.collectSources,
-              source,
-              ScoutingFormConfig.collectSources,
+        if (_shows('phase.collectSources')) ...[
+          _collectSourcesCard(
+            'Where were the balls collected from?',
+            phase.collectSources,
+            (source) => setState(
+              () => phase.collectSources = toggleInOrder(
+                phase.collectSources,
+                source,
+                ScoutingFormConfig.collectSources,
+              ),
             ),
           ),
-        ),
-        _gap,
-        _yesNo(
-          'Did the robot play defense while the Hub was active?',
-          phase.defendedWhileActive,
-          (value) => setState(() => phase.defendedWhileActive = value),
-        ),
-        if (phase.defendedWhileActive) ...[
-          const SizedBox(height: 8),
-          _scaleSlider(
-            'How effective was the defense?',
-            phase.defenseEffectiveness,
-            5,
-            ScoutingFormConfig.defenseDescriptions,
-            (v) => setState(() => phase.defenseEffectiveness = v),
-          ),
+          _gap,
         ],
-        _gap,
-        _yesNo(
-          'Did the robot face defense?',
-          phase.facedDefense,
-          (value) => setState(() => phase.facedDefense = value),
-        ),
-        if (phase.facedDefense) ...[
-          const SizedBox(height: 8),
-          _scaleSlider(
-            'How well did the robot handle the defense?',
-            phase.defenseHandling,
-            5,
-            ScoutingFormConfig.defenseResilienceDescriptions,
-            (v) => setState(() => phase.defenseHandling = v),
+        if (_shows('phase.defended')) ...[
+          _yesNo(
+            'Did the robot play defense while the Hub was active?',
+            phase.defendedWhileActive,
+            (value) => setState(() => phase.defendedWhileActive = value),
           ),
+          if (phase.defendedWhileActive) ...[
+            const SizedBox(height: 8),
+            _scaleSlider(
+              'How effective was the defense?',
+              phase.defenseEffectiveness,
+              5,
+              ScoutingFormConfig.defenseDescriptions,
+              (v) => setState(() => phase.defenseEffectiveness = v),
+            ),
+          ],
+          _gap,
+        ],
+        if (_shows('phase.facedDefense')) ...[
+          _yesNo(
+            'Did the robot face defense?',
+            phase.facedDefense,
+            (value) => setState(() => phase.facedDefense = value),
+          ),
+          if (phase.facedDefense) ...[
+            const SizedBox(height: 8),
+            _scaleSlider(
+              'How well did the robot handle the defense?',
+              phase.defenseHandling,
+              5,
+              ScoutingFormConfig.defenseResilienceDescriptions,
+              (v) => setState(() => phase.defenseHandling = v),
+            ),
+          ],
         ],
       ];
 
   List<Widget> _inactivePhaseFields(TeleopPhaseV4 phase) => [
-        ElysiumCard(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'What did the robot do during this phase?',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Select all that apply.',
-                style: TextStyle(color: Elysium.mutedOf(context)),
-              ),
-              const SizedBox(height: 10),
-              _chips(
-                ScoutingFormConfig.inactiveActions,
-                phase.actions.contains,
-                (action) => setState(() => phase.toggleAction(action)),
-              ),
-            ],
+        if (!_shows('inactive.actions'))
+          Text(
+            'Nothing to fill in for this shift.',
+            style: TextStyle(color: Elysium.mutedOf(context)),
+          )
+        else
+          ElysiumCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'What did the robot do during this phase?',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Select all that apply.',
+                  style: TextStyle(color: Elysium.mutedOf(context)),
+                ),
+                const SizedBox(height: 10),
+                _chips(
+                  ScoutingFormConfig.inactiveActions,
+                  phase.actions.contains,
+                  (action) => setState(() => phase.toggleAction(action)),
+                ),
+              ],
+            ),
           ),
-        ),
         if (phase.playedDefense) ...[
           _gap,
           _scaleSlider(
@@ -1664,22 +1795,25 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
               endgame.delivery = !endgame.delivery;
           }
         });
+    final showActions = _shows('endgame.actions');
+    final showClimb = _shows('endgame.climbed');
     return [
-      ElysiumCard(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'What did the robot do during the Endgame?',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 10),
-            _chips(actions, isOn, toggle),
-          ],
+      if (showActions)
+        ElysiumCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'What did the robot do during the Endgame?',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 10),
+              _chips(actions, isOn, toggle),
+            ],
+          ),
         ),
-      ),
-      if (endgame.shot) ...[
+      if (endgame.shot && showActions) ...[
         _gap,
         _ballsCounter(
           'How many balls were shot?',
@@ -1687,7 +1821,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           (v) => setState(() => endgame.ballsShot = v),
         ),
       ],
-      if (endgame.defense) ...[
+      if (endgame.defense && showActions) ...[
         _gap,
         _scaleSlider(
           'How effective was the defense?',
@@ -1697,7 +1831,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           (v) => setState(() => endgame.defenseEffectiveness = v),
         ),
       ],
-      if (endgame.delivery) ...[
+      if (endgame.delivery && showActions) ...[
         _gap,
         _ballsCounter(
           'How many balls were delivered?',
@@ -1705,13 +1839,15 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           (v) => setState(() => endgame.ballsDelivered = v),
         ),
       ],
-      _gap,
-      _yesNo(
-        'Did the robot climb?',
-        endgame.climbed,
-        (value) => setState(() => endgame.climbed = value),
-      ),
-      if (endgame.climbed) ...[
+      if (showClimb) ...[
+        if (showActions) _gap,
+        _yesNo(
+          'Did the robot climb?',
+          endgame.climbed,
+          (value) => setState(() => endgame.climbed = value),
+        ),
+      ],
+      if (endgame.climbed && showClimb) ...[
         const SizedBox(height: 8),
         _climbLevelCard(
           endgame.climbLevel,

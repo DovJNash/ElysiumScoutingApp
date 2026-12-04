@@ -8,6 +8,7 @@ import '../services/pit_scouting_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'home_button.dart';
+import 'app_version_card.dart';
 import 'localized_text.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -253,6 +254,10 @@ class _ProfilePageState extends State<ProfilePage> {
                   'Nothing to set up on this device.',
                   style: TextStyle(color: Elysium.muted),
                 ),
+              const SizedBox(height: 18),
+              const SectionTitle('App version'),
+              const SizedBox(height: 6),
+              const AppVersionCard(),
               const SizedBox(height: 18),
               const SectionTitle('App preferences'),
               SwitchListTile(

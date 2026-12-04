@@ -8,6 +8,7 @@ import '../services/match_assignment_service.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
+import 'form_customization_view.dart';
 import 'home_button.dart';
 import 'localized_text.dart';
 
@@ -254,21 +255,36 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 2,
+        length: 3,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Leader tools'),
             actions: const [HomeButton()],
             bottom: const TabBar(
+              // The selected tab stays readable on the blue bar.
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white70,
+              indicatorColor: Colors.white,
+              labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              unselectedLabelStyle: TextStyle(fontSize: 12),
               tabs: [
-                Tab(icon: Icon(Icons.key_rounded), text: 'Access codes'),
+                Tab(icon: Icon(Icons.key_rounded), child: Text('Access codes')),
                 Tab(
-                    icon: Icon(Icons.assignment_ind_rounded),
-                    text: 'Assignments'),
+                  icon: Icon(Icons.assignment_ind_rounded),
+                  child: Text('Assignments'),
+                ),
+                Tab(
+                  icon: Icon(Icons.tune_rounded),
+                  child: Text('Form Customization'),
+                ),
               ],
             ),
           ),
-          body: TabBarView(children: [_accessCodes(), _assignments()]),
+          body: TabBarView(children: [
+            _accessCodes(),
+            _assignments(),
+            const FormCustomizationView(),
+          ]),
         ),
       );
 
