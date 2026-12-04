@@ -14,10 +14,10 @@ Future<void> showEntryDetails(
       backgroundColor: Theme.of(ctx).colorScheme.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(4),
         side: BorderSide(color: Theme.of(ctx).dividerColor),
       ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -34,7 +34,7 @@ Future<void> showEntryDetails(
                               style: const TextStyle(
                                   fontSize: 10,
                                   letterSpacing: 1.2,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w600,
                                   color: Elysium.primary)),
                           const SizedBox(height: 2),
                           Text(e.value),
@@ -46,7 +46,8 @@ Future<void> showEntryDetails(
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        TextButton(
+            onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
       ],
     ),
   );
@@ -64,10 +65,10 @@ Future<bool> confirmDialog(
       backgroundColor: Theme.of(ctx).colorScheme.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(4),
         side: BorderSide(color: Theme.of(ctx).dividerColor),
       ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       content: Text(message),
       actions: [
         TextButton(

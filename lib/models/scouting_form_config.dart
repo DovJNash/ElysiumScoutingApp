@@ -2,7 +2,8 @@
 /// changes - no screen code needs to be touched.
 class ScoutingFormConfig {
   /// Image used by the Pre-Match starting-position picker.
-  static const String startFieldImage = 'assets/images/start_position_field.png';
+  static const String startFieldImage =
+      'assets/images/start_position_field.png';
   static const double startFieldImageWidth = 1010;
   static const double startFieldImageHeight = 1557;
 
@@ -29,13 +30,15 @@ class ScoutingFormConfig {
 
   static const List<String> climbLevels = ['L1', 'L2', 'L3'];
 
-  /// What a robot can do while its alliance is inactive.
+  /// What a robot can do while its alliance is inactive (several can be
+  /// picked, except [inactiveNothing]).
   static const List<String> inactiveActions = [
     'Defense',
     'Delivery',
-    'Collected balls only',
-    'Nothing',
+    'Collected balls',
+    inactiveNothing,
   ];
+  static const String inactiveNothing = 'Nothing';
 
   /// Counter buttons for "how many balls" questions (besides +1 / -1).
   static const List<int> ballDeltas = [-10, -5, 5, 10];
@@ -265,9 +268,13 @@ class PitScoutingFieldSchema {
   final List<String> options;
 
   /// The question is only asked when the answer of [showWhenKey] is
-  /// [showWhenValue] (e.g. the swerve type only for a swerve drive).
+  /// [showWhenValue] (e.g. the swerve type only for a swerve drive). Without
+  /// [showWhenValue] it is asked as soon as [showWhenKey] has any answer.
   final String? showWhenKey;
   final String? showWhenValue;
+
+  /// The form cannot be sent while this question is asked and empty.
+  final bool required;
 
   const PitScoutingFieldSchema(
     this.key,
@@ -277,6 +284,7 @@ class PitScoutingFieldSchema {
     this.options = const [],
     this.showWhenKey,
     this.showWhenValue,
+    this.required = false,
   });
 }
 
@@ -320,6 +328,13 @@ class PitScoutingV5Config {
       options: ['Single', 'Double', 'Wide', 'Turret'],
     ),
     PitScoutingFieldSchema(
+      'shooterKind',
+      'What kind exactly?',
+      PitFieldKind.text,
+      hint: 'For example: double turret, double shooter...',
+      showWhenKey: 'shooterType',
+    ),
+    PitScoutingFieldSchema(
       'conveyance',
       'Conveyance / transport mechanism',
       PitFieldKind.single,
@@ -346,7 +361,8 @@ class PitScoutingV5Config {
       'accuracyDistance',
       'Shooting accuracy: distance',
       PitFieldKind.paragraph,
-      hint: 'From which distances it shoots, and how accurate it is from each...',
+      hint:
+          'From which distances it shoots, and how accurate it is from each...',
     ),
     PitScoutingFieldSchema(
       'accuracyMoving',

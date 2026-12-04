@@ -1,3 +1,4 @@
+import '../services/locale_service.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import 'dart:math';
@@ -9,6 +10,7 @@ import '../services/analytics_service.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
 import '../services/sync_service.dart';
+import '../widgets/form_blocks.dart';
 import '../theme/elysium_theme.dart';
 import '../widgets/analytics_dashboard.dart';
 import '../widgets/scout_hub.dart';
@@ -16,9 +18,6 @@ import '../widgets/role_shell.dart';
 import '../widgets/event_bar.dart';
 import '../widgets/entry_detail_dialog.dart';
 import '../widgets/match_schedule_page.dart';
-
-
-
 
 import '../widgets/localized_text.dart';
 
@@ -59,7 +58,7 @@ class LeaderHomeScreen extends StatelessWidget {
           ShellDestination(
             icon: Icons.leaderboard_outlined,
             selectedIcon: Icons.leaderboard_rounded,
-            label: 'Rankings',
+            label: 'Scout Ratings',
             builder: (_) => const _RankingsSection(),
           ),
           ShellDestination(
@@ -89,34 +88,10 @@ class _RankingsSectionState extends State<_RankingsSection> {
   @override
   Widget build(BuildContext context) => Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<int>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(
-                    value: 0,
-                    icon: Icon(Icons.groups_rounded),
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Scouters', maxLines: 1),
-                    ),
-                  ),
-                  ButtonSegment(
-                    value: 1,
-                    icon: Icon(Icons.emoji_events_rounded),
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Teams, all events', maxLines: 1),
-                    ),
-                  ),
-                ],
-                selected: {_view},
-                onSelectionChanged: (v) => setState(() => _view = v.first),
-              ),
-            ),
+          TextTabs<int>(
+            tabs: const [(0, 'Scouters'), (1, 'Teams, all events')],
+            selected: _view,
+            onSelected: (v) => setState(() => _view = v),
           ),
           Expanded(
             child: _view == 0
@@ -188,90 +163,80 @@ class _RankingsTab extends StatelessWidget {
                 title: 'No forms for this event yet',
                 message: 'Scouters appear here after they submit forms.',
               ),
-            ...List.generate(board.length, (i) {
-              final s = board[i];
-              final top = i == 0;
-              final acc = s.accuracyPercent == null
-                  ? 'not verifiable yet'
-                  : '${s.accuracyPercent!.toStringAsFixed(1)}%';
-              return ElysiumCard(
-                margin: const EdgeInsets.only(bottom: 10),
-                color: top
-                    ? Elysium.primary.fade(0.08)
-                    : dark
-                        ? const Color(0xFF14243B)
-                        : Elysium.surface,
-                borderColor: top
-                    ? Elysium.primary
-                    : dark
-                        ? const Color(0xFF354B68)
-                        : Elysium.border,
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      backgroundColor: top
-                          ? Elysium.primary
-                          : dark
-                              ? const Color(0xFF243A56)
-                              : Elysium.surface2,
-                      child: Text(
-                        '${i + 1}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          color: top
-                              ? Colors.white
-                              : dark
-                                  ? const Color(0xFFE7EFFB)
-                                  : Elysium.navy,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s.scouterName,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                            ),
+            if (board.isNotEmpty)
+              ElysiumCard(
+                child: Column(
+                  children: List.generate(board.length, (i) {
+                    final s = board[i];
+                    final acc = s.accuracyPercent == null
+                        ? 'not verifiable yet'
+                        : '${s.accuracyPercent!.toStringAsFixed(1)}%';
+                    return Column(
+                      children: [
+                        if (i > 0) const Divider(),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 28,
+                                child: Text(
+                                  '${i + 1}',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                    color: i == 0
+                                        ? Elysium.primary
+                                        : Elysium.mutedOf(context),
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s.scouterName,
+                                      style: const TextStyle(
+                                        fontSize: 15.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Sessions ${s.sessionCount} • Accuracy $acc • Avg ${s.avgDurationSeconds.toStringAsFixed(0)}s'
+                                      '${s.peerVerifiedMatches > 0 ? ' • ${s.peerVerifiedMatches} cross-checked' : ''}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Elysium.mutedOf(context),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                s.performanceScore.toStringAsFixed(1),
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: dark ? Elysium.darkText : Elysium.text,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Sessions ${s.sessionCount} • Accuracy $acc • Avg ${s.avgDurationSeconds.toStringAsFixed(0)}s'
-                            '${s.peerVerifiedMatches > 0 ? ' • ${s.peerVerifiedMatches} cross-checked' : ''}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Elysium.muted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Elysium.success.fade(0.16),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        s.performanceScore.toStringAsFixed(1),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          color: Elysium.success,
                         ),
-                      ),
-                    ),
-                  ],
+                      ],
+                    );
+                  }),
                 ),
-              );
-            }),
+              ),
           ],
         );
       },
@@ -346,46 +311,57 @@ class _OverallRankingsTabState extends State<_OverallRankingsTab> {
                   padding: EdgeInsets.all(24),
                   child: Text(
                     'No cross-competition team data yet.',
-                    style: TextStyle(color: Elysium.muted),
                   ),
                 ),
               ),
-            ...List.generate(overall.length, (index) {
-              final row = overall[index];
-              return ElysiumCard(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: index == 0
-                        ? Elysium.primary
-                        : dark
-                            ? const Color(0xFF243A56)
-                            : Elysium.surface2,
-                    foregroundColor: index == 0
-                        ? Colors.white
-                        : dark
-                            ? const Color(0xFFE7EFFB)
-                            : Elysium.navy,
-                    child: Text(
-                      '${index + 1}',
-                      style: const TextStyle(fontWeight: FontWeight.w900),
-                    ),
-                  ),
-                  title: Text(
-                    '${row.$1} • ${row.$2}',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  subtitle: Text('${row.$5} matches across competitions'),
-                  trailing: Text(
-                    row.$4.toStringAsFixed(1),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w900,
-                      color: Elysium.primary,
-                    ),
-                  ),
+            if (overall.isNotEmpty)
+              ElysiumCard(
+                child: Column(
+                  children: List.generate(overall.length, (index) {
+                    final row = overall[index];
+                    return Column(
+                      children: [
+                        if (index > 0) const Divider(),
+                        ListTile(
+                          leading: SizedBox(
+                            width: 24,
+                            child: Text(
+                              '${index + 1}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: index == 0
+                                    ? Elysium.primary
+                                    : Elysium.mutedOf(context),
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                          minLeadingWidth: 24,
+                          title: Text(
+                            '${row.$1} • ${row.$2}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle:
+                              Text('${row.$5} matches across competitions'),
+                          trailing: Text(
+                            row.$4.toStringAsFixed(1),
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: dark ? Elysium.darkText : Elysium.text,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
                 ),
-              );
-            }),
+              ),
           ],
         );
       },
@@ -443,7 +419,8 @@ class _FormsTab extends StatelessWidget {
     final error = [
           normalizedError(
             entry.estimatedFuelValue(entry.autoShoot),
-            median(peers.map((item) => item.estimatedFuelValue(item.autoShoot))),
+            median(
+                peers.map((item) => item.estimatedFuelValue(item.autoShoot))),
             10,
           ),
           normalizedError(
@@ -576,7 +553,7 @@ class _FormsTab extends StatelessWidget {
                             title: Text(
                               title,
                               style: const TextStyle(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w600,
                                 fontSize: 14,
                               ),
                             ),
@@ -585,7 +562,6 @@ class _FormsTab extends StatelessWidget {
                                 Flexible(
                                   child: Text(
                                     sub,
-                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                                 if (!synced) ...[
@@ -599,7 +575,8 @@ class _FormsTab extends StatelessWidget {
                               ],
                             ),
                             trailing: IconButton(
-                              tooltip: 'Delete form',
+                              tooltip:
+                                  LocaleService.instance.text('Delete form'),
                               icon: const Icon(
                                 Icons.delete_forever_rounded,
                                 color: Elysium.danger,

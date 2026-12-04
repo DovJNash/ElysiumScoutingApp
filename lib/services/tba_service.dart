@@ -143,7 +143,8 @@ class TbaRankings {
       return [
         for (var i = 0; i < columns.length; i++)
           i < list.length
-              ? _format(list[i], (columns[i]['precision'] as num?)?.toInt() ?? 0)
+              ? _format(
+                  list[i], (columns[i]['precision'] as num?)?.toInt() ?? 0)
               : '',
       ];
     }
@@ -265,8 +266,7 @@ class TbaMatch {
       String color, [
       String field = 'team_keys',
     ]) {
-      final teamKeys =
-          (alliances[color]?[field] as List<dynamic>? ?? const []);
+      final teamKeys = (alliances[color]?[field] as List<dynamic>? ?? const []);
       return teamKeys
           .map(
             (key) => int.tryParse(key.toString().replaceFirst('frc', '')) ?? 0,
@@ -589,7 +589,8 @@ class TbaService {
     } on Exception catch (error) {
       final message = error.toString();
       if (message.contains('Requested function was not found')) {
-        throw StateError('The server needs an update for this version of the app. Ask your team Leader.');
+        throw StateError(
+            'The server needs an update for this version of the app. Ask your team Leader.');
       }
       throw Exception(
         kDebugMode

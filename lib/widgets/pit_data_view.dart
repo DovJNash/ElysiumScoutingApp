@@ -89,7 +89,8 @@ class _PitDataViewState extends State<PitDataView> {
           ..sort((a, b) => a.number.compareTo(b.number));
 
         final scouted = all.where((t) => byTeam.containsKey(t.number)).length;
-        final totalForms = byTeam.values.fold<int>(0, (sum, l) => sum + l.length);
+        final totalForms =
+            byTeam.values.fold<int>(0, (sum, l) => sum + l.length);
 
         final query = _search.text.trim().toLowerCase();
         final shown = all.where((team) {
@@ -127,8 +128,7 @@ class _PitDataViewState extends State<PitDataView> {
                 child: Text(
                   '$scouted of ${all.length} teams scouted • '
                   '${totalForms == 1 ? '1 form' : '$totalForms forms'}',
-                  style:
-                      const TextStyle(fontSize: 12, color: Elysium.muted),
+                  style: const TextStyle(fontSize: 12, color: Elysium.muted),
                 ),
               ),
               if (_offline)
@@ -145,8 +145,9 @@ class _PitDataViewState extends State<PitDataView> {
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search_rounded),
-                  hintText: LocaleService.instance
-                      .text('Search team number or name'),
+                  hintMaxLines: 3,
+                  hintText:
+                      LocaleService.instance.text('Search team number or name'),
                 ),
               ),
               const SizedBox(height: 8),
@@ -155,8 +156,7 @@ class _PitDataViewState extends State<PitDataView> {
                 child: FilterChip(
                   label: const Text('Only teams with forms'),
                   selected: _onlyWithForms,
-                  onSelected: (value) =>
-                      setState(() => _onlyWithForms = value),
+                  onSelected: (value) => setState(() => _onlyWithForms = value),
                 ),
               ),
               const SizedBox(height: 8),
@@ -189,13 +189,11 @@ class _PitDataViewState extends State<PitDataView> {
     final title = Row(
       children: [
         Text('${team.number}',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
         const SizedBox(width: 10),
         Expanded(
           child: material.Text(
             team.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
         ),
@@ -208,13 +206,13 @@ class _PitDataViewState extends State<PitDataView> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: Elysium.success.fade(0.16),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
                 _formsLabel(forms.length),
                 style: const TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     color: Elysium.success),
               ),
             )
@@ -233,8 +231,8 @@ class _PitDataViewState extends State<PitDataView> {
             )
           : Theme(
               // no divider lines inside the card
-              data: Theme.of(context)
-                  .copyWith(dividerColor: Colors.transparent),
+              data:
+                  Theme.of(context).copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
                 key: PageStorageKey('pit_${comp.id}_${team.number}'),
                 tilePadding:
@@ -274,9 +272,9 @@ class _PitDataViewState extends State<PitDataView> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: theme.brightness == Brightness.dark
-            ? const Color(0xFF243A56)
+            ? Elysium.darkRaised
             : Elysium.surface2,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: theme.dividerColor),
       ),
       child: Column(
@@ -294,7 +292,7 @@ class _PitDataViewState extends State<PitDataView> {
                       : '${entry.scouterName} • $when',
                   style: const TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                       color: Elysium.muted),
                 ),
               ),
@@ -308,7 +306,7 @@ class _PitDataViewState extends State<PitDataView> {
             Text(field.$1,
                 style: const TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     color: Elysium.primary)),
             const SizedBox(height: 2),
             // The text a scouter typed is shown exactly as written.

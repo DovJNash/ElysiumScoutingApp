@@ -5,6 +5,7 @@ import '../models/scouting_form_config.dart';
 import '../models/super_scouting_entry.dart';
 import '../models/super_scouting_v5.dart';
 import '../models/team_model.dart';
+import '../services/app_navigation.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
 import '../services/locale_service.dart';
@@ -13,9 +14,11 @@ import '../services/match_assignment_service.dart';
 import '../services/schedule_service.dart';
 import '../services/sync_service.dart';
 import '../services/tba_service.dart';
+import 'form_blocks.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
+import 'alliance_text.dart';
 import 'app_back.dart';
 import 'responsive_counter_pad.dart';
 import 'team_picker.dart';
@@ -52,6 +55,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   final _defensiveNote = TextEditingController();
   final _facesDefenseNote = TextEditingController();
   final _brokeNote = TextEditingController();
+  final _collectionNote = TextEditingController();
 
   // Keeps what has been typed when the user switches to another tab.
   @override
@@ -61,7 +65,28 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   void initState() {
     super.initState();
     TbaService.instance.refreshTick.addListener(_loadMatches);
+    AppNavigation.scoutRequest.addListener(_onScoutRequest);
     _loadMatches();
+  }
+
+  /// "Start scouting" from the match reminder: open that match (and the
+  /// robot, when one was assigned), unless a report is open.
+  void _onScoutRequest() {
+    final request = AppNavigation.scoutRequest.value;
+    if (!mounted || request == null || !request.isSuper) return;
+    if (request.competitionId != widget.competition.id) return;
+    if (_loadingMatches) return; // tried again once the matches are loaded
+    AppNavigation.scoutRequest.value = null;
+    if (_team != null) return;
+    final match = _matches
+        .where((m) =>
+            m.matchLevel == request.matchLevel &&
+            m.setNumber == request.setNumber &&
+            m.matchNumber == request.matchNumber)
+        .firstOrNull;
+    if (match == null) return;
+    setState(() => _match = match);
+    if (request.hasTeam) _startForm(_teamInfo(request.teamNumber));
   }
 
   @override
@@ -104,6 +129,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           .toList();
       _loadingMatches = false;
     });
+    _onScoutRequest();
   }
 
   MatchAssignment? _assignmentFor(TbaMatch match) {
@@ -158,7 +184,8 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           controller: controller,
           autofocus: true,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(hintText: 'e.g. 12'),
+          decoration:
+              const InputDecoration(hintMaxLines: 3, hintText: 'e.g. 12'),
           onSubmitted: (v) => Navigator.of(context).pop(int.tryParse(v)),
         ),
         actions: [
@@ -195,10 +222,12 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   @override
   void dispose() {
     TbaService.instance.refreshTick.removeListener(_loadMatches);
+    AppNavigation.scoutRequest.removeListener(_onScoutRequest);
     _shootingNote.dispose();
     _defensiveNote.dispose();
     _facesDefenseNote.dispose();
     _brokeNote.dispose();
+    _collectionNote.dispose();
     super.dispose();
   }
 
@@ -208,6 +237,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     _defensiveNote.clear();
     _facesDefenseNote.clear();
     _brokeNote.clear();
+    _collectionNote.clear();
   }
 
   Future<void> _submit() async {
@@ -248,6 +278,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       ..defensiveNote = _defensiveNote.text
       ..facesDefenseNote = _facesDefenseNote.text
       ..brokeNote = _brokeNote.text
+      ..collectionTechnique = _collectionNote.text
       ..matchLevel = match.matchLevel
       ..matchSet = match.setNumber
       ..matchNumber = match.matchNumber;
@@ -351,57 +382,58 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     final team = _team!;
     return FormFocusMarker(
       child: Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(bottom: BorderSide(color: theme.dividerColor)),
-          ),
-          child: Row(
-            children: [
-              TextButton.icon(
-                onPressed: _leaveForm,
-                icon: const Icon(Icons.arrow_back_rounded),
-                label: const Text('Back'),
-              ),
-              TeamLogo(team: team, size: 32),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${_match!.title} • ${team.number} (${team.name})',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              border: Border(bottom: BorderSide(color: theme.dividerColor)),
+            ),
+            child: Row(
+              children: [
+                TextButton.icon(
+                  onPressed: _leaveForm,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: const Text('Back'),
+                ),
+                TeamLogo(team: team, size: 32),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${LocaleService.instance.text(_match!.title)} • '
+                    '${team.number}'
+                    '${team.name.isEmpty || team.name == '${team.number}' ? '' : ' (${team.name})'}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              ..._formFields(),
-              const SizedBox(height: 4),
-              SizedBox(
-                height: 52,
-                child: ElevatedButton.icon(
-                  onPressed: _submitting ? null : _submit,
-                  icon: const Icon(Icons.cloud_upload_rounded),
-                  label: Text(
-                    _submitting ? 'Submitting...' : 'Submit Super Scouting',
-                    style: const TextStyle(fontSize: 16),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                ..._formFields(),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    onPressed: _submitting ? null : _submit,
+                    icon: const Icon(Icons.cloud_upload_rounded),
+                    label: Text(
+                      _submitting ? 'Submitting...' : 'Submit Super Scouting',
+                      style: const TextStyle(fontSize: 16),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-            ],
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
       ),
     );
   }
@@ -419,23 +451,26 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Row(
-              children: [
-                if (widget.onExit != null)
+            // The event is already in the bar above; only show a title when
+            // there is somewhere to go back to.
+            if (widget.onExit != null) ...[
+              Row(
+                children: [
                   IconButton(
-                    tooltip: 'Back',
+                    tooltip: LocaleService.instance.text('Back'),
                     onPressed: widget.onExit,
                     icon: const Icon(Icons.arrow_back_rounded),
                   ),
-                Expanded(
-                  child: SectionTitle(
-                    widget.competition.name,
-                    subtitle: 'Choose the match you are watching',
+                  Expanded(
+                    child: SectionTitle(
+                      widget.competition.name,
+                      subtitle: 'Choose the match you are watching',
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
             if (_matches.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
@@ -448,14 +483,14 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
               if (assigned.isNotEmpty) ...[
                 const Text(
                   'Your assigned matches',
-                  style: TextStyle(fontWeight: FontWeight.w900),
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
                 for (final m in assigned) _matchTile(m),
                 const SizedBox(height: 12),
                 const Text(
                   'All matches',
-                  style: TextStyle(fontWeight: FontWeight.w900),
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -477,9 +512,6 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     final assignment = _assignmentFor(match);
     final done = _doneIn(match);
     final total = match.allTeams.length;
-    final assignedText = assignment == null
-        ? ''
-        : '\nAssigned robot: ${assignment.teamNumber}';
     return ElysiumCard(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
@@ -488,18 +520,23 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
             : const Icon(Icons.star_rounded, color: Elysium.warning),
         title: Text(
           match.title,
-          style: const TextStyle(fontWeight: FontWeight.w800),
+          style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        subtitle: Text(
-          'Red: ${match.redTeams.join(', ')}  •  '
-          'Blue: ${match.blueTeams.join(', ')}$assignedText',
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AllianceText(red: match.redTeams, blue: match.blueTeams),
+            if (assignment != null)
+              Text('Assigned robot: ${assignment.teamNumber}'),
+          ],
         ),
         trailing: done.isEmpty
             ? const Icon(Icons.chevron_right_rounded)
             : Text(
                 '${done.length}/$total',
                 style: TextStyle(
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   color:
                       done.length >= total ? Elysium.success : Elysium.primary,
                 ),
@@ -527,14 +564,12 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
               color: isAssigned ? Elysium.warning : color,
               width: isAssigned ? 2 : 1,
             ),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(4),
           ),
           leading: TeamLogo(team: team, size: 36),
           title: Text(
             '${team.number}  ${team.name}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w800),
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           subtitle: notes.isEmpty ? null : Text(notes.join(' • ')),
           trailing: done.contains(number)
@@ -545,13 +580,14 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       );
     }
 
-    Widget alliance(String label, List<int> numbers, Color color, Set<int> done) =>
+    Widget alliance(
+            String label, List<int> numbers, Color color, Set<int> done) =>
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               label,
-              style: TextStyle(color: color, fontWeight: FontWeight.w900),
+              style: TextStyle(color: color, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
             for (final number in numbers) robot(number, color, done),
@@ -568,7 +604,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
             Row(
               children: [
                 IconButton(
-                  tooltip: 'Back',
+                  tooltip: LocaleService.instance.text('Back'),
                   onPressed: () => setState(() => _match = null),
                   icon: const Icon(Icons.arrow_back_rounded),
                 ),
@@ -602,15 +638,43 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
 
   static const Widget _gap = SizedBox(height: 14);
 
+  /// Every question can be skipped: tapping the chosen answer again clears
+  /// it.
   List<Widget> _formFields() {
     final f = _form;
     return [
+      Text(
+        'Every question is optional. Skip what you did not see.',
+        style: TextStyle(color: Elysium.mutedOf(context)),
+      ),
+      const SizedBox(height: 10),
+      ElysiumCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Does the robot have a turret or a static shooter?',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 10),
+            _chipGroup(
+              SuperV5Data.shooterTypes,
+              f.shooterType,
+              (value) => setState(
+                () => f.shooterType = f.shooterType == value ? '' : value,
+              ),
+            ),
+          ],
+        ),
+      ),
+      _gap,
       _yesNo(
         'Does the robot shoot?',
         f.shooting,
         (value) => setState(() => f.shooting = value),
       ),
-      if (f.shooting) ...[
+      if (f.shooting == true) ...[
         _gap,
         _sliderCard(
           'Shooting rate (balls per second)',
@@ -640,11 +704,10 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
         ),
       ],
       _gap,
-      _sliderCard(
-        'Collection speed',
-        f.collectionSpeed,
-        SuperScoutingV5Config.collectionDescriptions,
-        (v) => setState(() => f.collectionSpeed = v),
+      _noteField(
+        _collectionNote,
+        'Collection technique',
+        'How does it collect? For example: drives through the balls, from the outpost...',
       ),
       _gap,
       _yesNo(
@@ -652,7 +715,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
         f.climbing,
         (value) => setState(() => f.climbing = value),
       ),
-      if (f.climbing) ...[
+      if (f.climbing == true) ...[
         const SizedBox(height: 8),
         ElysiumCard(
           padding: const EdgeInsets.all(14),
@@ -661,7 +724,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
             children: [
               const Text(
                 'Climb level',
-                style: TextStyle(fontWeight: FontWeight.w800),
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 10),
               _chipGroup(
@@ -673,20 +736,24 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           ),
         ),
       ],
-      _gap,
-      ResponsiveCounterPad(
-        label: 'Times the robot emptied its container',
-        value: f.containerEmptied,
-        accentColor: Elysium.accent,
-        onChanged: (v) => setState(() => f.containerEmptied = v),
-      ),
+      // A turret shoots while it collects, so "emptied its container" says
+      // nothing about it.
+      if (!f.hasTurret) ...[
+        _gap,
+        ResponsiveCounterPad(
+          label: 'Times the robot emptied its container',
+          value: f.containerEmptied,
+          accentColor: Elysium.accent,
+          onChanged: (v) => setState(() => f.containerEmptied = v),
+        ),
+      ],
       _gap,
       _yesNo(
         'Does the robot switch to a defensive role?',
         f.defensiveRole,
         (value) => setState(() => f.defensiveRole = value),
       ),
-      if (f.defensiveRole) ...[
+      if (f.defensiveRole == true) ...[
         const SizedBox(height: 8),
         _noteField(
           _defensiveNote,
@@ -700,7 +767,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
         f.facesDefense,
         (value) => setState(() => f.facesDefense = value),
       ),
-      if (f.facesDefense) ...[
+      if (f.facesDefense == true) ...[
         const SizedBox(height: 8),
         _noteField(
           _facesDefenseNote,
@@ -721,7 +788,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
         f.broke,
         (value) => setState(() => f.broke = value),
       ),
-      if (f.broke) ...[
+      if (f.broke == true) ...[
         const SizedBox(height: 8),
         _noteField(
           _brokeNote,
@@ -744,19 +811,21 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(
           labelText: LocaleService.instance.text(label),
+          hintMaxLines: 3,
           hintText: LocaleService.instance.text(hint),
           alignLabelWithHint: true,
         ),
       );
 
-  /// 1-5 slider with the explanation of the chosen value.
+  /// 1-5 rating with the explanation of the chosen value. null = not rated
+  /// yet (the question is skipped).
   Widget _sliderCard(
     String label,
-    int value,
+    int? value,
     List<String> descriptions,
-    ValueChanged<int> onChanged,
+    ValueChanged<int?> onChanged,
   ) {
-    final description = descriptions[(value - 1).clamp(0, 4)];
+    final muted = Elysium.mutedOf(context);
     return ElysiumCard(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -767,67 +836,55 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
-              Text(
-                '$value / 5',
-                style: const TextStyle(
-                  color: Elysium.primary,
-                  fontWeight: FontWeight.w900,
+              if (value == null)
+                Text('Not rated', style: TextStyle(color: muted))
+              else ...[
+                Text(
+                  '$value / 5',
+                  style: const TextStyle(
+                    color: Elysium.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
+                IconButton(
+                  tooltip: LocaleService.instance.text('Clear'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => onChanged(null),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
+              ],
             ],
           ),
           Slider(
-            value: value.toDouble(),
+            value: (value ?? 3).toDouble(),
             min: 1,
             max: 5,
             divisions: 4,
-            label: '$value',
+            label: '${value ?? 3}',
+            activeColor: value == null ? muted.fade(0.5) : null,
             onChanged: (next) => onChanged(next.round()),
           ),
-          Text(LocaleService.instance.text(description)),
+          Text(
+            value == null
+                ? 'Move the slider to rate, or skip it.'
+                : LocaleService.instance
+                    .text(descriptions[(value - 1).clamp(0, 4)]),
+            style: value == null ? TextStyle(color: muted) : null,
+          ),
         ],
       ),
     );
   }
 
-  Widget _yesNo(String title, bool value, ValueChanged<bool> onChanged) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    return ElysiumCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (final option in [true, false]) ...[
-                Expanded(
-                  child: ChoiceChip(
-                    label: Center(child: Text(option ? 'Yes' : 'No')),
-                    selected: value == option,
-                    onSelected: (_) => onChanged(option),
-                    showCheckmark: false,
-                    selectedColor: theme.colorScheme.primary,
-                    backgroundColor:
-                        dark ? const Color(0xFF243A56) : Elysium.surface2,
-                    labelStyle: TextStyle(
-                      color: value == option
-                          ? theme.colorScheme.onPrimary
-                          : theme.colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-                if (option) const SizedBox(width: 8),
-              ],
-            ],
-          ),
-        ],
-      ),
+  /// Yes / No that can be left empty: tapping the chosen answer clears it.
+  Widget _yesNo(String title, bool? value, ValueChanged<bool?> onChanged) {
+    return YesNoBlocks(
+      title: title,
+      value: value,
+      onChanged: (picked) => onChanged(picked == value ? null : picked),
     );
   }
 

@@ -157,7 +157,8 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     }
     // Leader-made competitions (with their generated quals).
     final known = events.map((e) => e.key).toSet();
-    for (final competition in await CompetitionRepository.customCompetitions()) {
+    for (final competition
+        in await CompetitionRepository.customCompetitions()) {
       if (known.add(competition.id)) {
         events.add(TbaEvent(key: competition.id, name: competition.name));
       }
@@ -289,58 +290,58 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     return Column(
       children: [
         if (widget.competition == null)
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              DropdownButton<int>(
-                value: _year,
-                items: CompetitionRepository.seasons
-                    .map(
-                      (year) =>
-                          DropdownMenuItem(value: year, child: Text('$year')),
-                    )
-                    .toList(),
-                onChanged: busy
-                    ? null
-                    : (year) {
-                        if (year == null) return;
-                        setState(() => _year = year);
-                        _loadEvents();
-                      },
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: DropdownButtonFormField<TbaEvent>(
-                  value: _selectedEvent,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: LocaleService.instance.text('Competition'),
-                  ),
-                  hint: const Text('Choose an Israel event'),
-                  items: _events
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                DropdownButton<int>(
+                  value: _year,
+                  items: CompetitionRepository.seasons
                       .map(
-                        (event) => DropdownMenuItem(
-                          value: event,
-                          child: Text(event.label),
-                        ),
+                        (year) =>
+                            DropdownMenuItem(value: year, child: Text('$year')),
                       )
                       .toList(),
                   onChanged: busy
                       ? null
-                      : (event) {
-                          if (event != null) _load(event);
+                      : (year) {
+                          if (year == null) return;
+                          setState(() => _year = year);
+                          _loadEvents();
                         },
                 ),
-              ),
-              IconButton(
-                tooltip: 'Refresh competitions',
-                onPressed: busy ? null : _loadEvents,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButtonFormField<TbaEvent>(
+                    value: _selectedEvent,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: LocaleService.instance.text('Competition'),
+                    ),
+                    hint: const Text('Choose an Israel event'),
+                    items: _events
+                        .map(
+                          (event) => DropdownMenuItem(
+                            value: event,
+                            child: Text(event.label),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: busy
+                        ? null
+                        : (event) {
+                            if (event != null) _load(event);
+                          },
+                  ),
+                ),
+                IconButton(
+                  tooltip: LocaleService.instance.text('Refresh competitions'),
+                  onPressed: busy ? null : _loadEvents,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
+            ),
           ),
-        ),
         if (_isLeader && _selectedIsCustom && !_loadingEvents && !_loading)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -380,11 +381,11 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
             ),
           ),
         if (hasSurrogates && !busy)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
             child: Text(
               '* surrogate: plays to fill the match, the result does not count for that team.',
-              style: TextStyle(color: Elysium.muted, fontSize: 12),
+              style: TextStyle(color: Elysium.mutedOf(context), fontSize: 12),
             ),
           ),
         if (busy)
@@ -417,30 +418,43 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                     ),
                   )
                 : RefreshIndicator(
-                  onRefresh: _reload,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                    itemCount: _matches.length,
-                    itemBuilder: (context, index) {
-                      final match = _matches[index];
-                      final mine = _mine(match);
-                      return ElysiumCard(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        child: ListTile(
-                          leading: mine == null
+                    onRefresh: _reload,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      itemCount: _matches.length,
+                      separatorBuilder: (_, __) => const Divider(),
+                      itemBuilder: (context, index) {
+                        final match = _matches[index];
+                        final mine = _mine(match);
+                        final dark =
+                            Theme.of(context).brightness == Brightness.dark;
+                        return Container(
+                          color: mine == null
                               ? null
-                              : const Icon(
-                                  Icons.star_rounded,
-                                  color: Elysium.warning,
-                                ),
-                          title: Text(
-                            match.title,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          subtitle: Column(
+                              : Elysium.warning.fade(dark ? 0.10 : 0.07),
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const SizedBox(height: 2),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      match.title,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                  ),
+                                  if (match.redScore != null)
+                                    _Score(
+                                      red: match.redScore!,
+                                      blue: match.blueScore ?? 0,
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
                               AllianceText(
                                 red: match.redTeams,
                                 blue: match.blueTeams,
@@ -450,30 +464,25 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                                     : null,
                               ),
                               if (mine != null && mine.hasTeam)
-                                Text(
-                                  mine.isSuper
-                                      ? '${LocaleService.instance.text('Your robot (Super Scouting)')}: ${mine.teamNumber}'
-                                      : '${LocaleService.instance.text('Your robot')}: ${mine.teamNumber}',
-                                  style: const TextStyle(
-                                    color: Elysium.warning,
-                                    fontWeight: FontWeight.w700,
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: Text(
+                                    mine.isSuper
+                                        ? '${LocaleService.instance.text('Your robot (Super Scouting)')}: ${mine.teamNumber}'
+                                        : '${LocaleService.instance.text('Your robot')}: ${mine.teamNumber}',
+                                    style: const TextStyle(
+                                      color: Elysium.warning,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
                                   ),
                                 ),
                             ],
                           ),
-                          trailing: match.redScore == null
-                              ? const Icon(Icons.schedule_rounded)
-                              : Text(
-                                  '${match.redScore}-${match.blueScore}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
-                ),
           ),
       ],
     );
@@ -487,5 +496,44 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     } else {
       await _loadEvents();
     }
+  }
+}
+
+/// Final score, red then blue, each in its alliance color.
+class _Score extends StatelessWidget {
+  final int red;
+  final int blue;
+  const _Score({required this.red, required this.blue});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    const style = TextStyle(
+      fontWeight: FontWeight.w700,
+      fontSize: 14,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
+    // Always red first, even in Hebrew.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$red',
+            style: style.copyWith(
+              color: dark ? AllianceText.redColorDark : AllianceText.redColor,
+            ),
+          ),
+          Text(' – ', style: style.copyWith(color: Elysium.mutedOf(context))),
+          Text(
+            '$blue',
+            style: style.copyWith(
+              color: dark ? AllianceText.blueColorDark : AllianceText.blueColor,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

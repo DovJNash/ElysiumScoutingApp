@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Text;
 import 'package:cached_network_image/cached_network_image.dart';
 
@@ -40,7 +41,7 @@ class TeamLogo extends StatelessWidget {
         '${team.number}',
         style: TextStyle(
           fontSize: size * 0.28,
-          fontWeight: FontWeight.w900,
+          fontWeight: FontWeight.w700,
           color: Elysium.primary,
         ),
       ),
@@ -63,16 +64,16 @@ class TeamLogo extends StatelessWidget {
     }
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(4),
       child: Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: dark ? const Color(0xFF1B304C) : Elysium.surface2,
+          color: dark ? Elysium.darkRaised : Elysium.surface2,
           border: Border.all(
-            color: dark ? const Color(0xFF354B68) : Elysium.border,
+            color: dark ? Elysium.darkBorder : Elysium.border,
           ),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(4),
         ),
         child: content,
       ),
@@ -98,9 +99,30 @@ class _NetworkAvatarState extends State<_NetworkAvatar> {
     if (old.urls.first != widget.urls.first) _i = 0;
   }
 
+  void _next() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _i++);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_i >= widget.urls.length) return widget.fallback;
+    if (kIsWeb) {
+      // The Blue Alliance does not allow other websites to download its
+      // avatars (no CORS headers), so on the web the logo is shown with a
+      // plain <img> element, which needs no permission.
+      return Image.network(
+        widget.urls[_i],
+        key: ValueKey(widget.urls[_i]),
+        fit: BoxFit.cover,
+        webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+        errorBuilder: (_, __, ___) {
+          _next();
+          return widget.fallback;
+        },
+      );
+    }
     return CachedNetworkImage(
       imageUrl: widget.urls[_i],
       imageBuilder: (context, provider) =>
@@ -121,6 +143,7 @@ class _NetworkAvatarState extends State<_NetworkAvatar> {
 class TeamPicker extends StatefulWidget {
   final CompetitionInfo competition;
   final ValueChanged<TeamInfo> onSelected;
+
   /// Back to the previous list (null: no back button).
   final VoidCallback? onBack;
 
@@ -169,24 +192,16 @@ class _TeamPickerState extends State<TeamPicker> {
           padding: const EdgeInsets.fromLTRB(8, 6, 16, 10),
           child: Column(
             children: [
-              Row(
-                children: [
-                  if (widget.onBack != null)
-                    TextButton.icon(
-                      onPressed: widget.onBack,
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      label: Text(widget.backLabel),
-                    ),
-                  const Spacer(),
-                  Flexible(
-                    child: Text(
-                      widget.competition.name,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
+              // The event name is already in the bar above.
+              if (widget.onBack != null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: widget.onBack,
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    label: Text(widget.backLabel),
                   ),
-                ],
-              ),
+                ),
               const SizedBox(height: 6),
               Padding(
                 padding: const EdgeInsets.only(left: 8),
@@ -194,6 +209,7 @@ class _TeamPickerState extends State<TeamPicker> {
                   onChanged: (v) => setState(() => _query = v),
                   decoration: InputDecoration(
                     isDense: true,
+                    hintMaxLines: 3,
                     hintText: LocaleService.instance.text(
                       'Search team number or name',
                     ),
@@ -216,7 +232,7 @@ class _TeamPickerState extends State<TeamPicker> {
                     leading: const Icon(Icons.add_circle_outline_rounded),
                     title: Text(
                       'Team $typed (not in list)',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     subtitle: const Text('Scout it anyway'),
                     trailing: ElevatedButton(
@@ -236,16 +252,16 @@ class _TeamPickerState extends State<TeamPicker> {
                     ),
                     leading: TeamLogo(team: team),
                     title: Text(
-                      '${team.number} — ${team.name}',
+                      '${team.number}',
                       style: const TextStyle(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         fontSize: 16,
                       ),
                     ),
-                    trailing: ElevatedButton(
-                      onPressed: () => widget.onSelected(team),
-                      child: const Text('Next'),
-                    ),
+                    subtitle: team.name.isEmpty || team.name == '${team.number}'
+                        ? null
+                        : Text(team.name),
+                    trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => widget.onSelected(team),
                   ),
                 ),

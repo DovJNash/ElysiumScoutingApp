@@ -1,3 +1,4 @@
+import '../services/locale_service.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../services/auth_service.dart';
@@ -27,6 +28,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
   List<TbaEvent> _events = [];
   TbaEvent? _event;
   List<TbaMatch> _matches = [];
+
   /// Assigned matches of the chosen member: match key -> assignment.
   Map<String, MatchAssignment> _assigned = {};
 
@@ -94,7 +96,8 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
     }
     // Leader-made competitions (generated quals) can be assigned too.
     final known = events.map((e) => e.key).toSet();
-    for (final competition in await CompetitionRepository.customCompetitions()) {
+    for (final competition
+        in await CompetitionRepository.customCompetitions()) {
       if (known.add(competition.id)) {
         events = [
           ...events,
@@ -165,9 +168,8 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
       '${assignment.competitionId}_${assignment.matchLevel}_'
       '${assignment.setNumber}_${assignment.matchNumber}';
 
-  String get _effectiveKind => _member?.role == UserRole.strategy
-      ? _kind
-      : MatchAssignment.scouting;
+  String get _effectiveKind =>
+      _member?.role == UserRole.strategy ? _kind : MatchAssignment.scouting;
 
   MatchAssignment _asAssignment(TbaEvent event, TbaMatch match, int team) =>
       MatchAssignment(
@@ -288,8 +290,8 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
               TextField(
                 controller: _password,
                 obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Current password',
+                decoration: InputDecoration(
+                  labelText: LocaleService.instance.text('Current password'),
                 ),
               ),
               const SizedBox(height: 10),
@@ -301,23 +303,24 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
               TextField(
                 controller: _scouterCode,
                 obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'New Scouter code',
+                decoration: InputDecoration(
+                  labelText: LocaleService.instance.text('New Scouter code'),
                 ),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _strategyCode,
                 obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'New Strategy code',
+                decoration: InputDecoration(
+                  labelText: LocaleService.instance.text('New Strategy code'),
                 ),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _leaderCode,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'New Leader code'),
+                decoration: InputDecoration(
+                    labelText: LocaleService.instance.text('New Leader code')),
               ),
               const SizedBox(height: 14),
               ElevatedButton(
@@ -350,7 +353,8 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
           DropdownButtonFormField<TeamMember>(
             initialValue: _member,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Team member'),
+            decoration: InputDecoration(
+                labelText: LocaleService.instance.text('Team member')),
             items: _members
                 .map(
                   (member) => DropdownMenuItem(
@@ -388,7 +392,8 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
               child: DropdownButtonFormField<TbaEvent>(
                 initialValue: _event,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Event'),
+                decoration: InputDecoration(
+                    labelText: LocaleService.instance.text('Event')),
                 items: _events
                     .map(
                       (event) => DropdownMenuItem(
@@ -434,13 +439,17 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
               segments: const [
                 ButtonSegment(
                   value: MatchAssignment.scouting,
-                  icon: Icon(Icons.sports_score_rounded),
-                  label: Text('Match scouting'),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Match scouting', maxLines: 1),
+                  ),
                 ),
                 ButtonSegment(
                   value: MatchAssignment.superScouting,
-                  icon: Icon(Icons.assignment_ind_rounded),
-                  label: Text('Super Scouting'),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Super Scouting', maxLines: 1),
+                  ),
                 ),
               ],
               selected: {_kind},
@@ -473,7 +482,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
               width: 44,
               child: Text(
                 label,
-                style: TextStyle(color: color, fontWeight: FontWeight.w900),
+                style: TextStyle(color: color, fontWeight: FontWeight.w700),
               ),
             ),
             for (final team in teams)
@@ -484,7 +493,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
                 selectedColor: color,
                 side: BorderSide(color: color),
                 labelStyle: TextStyle(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                   color: assigned == team ? Colors.white : color,
                 ),
                 onSelected: (_) => _toggleTeam(match, team),
@@ -502,7 +511,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
               if (current != null)
@@ -514,7 +523,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
                       : 'Assigned (no robot)',
                   style: const TextStyle(
                     color: Elysium.success,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
             ],

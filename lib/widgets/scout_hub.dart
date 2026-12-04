@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart' hide Text;
 
 import '../models/team_model.dart';
+import '../services/app_navigation.dart';
 import '../screens/scouter_home_screen.dart';
 import '../theme/elysium_theme.dart';
 import 'app_back.dart';
 import 'entry_detail_dialog.dart';
 import 'event_bar.dart';
-import 'localized_text.dart';
+import 'form_blocks.dart';
 import 'pit_scouting_form.dart';
 import 'super_scouting_page.dart';
 import 'team_picker.dart';
@@ -38,12 +39,28 @@ class _ScoutHubState extends State<ScoutHub> {
   void initState() {
     super.initState();
     FormFocus.instance.addListener(_refresh);
+    AppNavigation.scoutRequest.addListener(_onScoutRequest);
+    _onScoutRequest();
   }
 
   @override
   void dispose() {
     FormFocus.instance.removeListener(_refresh);
+    AppNavigation.scoutRequest.removeListener(_onScoutRequest);
     super.dispose();
+  }
+
+  /// "Start scouting" from the match reminder: show the right form type (the
+  /// page itself opens the match).
+  void _onScoutRequest() {
+    final request = AppNavigation.scoutRequest.value;
+    if (request == null || !mounted) return;
+    final kind = request.isSuper ? ScoutKind.superScouting : ScoutKind.match;
+    if (!widget.kinds.contains(kind) || kind == _kind) return;
+    setState(() {
+      _kind = kind;
+      _visited.add(kind);
+    });
   }
 
   void _refresh() {
@@ -54,12 +71,6 @@ class _ScoutHubState extends State<ScoutHub> {
         ScoutKind.match => 'Match',
         ScoutKind.superScouting => 'Super',
         ScoutKind.pit => 'Pit',
-      };
-
-  static IconData _icon(ScoutKind kind) => switch (kind) {
-        ScoutKind.match => Icons.sports_score_rounded,
-        ScoutKind.superScouting => Icons.assignment_ind_rounded,
-        ScoutKind.pit => Icons.handyman_rounded,
       };
 
   Widget _page(ScoutKind kind) => WithCurrentEvent(
@@ -82,31 +93,13 @@ class _ScoutHubState extends State<ScoutHub> {
     return Column(
       children: [
         if (showSwitch)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<ScoutKind>(
-                showSelectedIcon: false,
-                segments: [
-                  for (final kind in kinds)
-                    ButtonSegment(
-                      value: kind,
-                      icon: Icon(_icon(kind)),
-                      // One line on narrow phones (shrinks instead of wrapping).
-                      label: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(_label(kind), maxLines: 1),
-                      ),
-                    ),
-                ],
-                selected: {_kind},
-                onSelectionChanged: (s) => setState(() {
-                  _kind = s.first;
-                  _visited.add(_kind);
-                }),
-              ),
-            ),
+          TextTabs<ScoutKind>(
+            tabs: [for (final kind in kinds) (kind, _label(kind))],
+            selected: _kind,
+            onSelected: (kind) => setState(() {
+              _kind = kind;
+              _visited.add(kind);
+            }),
           ),
         Expanded(
           child: IndexedStack(

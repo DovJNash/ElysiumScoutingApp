@@ -29,7 +29,7 @@ class FieldDiagramPicker extends StatelessWidget {
         children: [
           Text(
             LocaleService.instance.text(title),
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
           AspectRatio(
@@ -38,7 +38,7 @@ class FieldDiagramPicker extends StatelessWidget {
               builder: (context, constraints) {
                 final size = constraints.biggest;
                 return ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(4),
                   child: Stack(
                     children: [
                       Positioned.fill(
@@ -92,7 +92,7 @@ class FieldDiagramPicker extends StatelessWidget {
                   : 'Tap the robot starting location in the blue alliance zone.',
             ),
             style: TextStyle(
-              color: dark ? const Color(0xFFB4C4D9) : Elysium.muted,
+              color: dark ? Elysium.darkMuted : Elysium.muted,
               fontSize: 12,
             ),
           ),
@@ -104,7 +104,7 @@ class FieldDiagramPicker extends StatelessWidget {
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Elysium.primary,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -143,7 +143,7 @@ class FieldDiagramPicker extends StatelessWidget {
                 style: TextStyle(
                   color: selected ? Colors.white : Colors.white70,
                   fontSize: constraints.maxWidth < 55 ? 7 : 9,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

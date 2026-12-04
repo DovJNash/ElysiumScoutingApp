@@ -1,0 +1,201 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../models/team_model.dart';
+import 'auth_service.dart';
+import 'current_event.dart';
+import 'data_repository.dart';
+import 'match_assignment_service.dart';
+import 'nexus_service.dart';
+import 'schedule_service.dart';
+import 'tba_service.dart';
+
+/// A match assigned to this account that is starting now.
+class MatchReminder {
+  final MatchAssignment assignment;
+  final CompetitionInfo competition;
+
+  /// "Qualification 12".
+  final String matchTitle;
+
+  /// When the match should start (Nexus estimate, else the TBA schedule).
+  final DateTime? startsAt;
+
+  const MatchReminder({
+    required this.assignment,
+    required this.competition,
+    required this.matchTitle,
+    this.startsAt,
+  });
+
+  String get key => _keyOf(assignment);
+}
+
+String _keyOf(MatchAssignment a) =>
+    '${a.competitionId}|${a.kind}|${a.matchLevel}|${a.setNumber}|'
+    '${a.matchNumber}|${a.teamNumber}';
+
+/// Watches the match schedule (live from Nexus when the event uses it, else
+/// The Blue Alliance) and tells the app when a match assigned to this
+/// account is about to start, so the scouter is asked to begin scouting it.
+class MatchReminderService extends ChangeNotifier {
+  MatchReminderService._();
+  static final instance = MatchReminderService._();
+
+  /// How long before the start the scouter is asked, and until when after it.
+  static const before = Duration(minutes: 2);
+  static const after = Duration(minutes: 4);
+
+  Timer? _timer;
+  MatchReminder? _due;
+  final Set<String> _handled = {};
+  List<MatchAssignment> _assignments = [];
+  DateTime? _assignmentsAt;
+  List<TbaMatch> _schedule = [];
+  String? _scheduleEvent;
+  DateTime? _scheduleAt;
+  bool _checking = false;
+
+  /// The match to start now (null: nothing to do).
+  MatchReminder? get due => _due;
+
+  void start() {
+    if (_timer != null) return;
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => check());
+    check();
+  }
+
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+    _due = null;
+    _handled.clear();
+    _assignments = [];
+    _assignmentsAt = null;
+    _schedule = [];
+    _scheduleEvent = null;
+    _scheduleAt = null;
+  }
+
+  /// The scouter answered the reminder (start or later): do not ask again.
+  void dismiss(MatchReminder reminder) {
+    _handled.add(reminder.key);
+    if (_due?.key == reminder.key) {
+      _due = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> check() async {
+    if (_checking) return;
+    _checking = true;
+    try {
+      final next = await _find();
+      if (next?.key != _due?.key) {
+        _due = next;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Offline or no schedule: try again on the next tick.
+    } finally {
+      _checking = false;
+    }
+  }
+
+  Future<MatchReminder?> _find() async {
+    final user = AuthService.instance.currentUser;
+    final event = CurrentEvent.instance.competition;
+    if (user == null || event == null) return null;
+
+    final now = DateTime.now();
+    if (_assignmentsAt == null ||
+        now.difference(_assignmentsAt!) > const Duration(minutes: 2)) {
+      _assignments =
+          await MatchAssignmentService.instance.loadMine(refresh: true);
+      _assignmentsAt = now;
+    }
+    final mine = _assignments
+        .where((a) => a.competitionId == event.id && !_handled.contains(_keyOf(a)))
+        .toList();
+    if (mine.isEmpty) return null;
+
+    if (_scheduleEvent != event.id ||
+        _scheduleAt == null ||
+        now.difference(_scheduleAt!) > const Duration(minutes: 5)) {
+      try {
+        _schedule = await ScheduleService.instance.matchesFor(event.id);
+      } catch (_) {
+        _schedule = await ScheduleService.instance.cachedMatchesFor(event.id);
+      }
+      _scheduleEvent = event.id;
+      _scheduleAt = now;
+    }
+    final schedule = _schedule;
+    final live = await NexusService.instance.matchesFor(event.id);
+
+    MatchReminder? best;
+    for (final a in mine) {
+      if (_alreadyScouted(a, user.id)) continue;
+      NexusMatch? nexus;
+      for (final m in live ?? const <NexusMatch>[]) {
+        if (m.matches(a.matchLevel, a.setNumber, a.matchNumber)) nexus = m;
+      }
+      TbaMatch? tba;
+      for (final m in schedule) {
+        if (m.matchLevel == a.matchLevel &&
+            m.setNumber == a.setNumber &&
+            m.matchNumber == a.matchNumber) {
+          tba = m;
+        }
+      }
+      final startsAt = nexus?.estimatedStartTime ?? tba?.scheduledAt;
+      final dueNow = nexus?.isOnFieldOrDeck == true ||
+          (startsAt != null &&
+              !now.isBefore(startsAt.subtract(before)) &&
+              now.isBefore(startsAt.add(after)));
+      if (!dueNow) continue;
+      final reminder = MatchReminder(
+        assignment: a,
+        competition: event,
+        matchTitle: tba?.title ??
+            (a.matchLevel == 'qm'
+                ? 'Qualification ${a.matchNumber}'
+                : '${a.matchLevel.toUpperCase()} ${a.setNumber}-${a.matchNumber}'),
+        startsAt: startsAt,
+      );
+      if (best == null ||
+          (startsAt != null &&
+              (best.startsAt == null || startsAt.isBefore(best.startsAt!)))) {
+        best = reminder;
+      }
+    }
+    return best;
+  }
+
+  bool _alreadyScouted(MatchAssignment a, String userId) {
+    final repo = DataRepository.instance;
+    if (a.isSuper) {
+      return repo.superScouting.any(
+        (e) =>
+            e.scouterId == userId &&
+            e.competition == a.competitionId &&
+            (!a.hasTeam || e.teamNum == a.teamNumber) &&
+            e.isForMatch(
+              matchLevel: a.matchLevel,
+              matchSet: a.setNumber,
+              matchNumber: a.matchNumber,
+            ),
+      );
+    }
+    return repo.scouting.any(
+      (e) =>
+          e.scouterId == userId &&
+          e.competition == a.competitionId &&
+          e.matchNum == a.matchNumber &&
+          e.matchLevel == a.matchLevel &&
+          e.matchSet == a.setNumber &&
+          (!a.hasTeam || e.teamNum == a.teamNumber),
+    );
+  }
+}

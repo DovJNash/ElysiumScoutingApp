@@ -9,6 +9,7 @@ class Text extends material.StatelessWidget {
   final material.TextOverflow? overflow;
   final int? maxLines;
   final bool? softWrap;
+  final material.TextDirection? textDirection;
 
   const Text(
     this.data, {
@@ -18,10 +19,12 @@ class Text extends material.StatelessWidget {
     this.overflow,
     this.maxLines,
     this.softWrap,
+    this.textDirection,
   });
 
   @override
-  material.Widget build(material.BuildContext context) => material.ListenableBuilder(
+  material.Widget build(material.BuildContext context) =>
+      material.ListenableBuilder(
         listenable: LocaleService.instance,
         builder: (context, _) => material.Text(
           LocaleService.instance.text(data),
@@ -30,6 +33,7 @@ class Text extends material.StatelessWidget {
           overflow: overflow,
           maxLines: maxLines,
           softWrap: softWrap,
+          textDirection: textDirection,
         ),
       );
 }

@@ -117,5 +117,4 @@ class DataRepository extends ChangeNotifier {
     superScouting = ss;
     notifyListeners();
   }
-
 }

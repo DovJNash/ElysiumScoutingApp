@@ -76,7 +76,8 @@ class CompetitionActions {
       return;
     } catch (error) {
       if (!_isOffline(error)) {
-        _tell(messenger, 'Could not create the competition: ${_errorText(error)}');
+        _tell(messenger,
+            'Could not create the competition: ${_errorText(error)}');
         return;
       }
       CompetitionRepository.addCompetition(competition);
@@ -137,7 +138,8 @@ class CompetitionActions {
         }
       }
     } catch (error) {
-      _tell(messenger, 'Could not update the competition: ${_errorText(error)}');
+      _tell(
+          messenger, 'Could not update the competition: ${_errorText(error)}');
       return;
     }
     CurrentEvent.instance.upsert(updated);
@@ -162,7 +164,8 @@ class CompetitionActions {
         id: comp.id,
       );
     } catch (error) {
-      _tell(messenger, 'Could not delete the competition: ${_errorText(error)}');
+      _tell(
+          messenger, 'Could not delete the competition: ${_errorText(error)}');
       return;
     }
     CurrentEvent.instance.remove(comp.id);

@@ -9,6 +9,7 @@ import '../services/auth_service.dart';
 import '../services/locale_service.dart';
 import '../services/pit_scouting_service.dart';
 import '../theme/elysium_theme.dart';
+import 'form_blocks.dart';
 import 'localized_text.dart';
 import 'team_picker.dart';
 
@@ -62,9 +63,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
   }
 
   Map<String, String> _answers() => {
-        // A switch that was never touched is "No".
-        for (final field in PitScoutingV5Config.fields)
-          if (field.kind == PitFieldKind.toggle) field.key: 'No',
+        // Every question is optional: one that was skipped stays empty.
         ..._choices,
         for (final entry in _controllers.entries) entry.key: entry.value.text,
       };
@@ -88,13 +87,25 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
       }
     }
     setState(
-      () => _choices[field.key] =
-          field.options.where(picked.contains).join(', '),
+      () =>
+          _choices[field.key] = field.options.where(picked.contains).join(', '),
     );
   }
 
   Future<void> _submit() async {
     if (_submitting) return;
+    final missing = PitScoutingV5Config.fields.where(
+      (field) =>
+          field.required &&
+          PitScoutingEntry.isAsked(field, _answers()) &&
+          (_answers()[field.key] ?? '').trim().isEmpty,
+    );
+    if (missing.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_label(missing.first))),
+      );
+      return;
+    }
     setState(() => _submitting = true);
     final user = AuthService.instance.currentUser!;
     final answers = _answers();
@@ -156,7 +167,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
               Expanded(
                 child: Text(
                   'Pit scouting • Team ${widget.team.number}',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
             ],
@@ -190,13 +201,25 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
     );
   }
 
+  /// A follow-up question names the answer it asks about, e.g.
+  /// "Double: what kind exactly?".
+  String _label(PitScoutingFieldSchema field) {
+    final t = LocaleService.instance.text;
+    final key = field.showWhenKey;
+    if (key == null || field.showWhenValue != null) return t(field.label);
+    final answer = _choices[key] ?? '';
+    return answer.isEmpty ? t(field.label) : '${t(answer)}: ${t(field.label)}';
+  }
+
   Widget _fieldWidget(PitScoutingFieldSchema field) {
     switch (field.kind) {
       case PitFieldKind.single:
         return _choiceCard(
           field,
           selected: (option) => _choices[field.key] == option,
-          onTap: (option) => setState(() => _choices[field.key] = option),
+          // Tapping the chosen answer again clears it.
+          onTap: (option) => setState(() => _choices[field.key] =
+              _choices[field.key] == option ? '' : option),
         );
       case PitFieldKind.multi:
         return _choiceCard(
@@ -206,18 +229,15 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
           hint: 'Select all that apply.',
         );
       case PitFieldKind.toggle:
-        return ElysiumCard(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          child: SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              field.label,
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-            value: _choices[field.key] == 'Yes',
-            onChanged: (on) =>
-                setState(() => _choices[field.key] = on ? 'Yes' : 'No'),
-          ),
+        final answer = _choices[field.key];
+        // Tapping the chosen answer again clears it.
+        return YesNoBlocks(
+          title: field.label,
+          value: answer == null || answer.isEmpty ? null : answer == 'Yes',
+          onChanged: (yes) => setState(() {
+            final picked = yes ? 'Yes' : 'No';
+            _choices[field.key] = _choices[field.key] == picked ? '' : picked;
+          }),
         );
       case PitFieldKind.number:
         return TextField(
@@ -233,7 +253,8 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
           controller: _controllers[field.key],
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
-            labelText: LocaleService.instance.text(field.label),
+            labelText: _label(field),
+            hintMaxLines: 3,
             hintText: LocaleService.instance.text(field.hint),
           ),
         );
@@ -244,6 +265,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
             labelText: LocaleService.instance.text(field.label),
+            hintMaxLines: 3,
             hintText: LocaleService.instance.text(field.hint),
             alignLabelWithHint: true,
           ),
@@ -266,7 +288,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
         children: [
           Text(
             field.label,
-            style: const TextStyle(fontWeight: FontWeight.w800),
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           if (hint != null) ...[
             const SizedBox(height: 2),
@@ -286,8 +308,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
                   selected: selected(option),
                   showCheckmark: false,
                   selectedColor: theme.colorScheme.primary,
-                  backgroundColor:
-                      dark ? const Color(0xFF243A56) : Elysium.surface2,
+                  backgroundColor: dark ? Elysium.darkRaised : Elysium.surface2,
                   labelStyle: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: selected(option)

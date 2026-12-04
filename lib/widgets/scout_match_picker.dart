@@ -1,3 +1,4 @@
+import '../services/locale_service.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
@@ -131,7 +132,7 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
         children: [
           if (onBack != null)
             IconButton(
-              tooltip: 'Back',
+              tooltip: LocaleService.instance.text('Back'),
               onPressed: onBack,
               icon: const Icon(Icons.arrow_back_rounded),
             ),
@@ -151,16 +152,20 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _backRow(
-            widget.competition.name,
-            'Choose the match you are watching',
-            widget.onBack,
-          ),
-          if (widget.header != null) ...[
-            const SizedBox(height: 8),
-            widget.header!,
+          // The event is already in the bar above; only show a title when
+          // there is somewhere to go back to.
+          if (widget.onBack != null) ...[
+            _backRow(
+              widget.competition.name,
+              'Choose the match you are watching',
+              widget.onBack,
+            ),
+            const SizedBox(height: 10),
           ],
-          const SizedBox(height: 10),
+          if (widget.header != null) ...[
+            widget.header!,
+            const SizedBox(height: 10),
+          ],
           if (_matches.isEmpty) ...[
             const ElysiumCard(
               padding: EdgeInsets.all(16),
@@ -181,11 +186,12 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
               onChanged: (v) => setState(() => _query = v.trim()),
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search_rounded),
-                labelText: 'Find a match or team number',
+                labelText:
+                    LocaleService.instance.text('Find a match or team number'),
                 suffixIcon: _query.isEmpty
                     ? null
                     : IconButton(
-                        tooltip: 'Clear',
+                        tooltip: LocaleService.instance.text('Clear'),
                         icon: const Icon(Icons.close_rounded),
                         onPressed: () => setState(() {
                           _search.clear();
@@ -203,15 +209,25 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
               title: const Text('Hide matches I already scouted'),
             ),
             if (shown.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(
                   'No matches match your search.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Elysium.muted),
+                  style: TextStyle(color: Elysium.mutedOf(context)),
                 ),
               ),
-            for (final m in shown) _matchTile(m),
+            if (shown.isNotEmpty)
+              ElysiumCard(
+                child: Column(
+                  children: [
+                    for (var i = 0; i < shown.length; i++) ...[
+                      if (i > 0) const Divider(),
+                      _matchTile(shown[i]),
+                    ],
+                  ],
+                ),
+              ),
           ],
           const SizedBox(height: 8),
           Center(
@@ -240,57 +256,42 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
   Widget _upNextCard(TbaMatch match) => ElysiumCard(
         borderColor: Elysium.primary,
         child: ListTile(
-          leading: const Icon(
-            Icons.skip_next_rounded,
-            color: Elysium.primary,
-            size: 32,
-          ),
           title: Text(
             'Up next: ${match.title}',
-            style: const TextStyle(fontWeight: FontWeight.w900),
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              color: Elysium.primary,
+            ),
           ),
-          subtitle: const Text('The match after the last one you scouted'),
-          trailing: const Icon(Icons.chevron_right_rounded),
+          trailing:
+              const Icon(Icons.arrow_forward_rounded, color: Elysium.primary),
           onTap: () => setState(() => _match = match),
         ),
       );
 
   Widget _matchTile(TbaMatch match) {
     final done = _doneIn(match);
-    return ElysiumCard(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        title: Text(
-          match.title,
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
-        subtitle: AllianceText(
-          red: match.redTeams,
-          blue: match.blueTeams,
-          surrogates: match.surrogateTeams,
-        ),
-        trailing: done.isEmpty
-            ? const Icon(Icons.chevron_right_rounded)
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.check_circle_rounded,
-                    color: Elysium.success,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    done.length == 1 ? 'Scouted' : '${done.length} scouted',
-                    style: const TextStyle(
-                      color: Elysium.success,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-        onTap: () => setState(() => _match = match),
+    return ListTile(
+      title: Text(
+        match.title,
+        style: const TextStyle(fontWeight: FontWeight.w600),
       ),
+      subtitle: AllianceText(
+        red: match.redTeams,
+        blue: match.blueTeams,
+        surrogates: match.surrogateTeams,
+      ),
+      trailing: done.isEmpty
+          ? null
+          : Text(
+              done.length == 1 ? 'Scouted' : '${done.length} scouted',
+              style: const TextStyle(
+                color: Elysium.success,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+      onTap: () => setState(() => _match = match),
     );
   }
 
@@ -303,26 +304,17 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
         if (scouted) 'You already scouted this robot',
         if (match.surrogateTeams.contains(number)) 'Surrogate',
       ];
-      return ElysiumCard(
-        margin: const EdgeInsets.only(bottom: 8),
-        child: ListTile(
-          shape: RoundedRectangleBorder(
-            side: BorderSide(color: color),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          leading: TeamLogo(team: team, size: 36),
-          title: Text(
-            '${team.number}  ${team.name}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-          subtitle: notes.isEmpty ? null : Text(notes.join(' • ')),
-          trailing: scouted
-              ? const Icon(Icons.check_circle_rounded, color: Elysium.success)
-              : const Icon(Icons.chevron_right_rounded),
-          onTap: () => widget.onPick(match, team),
+      return ListTile(
+        leading: TeamLogo(team: team, size: 36),
+        title: Text(
+          '${team.number}  ${team.name}',
+          style: const TextStyle(fontWeight: FontWeight.w600),
         ),
+        subtitle: notes.isEmpty ? null : Text(notes.join(' • ')),
+        trailing: scouted
+            ? const Icon(Icons.check_rounded, color: Elysium.success)
+            : null,
+        onTap: () => widget.onPick(match, team),
       );
     }
 
@@ -331,10 +323,20 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
           children: [
             Text(
               label,
-              style: TextStyle(color: color, fontWeight: FontWeight.w900),
+              style: TextStyle(color: color, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
-            for (final number in numbers) robot(number, color),
+            ElysiumCard(
+              borderColor: color.fade(0.45),
+              child: Column(
+                children: [
+                  for (var i = 0; i < numbers.length; i++) ...[
+                    if (i > 0) const Divider(),
+                    robot(numbers[i], color),
+                  ],
+                ],
+              ),
+            ),
           ],
         );
 
@@ -351,7 +353,7 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
           ),
           const SizedBox(height: 10),
           alliance('Red alliance', match.redTeams, const Color(0xFFD32F2F)),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           alliance('Blue alliance', match.blueTeams, const Color(0xFF1E5BD8)),
         ],
       ),

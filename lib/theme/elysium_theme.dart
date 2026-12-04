@@ -11,30 +11,49 @@ extension ColorAlpha on Color {
 
 /// ONE place for the whole look & feel.
 ///
-/// Elysium 1937 brand: the logo's electric blue (#0164CC) on clean white, with
-/// deep navy for text. To tweak the brand colors change only this class.
+/// V1.2.4: a plain, team-made look. Rubik font, a solid blue top bar with
+/// text tabs, white pages, grey lines, square-ish corners, and big flat
+/// colored blocks in the forms.
 class Elysium {
   // Brand
   static const Color primary = Color(0xFF0164CC); // logo blue
-  static const Color primaryDark = Color(0xFF0A3D82);
-  static const Color accent = Color(0xFF0891D1); // sky blue (2nd series)
-  static const Color navy = Color(0xFF0B1F3F);
+  static const Color primaryDark = Color(0xFF0A4A99);
+  static const Color accent = Color(0xFF0891D1); // second chart series
+  static const Color navy = Color(0xFF1E2532); // ink (Leader color)
 
-  // Surfaces
-  static const Color bg = Color(0xFFF2F6FC);
+  // Surfaces (light)
+  static const Color bg = Color(0xFFF3F4F6);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color surface2 = Color(0xFFE6EEFA);
-  static const Color border = Color(0xFFD2DEF0);
+  static const Color surface2 = Color(0xFFE6E8EC);
+  static const Color border = Color(0xFFD5D8DE);
 
-  // Text
-  static const Color text = navy;
-  static const Color muted = Color(0xFF5C6E8A);
+  // Text (light)
+  static const Color text = Color(0xFF1A1C20);
+  static const Color muted = Color(0xFF61666E);
+
+  // Dark mode
+  static const Color darkBg = Color(0xFF121315);
+  static const Color darkSurface = Color(0xFF1B1C1F);
+  static const Color darkRaised = Color(0xFF25272B);
+  static const Color darkBorder = Color(0xFF36383D);
+  static const Color darkLine = Color(0xFF55585F);
+  static const Color darkText = Color(0xFFEDEDEA);
+  static const Color darkMuted = Color(0xFFA5A8AE);
+  static const Color darkPrimary = Color(0xFF6EA8F5);
+  static const Color darkPrimarySoft = Color(0xFF9CC3F7);
+  static const Color darkOnPrimary = Color(0xFF07172E);
 
   // Status
-  static const Color success = Color(0xFF15803D);
-  static const Color warning = Color(0xFFD97706);
-  static const Color danger = Color(0xFFDC2626);
-  static const Color info = Color(0xFF0284C7);
+  static const Color success = Color(0xFF2E9E4F);
+  static const Color warning = Color(0xFFC26A06);
+  static const Color danger = Color(0xFFD64545);
+  static const Color info = Color(0xFF0B6FB8);
+
+  /// Corner radius for boxes, buttons and fields.
+  static const double radius = 4;
+
+  /// Shown in the account menu and on the welcome screen.
+  static const String version = '1.3.0';
 
   static const String iconAsset = 'assets/images/elysium_icon.png';
   static const String iconWhiteAsset = 'assets/images/elysium_icon_white.png';
@@ -43,7 +62,11 @@ class Elysium {
 
   /// Readable text/icon color on top of [c].
   static Color onColor(Color c) =>
-      c.computeLuminance() > 0.55 ? navy : Colors.white;
+      c.computeLuminance() > 0.55 ? text : Colors.white;
+
+  /// Muted text color for the current brightness.
+  static Color mutedOf(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? darkMuted : muted;
 
   static Color roleColor(String role) {
     switch (role) {
@@ -56,270 +79,198 @@ class Elysium {
     }
   }
 
-  static ThemeData theme() => _polish(
-        _lightBase(),
+  static ThemeData theme() => _build(
+        brightness: Brightness.light,
         primary: primary,
         onPrimary: Colors.white,
+        secondary: accent,
+        background: bg,
         surface: surface,
-        muted: muted,
+        raised: surface2,
         border: border,
+        text: text,
+        muted: muted,
+        error: danger,
       );
 
-  static ThemeData _lightBase() {
-    const scheme = ColorScheme.light(
+  static ThemeData darkTheme() => _build(
+        brightness: Brightness.dark,
+        primary: darkPrimary,
+        onPrimary: darkOnPrimary,
+        secondary: const Color(0xFF5CC0E8),
+        background: darkBg,
+        surface: darkSurface,
+        raised: darkRaised,
+        border: darkBorder,
+        text: darkText,
+        muted: darkMuted,
+        error: const Color(0xFFFF7A7A),
+      );
+
+  static ThemeData _build({
+    required Brightness brightness,
+    required Color primary,
+    required Color onPrimary,
+    required Color secondary,
+    required Color background,
+    required Color surface,
+    required Color raised,
+    required Color border,
+    required Color text,
+    required Color muted,
+    required Color error,
+  }) {
+    final dark = brightness == Brightness.dark;
+    final scheme = ColorScheme(
+      brightness: brightness,
       primary: primary,
-      onPrimary: Colors.white,
-      secondary: accent,
-      onSecondary: Colors.white,
+      onPrimary: onPrimary,
+      secondary: secondary,
+      onSecondary: onPrimary,
+      error: error,
+      onError: Colors.white,
       surface: surface,
       onSurface: text,
-      error: danger,
-      onError: Colors.white,
+      onSurfaceVariant: muted,
+      surfaceContainerLowest: surface,
+      surfaceContainerLow: surface,
+      surfaceContainer: raised,
+      surfaceContainerHigh: raised,
+      surfaceContainerHighest: raised,
       outline: border,
+      outlineVariant: border,
+      surfaceTint: Colors.transparent,
     );
-
+    final corner = BorderRadius.circular(radius);
+    final shape = RoundedRectangleBorder(borderRadius: corner);
     OutlineInputBorder outline(Color c, [double w = 1]) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: corner,
           borderSide: BorderSide(color: c, width: w),
         );
-
-    return ThemeData(
+    final base = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
+      fontFamily: 'Rubik',
+      brightness: brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: bg,
+      scaffoldBackgroundColor: background,
+      canvasColor: background,
       dividerColor: border,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: primary,
+      splashFactory: InkRipple.splashFactory,
+    );
+    final textTheme = base.textTheme.apply(bodyColor: text, displayColor: text);
+
+    return base.copyWith(
+      textTheme: textTheme.copyWith(
+        titleLarge: textTheme.titleLarge
+            ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.2),
+        titleMedium:
+            textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+        titleSmall: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
+      appBarTheme: AppBarTheme(
+        backgroundColor: dark ? darkSurface : Elysium.primary,
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
+        shape: dark ? Border(bottom: BorderSide(color: border)) : null,
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness: Brightness.light,
-          systemNavigationBarColor: bg,
+          statusBarBrightness: Brightness.dark,
+          systemNavigationBarColor: surface,
           systemNavigationBarDividerColor: border,
-          systemNavigationBarIconBrightness: Brightness.dark,
+          systemNavigationBarIconBrightness:
+              dark ? Brightness.light : Brightness.dark,
           systemNavigationBarContrastEnforced: false,
         ),
-        iconTheme: IconThemeData(color: Colors.white),
-        actionsIconTheme: IconThemeData(color: Colors.white),
-        titleTextStyle: TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.6,
+        iconTheme: const IconThemeData(color: Colors.white),
+        actionsIconTheme: const IconThemeData(color: Colors.white),
+        titleTextStyle: const TextStyle(
+          fontFamily: 'Rubik',
+          fontSize: 19,
+          fontWeight: FontWeight.w600,
           color: Colors.white,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: corner,
+          side: BorderSide(color: border),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface,
-        labelStyle: const TextStyle(color: muted),
-        hintStyle: TextStyle(color: muted.fade(0.65)),
+        labelStyle: TextStyle(color: muted),
+        hintStyle: TextStyle(color: muted.fade(0.7)),
+        prefixIconColor: muted,
+        suffixIconColor: muted,
         border: outline(border),
         enabledBorder: outline(border),
-        focusedBorder: outline(primary, 1.8),
+        focusedBorder: outline(primary, 1.6),
+        errorBorder: outline(error),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: primary,
+          foregroundColor: onPrimary,
+          minimumSize: const Size(64, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          shape: shape,
+        ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: surface2,
+          foregroundColor: onPrimary,
+          disabledBackgroundColor: raised,
           disabledForegroundColor: muted,
           elevation: 0,
-          textStyle: const TextStyle(fontWeight: FontWeight.w800),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          shadowColor: Colors.transparent,
+          minimumSize: const Size(64, 48),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          shape: shape,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: primary,
-          side: const BorderSide(color: primary),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          foregroundColor: text,
+          side: BorderSide(color: border),
+          minimumSize: const Size(64, 48),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          shape: shape,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: primary),
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: surface,
-        surfaceTintColor: Colors.transparent,
-      ),
-      snackBarTheme: SnackBarThemeData(
-        backgroundColor: navy,
-        contentTextStyle: const TextStyle(color: Colors.white),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      sliderTheme: SliderThemeData(
-        activeTrackColor: primary,
-        inactiveTrackColor: border,
-        thumbColor: primary,
-        overlayColor: primary.fade(0.15),
-        valueIndicatorColor: primaryDark,
-      ),
-      scrollbarTheme: ScrollbarThemeData(
-        thumbColor: WidgetStatePropertyAll(muted.fade(0.55)),
-        trackColor: WidgetStatePropertyAll(surface2.fade(0.6)),
-      ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: primary,
-        linearTrackColor: border,
-      ),
-    );
-  }
-
-  static ThemeData darkTheme() => _polish(
-        _darkBase(),
-        primary: const Color(0xFF66A9FF),
-        onPrimary: const Color(0xFF061A35),
-        surface: const Color(0xFF14243B),
-        muted: const Color(0xFFB4C4D9),
-        border: const Color(0xFF354B68),
-      );
-
-  static ThemeData _darkBase() {
-    const scheme = ColorScheme.dark(
-      primary: Color(0xFF66A9FF),
-      onPrimary: Color(0xFF061A35),
-      secondary: Color(0xFF5CC8F0),
-      onSecondary: Color(0xFF061A35),
-      surface: Color(0xFF14243B),
-      onSurface: Color(0xFFE7EFFB),
-      error: Color(0xFFFF7373),
-      onError: Color(0xFF2A0808),
-      outline: Color(0xFF354B68),
-    );
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme: scheme,
-      scaffoldBackgroundColor: const Color(0xFF0A1526),
-      dividerColor: const Color(0xFF354B68),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xFF10243E),
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: false,
-        iconTheme: IconThemeData(color: Colors.white),
-        actionsIconTheme: IconThemeData(color: Colors.white),
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-          systemNavigationBarColor: Color(0xFF0A1526),
-          systemNavigationBarDividerColor: Color(0xFF354B68),
-          systemNavigationBarIconBrightness: Brightness.light,
-          systemNavigationBarContrastEnforced: false,
+        style: TextButton.styleFrom(
+          foregroundColor: primary,
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+          shape: shape,
         ),
       ),
-      cardTheme: const CardThemeData(
-        color: Color(0xFF14243B),
-        surfaceTintColor: Colors.transparent,
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: const Color(0xFF14243B),
-        labelStyle: const TextStyle(color: Color(0xFFB4C4D9)),
-        hintStyle: TextStyle(color: const Color(0xFFB4C4D9).fade(0.65)),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF354B68)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF354B68)),
-        ),
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF66A9FF),
-          foregroundColor: const Color(0xFF061A35),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFF8DBEFF),
-          side: const BorderSide(color: Color(0xFF66A9FF)),
-        ),
-      ),
-      sliderTheme: const SliderThemeData(
-        activeTrackColor: Color(0xFF66A9FF),
-        inactiveTrackColor: Color(0xFF354B68),
-        thumbColor: Color(0xFF66A9FF),
-      ),
-      scrollbarTheme: ScrollbarThemeData(
-        thumbColor: WidgetStatePropertyAll(Color(0xFF526783)),
-        trackColor: WidgetStatePropertyAll(Color(0xFF14243B)),
-      ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: Color(0xFF66A9FF),
-        linearTrackColor: Color(0xFF354B68),
-      ),
-    );
-  }
-  /// Parts shared by the light and dark themes: navigation bar, switches,
-  /// buttons and sheets.
-  static ThemeData _polish(
-    ThemeData base, {
-    required Color primary,
-    required Color onPrimary,
-    required Color surface,
-    required Color muted,
-    required Color border,
-  }) {
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
-    return base.copyWith(
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 3,
-        height: 70,
-        indicatorColor: primary.fade(0.16),
-        iconTheme: WidgetStateProperty.resolveWith(
-          (states) => IconThemeData(
-            color: states.contains(WidgetState.selected) ? primary : muted,
-          ),
-        ),
-        labelTextStyle: WidgetStateProperty.resolveWith(
-          (states) => TextStyle(
-            fontSize: 12.5,
-            fontWeight: states.contains(WidgetState.selected)
-                ? FontWeight.w800
-                : FontWeight.w600,
-            color: states.contains(WidgetState.selected) ? primary : muted,
-          ),
-        ),
-      ),
-      navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: surface,
-        indicatorColor: primary.fade(0.16),
-        selectedIconTheme: IconThemeData(color: primary),
-        unselectedIconTheme: IconThemeData(color: muted),
-        selectedLabelTextStyle:
-            TextStyle(color: primary, fontWeight: FontWeight.w800),
-        unselectedLabelTextStyle:
-            TextStyle(color: muted, fontWeight: FontWeight.w600),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(shape: shape),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           visualDensity: VisualDensity.standard,
-          minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
+          minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+          shape: WidgetStatePropertyAll(shape),
           textStyle: const WidgetStatePropertyAll(
-            TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+            TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
           ),
           side: WidgetStatePropertyAll(BorderSide(color: border)),
           backgroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? primary
-                : surface,
+            (states) =>
+                states.contains(WidgetState.selected) ? primary : surface,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) =>
@@ -331,45 +282,113 @@ class Elysium {
           ),
         ),
       ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: primary,
-          foregroundColor: onPrimary,
-          minimumSize: const Size(64, 50),
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-          shape: shape,
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        height: 62,
+        indicatorColor: Colors.transparent,
+        overlayColor: WidgetStatePropertyAll(primary.fade(0.06)),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            size: 24,
+            color: states.contains(WidgetState.selected) ? primary : muted,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            fontSize: 12,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w700
+                : FontWeight.w500,
+            color: states.contains(WidgetState.selected) ? primary : muted,
+          ),
         ),
       ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: (base.elevatedButtonTheme.style ?? const ButtonStyle()).merge(
-          ElevatedButton.styleFrom(minimumSize: const Size(64, 48), shape: shape),
-        ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: surface,
+        indicatorColor: Colors.transparent,
+        selectedIconTheme: IconThemeData(color: primary),
+        unselectedIconTheme: IconThemeData(color: muted),
+        selectedLabelTextStyle:
+            TextStyle(color: primary, fontWeight: FontWeight.w700),
+        unselectedLabelTextStyle:
+            TextStyle(color: muted, fontWeight: FontWeight.w500),
       ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: (base.outlinedButtonTheme.style ?? const ButtonStyle()).merge(
-          OutlinedButton.styleFrom(minimumSize: const Size(64, 48), shape: shape),
-        ),
-      ),
-      bottomSheetTheme: base.bottomSheetTheme.copyWith(
+      bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
+        dragHandleColor: border,
+        dragHandleSize: const Size(36, 4),
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
         ),
       ),
-      listTileTheme: const ListTileThemeData(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(16)),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        titleTextStyle: TextStyle(
+          fontFamily: 'Rubik',
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          color: text,
         ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: corner,
+          side: BorderSide(color: border),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: dark ? raised : text,
+        contentTextStyle: TextStyle(color: dark ? text : Colors.white),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      ),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        side: BorderSide(color: border),
+      ),
+      switchTheme: SwitchThemeData(
+        trackOutlineColor: WidgetStatePropertyAll(border),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: primary,
+        inactiveTrackColor: border,
+        thumbColor: primary,
+        overlayColor: primary.fade(0.12),
+        valueIndicatorColor: dark ? raised : text,
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thumbColor: WidgetStatePropertyAll(muted.fade(0.5)),
+        trackColor: WidgetStatePropertyAll(raised.fade(0.6)),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: primary,
+        linearTrackColor: border,
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: muted,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: dark ? raised : text,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        textStyle: TextStyle(color: dark ? text : Colors.white, fontSize: 12),
       ),
     );
   }
 }
 
-/// Elysium mark. [wordmark] adds "ELYSIUM 1937 / SCOUTING SYSTEM" beside it.
-/// Use [onDark] = true on blue/dark backgrounds (white logo).
+/// Elysium mark. [wordmark] adds "ELYSIUM 1937 / Scouting" beside it.
+/// [onDark] forces the white logo; dark mode picks it on its own.
 class ElysiumLogo extends StatelessWidget {
   final double size;
   final bool wordmark;
@@ -384,9 +403,10 @@ class ElysiumLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = onDark ? Colors.white : Elysium.primary;
+    final white = onDark || Theme.of(context).brightness == Brightness.dark;
+    final fg = white ? Colors.white : Elysium.primary;
     final icon = Image.asset(
-      onDark ? Elysium.iconWhiteAsset : Elysium.iconAsset,
+      white ? Elysium.iconWhiteAsset : Elysium.iconAsset,
       height: size,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.high,
@@ -399,7 +419,7 @@ class ElysiumLogo extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         icon,
-        SizedBox(width: size * 0.3),
+        SizedBox(width: size * 0.28),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -407,19 +427,20 @@ class ElysiumLogo extends StatelessWidget {
             Text(
               'ELYSIUM 1937',
               style: TextStyle(
-                fontSize: size * 0.46,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 2,
-                color: onDark ? Colors.white : Elysium.navy,
+                fontSize: size * 0.44,
+                height: 1.1,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+                color: white ? Colors.white : Elysium.text,
               ),
             ),
             Text(
-              'SCOUTING SYSTEM',
+              'Scouting',
               style: TextStyle(
-                fontSize: size * 0.26,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 2.4,
-                color: onDark ? Colors.white70 : Elysium.primary,
+                fontSize: size * 0.34,
+                height: 1.15,
+                fontWeight: FontWeight.w500,
+                color: white ? Colors.white70 : Elysium.muted,
               ),
             ),
           ],
@@ -438,8 +459,9 @@ class ElysiumFullLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final white = onDark || Theme.of(context).brightness == Brightness.dark;
     return Image.asset(
-      onDark ? Elysium.fullWhiteAsset : Elysium.fullAsset,
+      white ? Elysium.fullWhiteAsset : Elysium.fullAsset,
       height: height,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.high,
@@ -449,7 +471,7 @@ class ElysiumFullLogo extends StatelessWidget {
   }
 }
 
-/// AppBar title: white rabbit + title text.
+/// AppBar title: small rabbit + title text.
 class ElysiumAppBarTitle extends StatelessWidget {
   final String title;
   const ElysiumAppBarTitle(this.title, {super.key});
@@ -458,15 +480,16 @@ class ElysiumAppBarTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const ElysiumLogo(size: 30, wordmark: false, onDark: true),
-        const SizedBox(width: 12),
+        const ElysiumLogo(size: 26, wordmark: false, onDark: true),
+        const SizedBox(width: 10),
         Expanded(child: Text(title, overflow: TextOverflow.ellipsis)),
       ],
     );
   }
 }
 
-/// Standard Elysium card (a real Material Card so ListTile splashes work).
+/// Standard box: white, thin border, small corners, no shadow
+/// (a real Material Card so ListTile splashes work).
 class ElysiumCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
@@ -489,13 +512,13 @@ class ElysiumCard extends StatelessWidget {
     return Card(
       margin: margin,
       elevation: 0,
-      color: color ?? (dark ? const Color(0xFF14243B) : Elysium.surface),
+      clipBehavior: Clip.antiAlias,
+      color: color ?? (dark ? Elysium.darkSurface : Elysium.surface),
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Elysium.radius),
         side: BorderSide(
-          color:
-              borderColor ?? (dark ? const Color(0xFF354B68) : Elysium.border),
+          color: borderColor ?? (dark ? Elysium.darkBorder : Elysium.border),
         ),
       ),
       child: padding == null ? child : Padding(padding: padding!, child: child),
@@ -503,6 +526,7 @@ class ElysiumCard extends StatelessWidget {
   }
 }
 
+/// A plain heading for a part of a screen, with an optional line under it.
 class SectionTitle extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -515,40 +539,21 @@ class SectionTitle extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 4,
-              height: 18,
-              decoration: BoxDecoration(
-                color: Elysium.primary,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.3,
-                  color: dark ? const Color(0xFFE7EFFB) : Elysium.navy,
-                ),
-              ),
-            ),
-          ],
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: dark ? Elysium.darkText : Elysium.text,
+          ),
         ),
         if (subtitle != null) ...[
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: Text(
-              subtitle!,
-              style: TextStyle(
-                fontSize: 12,
-                color: dark ? const Color(0xFFB4C4D9) : Elysium.muted,
-              ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: dark ? Elysium.darkMuted : Elysium.muted,
             ),
           ),
         ],

@@ -380,8 +380,8 @@ class AuthService extends ChangeNotifier {
   /// sign-in when the browser comes back to the app.
   Future<void> startGoogleListener() async {
     final prefs = await SharedPreferences.getInstance();
-    _googleNames = (prefs.getStringList(_googleAccountsKey) ?? const [])
-        .toSet();
+    _googleNames =
+        (prefs.getStringList(_googleAccountsKey) ?? const []).toSet();
     _authSub ??= _supabase.auth.onAuthStateChange.listen((state) {
       if (state.session != null &&
           (state.event == AuthChangeEvent.signedIn ||
@@ -402,8 +402,9 @@ class AuthService extends ChangeNotifier {
       await _supabase.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: kIsWeb ? Uri.base.origin : _googleRedirect,
-        authScreenLaunchMode:
-            kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication,
+        authScreenLaunchMode: kIsWeb
+            ? LaunchMode.platformDefault
+            : LaunchMode.externalApplication,
       );
     } catch (e) {
       await prefs.remove(_googlePendingKey);

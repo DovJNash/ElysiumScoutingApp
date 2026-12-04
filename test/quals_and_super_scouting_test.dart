@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frc_scouting_app/models/pit_scouting_entry.dart';
 
 import 'package:frc_scouting_app/models/scouting_form_config.dart';
 import 'package:frc_scouting_app/models/scouting_v4.dart';
@@ -241,5 +242,15 @@ void main() {
     };
     expect(byKey['shooterType'], PitFieldKind.single);
     expect(byKey['conveyance'], PitFieldKind.single);
+  });
+
+  test('pit asks what kind of shooter once a shooter type is picked', () {
+    final kind = PitScoutingV5Config.fields.firstWhere(
+      (f) => f.key == 'shooterKind',
+    );
+    expect(kind.required, isFalse);
+    expect(PitScoutingEntry.isAsked(kind, {}), isFalse);
+    expect(PitScoutingEntry.isAsked(kind, {'shooterType': 'Double'}), isTrue);
+    expect(PitScoutingEntry.isAsked(kind, {'shooterType': 'Turret'}), isTrue);
   });
 }

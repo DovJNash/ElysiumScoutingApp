@@ -35,7 +35,7 @@ class _TbaRefreshButtonState extends State<TbaRefreshButton> {
           ),
         )
       : IconButton(
-          tooltip: 'Refresh TBA data',
+          tooltip: LocaleService.instance.text('Refresh TBA data'),
           onPressed: _refresh,
           icon: const Icon(Icons.sync_rounded),
         );

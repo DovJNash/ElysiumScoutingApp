@@ -29,20 +29,20 @@ class ResponsiveCounterPad extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final controlSurface =
-        dark ? const Color(0xFF243A56) : Elysium.surface2;
+    final controlSurface = dark ? Elysium.darkRaised : Elysium.surface2;
     return ElysiumCard(
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(label,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              style:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                flex: 3,
+                flex: 4,
                 child: SizedBox(
                   height: 56,
                   child: ElevatedButton(
@@ -51,37 +51,41 @@ class ResponsiveCounterPad extends StatelessWidget {
                       foregroundColor: Elysium.danger,
                     ),
                     onPressed: value > 0 ? () => _applyDelta(-1) : null,
-                    child: const Text('-1', style: TextStyle(fontSize: 22)),
+                    child: const Text('-1',
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(fontSize: 22)),
                   ),
                 ),
               ),
               Expanded(
-                flex: 4,
+                flex: 3,
                 child: Center(
                   child: Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
                       color: controlSurface,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(Elysium.radius),
                       border: Border.all(color: accentColor.fade(0.6)),
                     ),
-                    child: Text(
-                      '$value',
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w900,
-                        color: dark
-                            ? theme.colorScheme.onSurface
-                            : accentColor,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '$value',
+                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                          color:
+                              dark ? theme.colorScheme.onSurface : accentColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
               Expanded(
-                flex: 3,
+                flex: 4,
                 child: SizedBox(
                   height: 56,
                   child: ElevatedButton(
@@ -90,7 +94,9 @@ class ResponsiveCounterPad extends StatelessWidget {
                       foregroundColor: Elysium.onColor(accentColor),
                     ),
                     onPressed: () => _applyDelta(1),
-                    child: const Text('+1', style: TextStyle(fontSize: 22)),
+                    child: const Text('+1',
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(fontSize: 22)),
                   ),
                 ),
               ),
@@ -130,6 +136,7 @@ class ResponsiveCounterPad extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               '${delta > 0 ? '+' : ''}$delta',
+              textDirection: TextDirection.ltr,
               style: const TextStyle(fontSize: 14),
             ),
           ),

@@ -173,11 +173,9 @@ class CompetitionRepository {
         'p_team_numbers': competition.teams.map((t) => t.number).toList(),
       },
     ).timeout(const Duration(seconds: 20));
-    final createdBy = _custom
-            .where((c) => c.id == competition.id)
-            .firstOrNull
-            ?.createdBy ??
-        requesterId;
+    final createdBy =
+        _custom.where((c) => c.id == competition.id).firstOrNull?.createdBy ??
+            requesterId;
     addCompetition(
       CompetitionInfo(
         id: competition.id,
