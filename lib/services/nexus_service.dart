@@ -14,6 +14,10 @@ class NexusMatch {
   final String status;
   final DateTime? estimatedQueueTime;
   final DateTime? estimatedStartTime;
+  final DateTime? scheduledStartTime;
+
+  /// Best guess of the start: the estimate, else the published schedule.
+  DateTime? get startTime => estimatedStartTime ?? scheduledStartTime;
 
   const NexusMatch({
     required this.matchLevel,
@@ -23,9 +27,11 @@ class NexusMatch {
     required this.status,
     this.estimatedQueueTime,
     this.estimatedStartTime,
+    this.scheduledStartTime,
   });
 
-  /// The robots are about to play or playing.
+  /// The robots are about to play or playing. Nexus keeps "On field" on
+  /// matches that ended, so check [startTime] too.
   bool get isOnFieldOrDeck {
     final s = status.toLowerCase();
     return s.contains('on deck') || s.contains('on field');
@@ -71,6 +77,7 @@ class NexusMatch {
       status: (json['status'] ?? '').toString(),
       estimatedQueueTime: time('estimatedQueueTime'),
       estimatedStartTime: time('estimatedStartTime'),
+      scheduledStartTime: time('scheduledStartTime'),
     );
   }
 }
