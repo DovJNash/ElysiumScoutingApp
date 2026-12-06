@@ -248,5 +248,49 @@ void main() {
       expect(fullMatchTitle('qm', 1, 4), 'Qualification 4');
       expect(fullMatchTitle('sf', 2, 1), 'SF 2-1');
     });
+
+    test('TBA practice list is read as practice matches', () {
+      final list = TbaService.practiceMatches([
+        {
+          'key': '2026isios_pm2',
+          'event_key': '2026isios',
+          'comp_level': 'pm',
+          'set_number': 0,
+          'match_number': 2,
+          'time': 1796630400,
+          'alliances': {
+            'red': {
+              'team_keys': ['frc1937', 'frc7039', 'frc5951'],
+              'score': -1,
+            },
+            'blue': {
+              'team_keys': ['frc5990', 'frc10935', 'frc3339'],
+              'score': -1,
+            },
+          },
+        },
+        {
+          'key': '2026isios_pm1',
+          'event_key': '2026isios',
+          'match_number': 1,
+          'alliances': <String, dynamic>{},
+        },
+      ]);
+      expect(list.map((m) => m.matchLevel), ['pm', 'pm']);
+      expect(list.map((m) => m.setNumber), [1, 1]);
+      // The same match from Nexus is not listed twice.
+      final fromNexus = NexusMatch.fromJson({
+        'label': 'Practice 2',
+        'redTeams': ['1937', '7039', '5951'],
+        'blueTeams': ['5990', '10935', '3339'],
+      })!.toTbaMatch('2026isios');
+      expect(ScheduleService.mergeSchedule(list, [fromNexus]).length, 2);
+      expect(list.first.title, 'Practice 2');
+      expect(list.first.redTeams.first, 1937);
+      expect(list.first.redScore, isNull);
+      expect(list.first.scheduledAt, isNotNull);
+      final merged = ScheduleService.mergeSchedule(list, const []);
+      expect(merged.map((m) => m.matchNumber), [1, 2]);
+    });
   });
 }

@@ -547,6 +547,18 @@ class TbaService {
   Future<List<TbaTeam>> cachedIsraeliTeams({int year = 2027}) async =>
       (await _readCache('israeli_teams_$year')).map(TbaTeam.fromJson).toList();
 
+  /// Practice matches from TBA's practice list, read as level 'pm', set 1
+  /// (TBA sends set 0; Nexus practice matches and assignments use set 1).
+  static List<TbaMatch> practiceMatches(List<dynamic> raw) => [
+        for (final e in raw)
+          if (e is Map)
+            TbaMatch.fromJson({
+              ...Map<String, dynamic>.from(e),
+              'comp_level': 'pm',
+              'set_number': 1,
+            }),
+      ];
+
   Future<List<TbaMatch>> matchesAtEvent(String eventKey) async {
     final cached = await cachedMatches(eventKey);
     try {
@@ -554,6 +566,18 @@ class TbaService {
       final matches = (result as List)
           .map((e) => TbaMatch.fromJson(e as Map<String, dynamic>))
           .toList();
+      // TBA lists practice matches separately (not in the list above).
+      try {
+        final practice =
+            await _get('/event/$eventKey/matches/practice/simple');
+        if (practice is List) {
+          matches.addAll(practiceMatches(practice));
+        }
+      } catch (_) {
+        // Older server or no practice list: keep the practice matches
+        // saved before.
+        matches.addAll(cached.where((m) => m.matchLevel == 'pm'));
+      }
       if (matches.isEmpty && cached.isNotEmpty) return cached;
       matches.sort(TbaMatch.compareSchedule);
       await _cache(
