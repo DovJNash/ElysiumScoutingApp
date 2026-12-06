@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
@@ -12,10 +14,11 @@ import 'local_db_service.dart';
 /// step with the server and notifies listeners, so every dashboard also works
 /// offline with the last data it received.
 ///
-/// V1.4.5: the first download after the app starts (and one every few hours)
-/// takes every form of the team; the ones after it only ask for the forms
-/// that changed since, plus the ids of forms that were deleted. This keeps
-/// the server's data allowance (free plan) safe at events.
+/// V1.4.5: the first download on a phone (and one every 12 hours) takes
+/// every form of the team; the ones after it only ask for the forms that
+/// changed since, plus the ids of forms that were deleted. Where the
+/// downloads got to is saved, so restarting the app does not start over.
+/// This keeps the server's data allowance (free plan) safe at events.
 ///
 /// The form tables are private: rows come from the team_* database functions,
 /// which check the signed-in account and only return its own team's forms.
@@ -56,11 +59,99 @@ class DataRepository extends ChangeNotifier {
   /// it, so a form saved at the same moment as that download is never
   /// missed.
   static const Duration _overlap = Duration(seconds: 30);
-  static const Duration _fullPullEvery = Duration(hours: 6);
+  static const Duration _fullPullEvery = Duration(hours: 12);
+
+  static const String _prefsKey = 'forms_download_position_v1';
+  bool _restored = false;
 
   Future<void> start() async {
     await reload();
     unawaited(pullRemote());
+  }
+
+  /// Picks up where the downloads got to before the app was closed, if the
+  /// forms are still on this phone.
+  Future<void> _restorePosition() async {
+    if (_restored) return;
+    _restored = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_prefsKey);
+      if (raw == null) return;
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      final cursor = DateTime.tryParse('${m['cursor'] ?? ''}');
+      final lastFull = DateTime.tryParse('${m['lastFullPull'] ?? ''}');
+      final user = m['user'] as String?;
+      if (cursor == null || lastFull == null || user == null) return;
+      if (scouting.isEmpty && superScouting.isEmpty) return; // start over
+      _cursor = cursor;
+      _cursorUser = user;
+      _lastFullPull = lastFull;
+      _cursorMovedAt = DateTime.now(); // the first download overlaps a bit
+      _cursorSettled = false;
+    } catch (_) {
+      // Unreadable: the next download takes everything.
+    }
+  }
+
+  Future<void> _savePosition() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cursor = _cursor;
+      final lastFull = _lastFullPull;
+      if (cursor == null || lastFull == null || _cursorUser == null) {
+        await prefs.remove(_prefsKey);
+        return;
+      }
+      await prefs.setString(
+        _prefsKey,
+        jsonEncode({
+          'user': _cursorUser,
+          'cursor': cursor.toUtc().toIso8601String(),
+          'lastFullPull': lastFull.toUtc().toIso8601String(),
+        }),
+      );
+    } catch (_) {}
+  }
+
+  /// Every row a *_since function returns, ordered by (updated_at, ID). Each
+  /// page starts after the last row of the one before, so a form saved or
+  /// deleted while a big download runs never shifts a form out of it. The
+  /// server's own time text is sent back as it came, so no precision is
+  /// lost (the web keeps only milliseconds).
+  Future<List<Map<String, dynamic>>> _selectChanges(
+    String function,
+    ({String userId, String password}) account,
+    String? since,
+  ) async {
+    const page = 1000;
+    final all = <Map<String, dynamic>>[];
+    Object? afterAt;
+    Object? afterId;
+    while (true) {
+      final rows = List<Map<String, dynamic>>.from(
+        await _client
+            .rpc(
+              function,
+              params: {
+                'p_user_id': account.userId,
+                'p_password': account.password,
+                'p_since': since,
+                'p_after_at': afterAt,
+                'p_after_id': afterId,
+              },
+            )
+            .order('updated_at', ascending: true)
+            .order('ID', ascending: true)
+            .limit(page)
+            .timeout(_timeout) as List,
+      );
+      all.addAll(rows);
+      if (rows.length < page) break;
+      afterAt = rows.last['updated_at'];
+      afterId = rows.last['ID'];
+    }
+    return all;
   }
 
   /// Every row a team_* function returns, in pages so the 1000-row API limit
@@ -119,6 +210,7 @@ class DataRepository extends ChangeNotifier {
   Future<void> _pullOnce() async {
     final account = await AuthService.instance.credentials();
     if (account == null) return; // signed out: keep the cached data
+    await _restorePosition();
     if (_cursorUser != account.userId) {
       _cursor = null; // another account: start from a full download
       _cursorUser = account.userId;
@@ -190,10 +282,8 @@ class DataRepository extends ChangeNotifier {
       List<Map<String, dynamic>> ss;
       if (useSince) {
         try {
-          s = await _selectAll('team_scouting_since', account,
-              extra: {'p_since': null});
-          ss = await _selectAll('team_super_scouting_since', account,
-              extra: {'p_since': null});
+          s = await _selectChanges('team_scouting_since', account, null);
+          ss = await _selectChanges('team_super_scouting_since', account, null);
           _onlyFullPulls = false;
         } catch (e) {
           if (!_missingFunction(e)) rethrow;
@@ -220,6 +310,7 @@ class DataRepository extends ChangeNotifier {
               ) ??
                 DateTime.utc(2000)
             : null;
+        await _savePosition();
         break;
       }
       // otherwise a local write happened: download again
@@ -237,16 +328,18 @@ class DataRepository extends ChangeNotifier {
     final from = _cursorSettled
         ? cursor.add(const Duration(milliseconds: 1))
         : cursor.subtract(_overlap);
-    final since = {'p_since': from.toUtc().toIso8601String()};
+    final since = from.toUtc().toIso8601String();
     for (var attempt = 0; attempt < 3; attempt++) {
       final version = _db.writeVersion;
-      final s = await _selectAll('team_scouting_since', account, extra: since);
+      final s = await _selectChanges('team_scouting_since', account, since);
       final ss =
-          await _selectAll('team_super_scouting_since', account, extra: since);
+          await _selectChanges('team_super_scouting_since', account, since);
+      // Deletions are only ever added (old ones leave days later), so
+      // plain pages in time order are stable.
       final gone = await _selectAll(
         'team_deleted_forms_since',
         account,
-        extra: since,
+        extra: {'p_since': since},
         orderBy: 'deleted_at',
       );
       if (s.isEmpty && ss.isEmpty && gone.isEmpty) {
@@ -267,6 +360,7 @@ class DataRepository extends ChangeNotifier {
           _cursor = newest;
           _cursorMovedAt = DateTime.now();
           _cursorSettled = false;
+          await _savePosition();
         } else {
           _settleCursor(startedAt);
         }

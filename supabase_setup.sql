@@ -1791,6 +1791,7 @@ create table if not exists public.deleted_forms (
   deleted_at timestamptz not null default clock_timestamp()
 );
 create index if not exists deleted_forms_team_time_idx on public.deleted_forms(team_number, deleted_at);
+create index if not exists deleted_forms_time_idx on public.deleted_forms(deleted_at);
 alter table public.deleted_forms enable row level security;
 revoke all on public.deleted_forms from anon, authenticated;
 
@@ -1808,6 +1809,10 @@ begin
     old."scouterId",
     (select u.team_number from public.app_users u where u.id = old."scouterId")
   );
+  -- Every phone downloads everything at least every 12 hours, so entries
+  -- older than 3 days are no longer needed.
+  delete from public.deleted_forms
+  where deleted_at < clock_timestamp() - interval '3 days';
   return old;
 end;
 $$;
@@ -1825,7 +1830,9 @@ for each row execute function public.form_record_deletion();
 create or replace function public.team_scouting_since(
   p_user_id text,
   p_password text,
-  p_since timestamptz
+  p_since timestamptz,
+  p_after_at timestamptz default null,
+  p_after_id text default null
 )
 returns setof public."Scouting"
 language plpgsql
@@ -1840,14 +1847,18 @@ begin
   select s.* from public."Scouting" s
   join public.app_users u on u.id = s."scouterId"
   where u.team_number = v_user.team_number
-    and (p_since is null or s.updated_at > p_since);
+    and (p_since is null or s.updated_at > p_since)
+    and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
+  order by s.updated_at, s."ID";
 end;
 $$;
 
 create or replace function public.team_super_scouting_since(
   p_user_id text,
   p_password text,
-  p_since timestamptz
+  p_since timestamptz,
+  p_after_at timestamptz default null,
+  p_after_id text default null
 )
 returns setof public."SuperScouting"
 language plpgsql
@@ -1862,7 +1873,9 @@ begin
   select s.* from public."SuperScouting" s
   join public.app_users u on u.id = s."scouterId"
   where u.team_number = v_user.team_number
-    and (p_since is null or s.updated_at > p_since);
+    and (p_since is null or s.updated_at > p_since)
+    and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
+  order by s.updated_at, s."ID";
 end;
 $$;
 
@@ -1883,15 +1896,16 @@ begin
   return query
   select d.kind, d.record_id, d.deleted_at from public.deleted_forms d
   where d.team_number = v_user.team_number
-    and d.deleted_at > p_since;
+    and d.deleted_at > p_since
+  order by d.deleted_at, d.id;
 end;
 $$;
 
-revoke all on function public.team_scouting_since(text, text, timestamptz) from public;
-revoke all on function public.team_super_scouting_since(text, text, timestamptz) from public;
+revoke all on function public.team_scouting_since(text, text, timestamptz, timestamptz, text) from public;
+revoke all on function public.team_super_scouting_since(text, text, timestamptz, timestamptz, text) from public;
 revoke all on function public.team_deleted_forms_since(text, text, timestamptz) from public;
-grant execute on function public.team_scouting_since(text, text, timestamptz) to anon, authenticated;
-grant execute on function public.team_super_scouting_since(text, text, timestamptz) to anon, authenticated;
+grant execute on function public.team_scouting_since(text, text, timestamptz, timestamptz, text) to anon, authenticated;
+grant execute on function public.team_super_scouting_since(text, text, timestamptz, timestamptz, text) to anon, authenticated;
 grant execute on function public.team_deleted_forms_since(text, text, timestamptz) to anon, authenticated;
 revoke all on function public.form_touch_updated_at() from public, anon, authenticated;
 revoke all on function public.form_record_deletion() from public, anon, authenticated;
