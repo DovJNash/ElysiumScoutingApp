@@ -293,6 +293,7 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
   void initState() {
     super.initState();
     TbaService.instance.refreshTick.addListener(_load);
+    ScheduleService.instance.changed.addListener(_load);
     _load();
   }
 
@@ -311,6 +312,7 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
   @override
   void dispose() {
     TbaService.instance.refreshTick.removeListener(_load);
+    ScheduleService.instance.changed.removeListener(_load);
     super.dispose();
   }
 

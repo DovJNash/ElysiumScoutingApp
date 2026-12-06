@@ -121,6 +121,8 @@ class LocaleService extends ChangeNotifier {
     'Match scouting': 'סקאוטינג משחק',
     'This Strategy member can do match scouting or Super Scouting. Choose the type, then tap a robot.':
         'חבר אסטרטגיה יכול לבצע סקאוטינג משחק או סופר סקאוטינג. יש לבחור את הסוג ואז ללחוץ על רובוט.',
+    'This person can do match scouting or Super Scouting. Choose the type, then tap a robot.':
+        'אפשר לשבץ את האדם הזה לסקאוטינג רגיל או לסופר סקאוטינג. בוחרים את הסוג ואז לוחצים על רובוט.',
     'Official data comes from The Blue Alliance, so it is only available for TBA events, not for competitions created in the app.':
         'הנתונים הרשמיים מגיעים מ-The Blue Alliance, ולכן הם זמינים רק לאירועי TBA ולא לתחרויות שנוצרו באפליקציה.',
     'Choose the match you are watching': 'על איזה משחק אתם עושים סקאוט?',
@@ -600,6 +602,8 @@ class LocaleService extends ChangeNotifier {
         'בחירת המשחקים שחבר הצוות יכול לסקור. משחקים שלא שובצו יוסתרו ממנו.',
     'No Scouter or Strategy accounts are configured for your team.':
         'לא מוגדרים חשבונות סקאוטר או אסטרטגיה לצוות שלך.',
+    'No accounts of your team were found.':
+        'לא נמצאו חשבונות של הקבוצה.',
     'No Israeli TBA events are available for this year.':
         'אין אירועי TBA ישראליים זמינים לשנה זו.',
     'No matches found for this event.': 'לא נמצאו משחקים באירוע זה.',
@@ -626,6 +630,10 @@ class LocaleService extends ChangeNotifier {
         'לא הוגדרו קודי גישה לצוות זה.',
     'Choose a Scouter or Strategy user from your team':
         'יש לבחור משתמש סקאוטר או אסטרטגיה מהצוות שלך.',
+    'Choose someone from your team':
+        'צריך לבחור מישהו מהקבוצה.',
+    'Super Scouting is assigned to a Strategy member or a Leader, for one robot':
+        'סופר סקאוטינג משובץ ל-Strategy או ל-Leader, על רובוט אחד.',
     '1. Pre-Match': '1. לפני המשחק',
     '2. Autonomous': '2. אוטונומי',
     '3. Teleop + Endgame': '3. טלאופ + אנדגיים',
@@ -1084,10 +1092,50 @@ class LocaleService extends ChangeNotifier {
         'המספר ליד רובוט: כמה אנשים, מכל הקבוצות, כבר עושים עליו סקאוטינג במשחק הזה (סקאוטרים + סופר סקאוטינג).',
     'Auto-assign':
         'שיבוץ אוטומטי',
-    'Goal for every robot in every match: at least 2 match scouts and 1 Super Scout. People already assigned by any team count. Existing assignments are kept.':
-        'היעד לכל רובוט בכל משחק: לפחות 2 סקאוטרים ו-1 בסופר סקאוטינג. אנשים שכבר שובצו, מכל קבוצה, נספרים. שיבוצים קיימים נשארים.',
-    'Super Scouting goes only to Strategy members.':
-        'סופר סקאוטינג משובץ רק לחברי Strategy.',
+    'In every match, everyone who is here (and not on a break) is assigned, spread evenly over the robots: first 1 match scout and 1 Super Scout on every robot, then a 2nd and 3rd match scout, then a 2nd Super Scout, then more match scouts. People already assigned by any team count. Existing assignments are kept.':
+        'בכל משחק, כל מי שנמצא כאן (ולא בהפסקה) משובץ, באופן שווה בין הרובוטים: קודם סקאוטר 1 ו-1 בסופר סקאוטינג על כל רובוט, אחר כך סקאוטר שני ושלישי, אחר כך שני בסופר סקאוטינג, ואז עוד סקאוטרים. אנשים שכבר שובצו, מכל קבוצה, נספרים. שיבוצים קיימים נשארים.',
+    'Start over in these matches':
+        'להתחיל מחדש במשחקים האלה',
+    "On: your team's current assignments in these matches are replaced by the new plan. Off: they are kept, and only people who are free are added.":
+        'פועל: השיבוצים הנוכחיים של הקבוצה במשחקים האלה מוחלפים בתוכנית החדשה. כבוי: הם נשארים, ורק מי שפנוי מתווסף.',
+    "Your team's current assignments in these matches are removed and the new plan is saved instead.":
+        'השיבוצים הנוכחיים של הקבוצה במשחקים האלה יימחקו, והתוכנית החדשה תישמר במקומם.',
+    'Qualifications':
+        'מוקדמות',
+    'Playoffs':
+        'פלייאוף',
+    'Breaks':
+        'הפסקות',
+    'No breaks':
+        'אין הפסקות',
+    'Shifts with breaks':
+        'משמרות עם הפסקות',
+    'Everyone works a few matches in a row, then has a break. The breaks are spread, so every match keeps about the same number of people.':
+        'כל אחד עובד כמה משחקים ברצף ואז יש הפסקה. ההפסקות מפוזרות, כך שבכל משחק יש בערך אותו מספר אנשים.',
+    'Matches in a row':
+        'משחקים ברצף',
+    'Break (matches)':
+        'הפסקה (משחקים)',
+    'Shifts':
+        'משמרות',
+    'Break':
+        'הפסקה',
+    'Super Scouting goes to Strategy members and Leaders. They can also be match scouts.':
+        'סופר סקאוטינג משובץ לחברי Strategy ול-Leaders. הם יכולים גם לעשות סקאוטינג רגיל.',
+    'Clear future assignments':
+        'ניקוי שיבוצים עתידיים',
+    'Everyone':
+        'כולם',
+    'Only matches that have not started yet. This cannot be undone.':
+        'רק משחקים שעוד לא התחילו. אי אפשר לבטל את זה.',
+    'Clearing...':
+        'מנקה...',
+    'Could not clear. Check the connection and try again.':
+        'הניקוי לא הצליח. כדאי לבדוק את החיבור ולנסות שוב.',
+    'The number next to each person: their assignments in matches that have not started yet.':
+        'המספר ליד כל שם: כמה שיבוצים יש לו או לה במשחקים שעוד לא התחילו.',
+    'On every robot, at least (match scouts + Super Scouts):':
+        'על כל רובוט, לפחות (סקאוטרים + סופר סקאוטינג):',
     'From':
         'ממשחק',
     'To':
@@ -1324,6 +1372,40 @@ class LocaleService extends ChangeNotifier {
         RegExp(r'^(\d+) assignments saved\.$').firstMatch(value);
     if (savedAssignments != null) {
       return '${savedAssignments.group(1)} שיבוצים נשמרו.';
+    }
+    final perRobot = RegExp(r'^(\d+) \+ (\d+) per robot: (\d+) matches$')
+        .firstMatch(value);
+    if (perRobot != null) {
+      return '${perRobot.group(1)} + ${perRobot.group(2)} לכל רובוט: '
+          '${perRobot.group(3)} משחקים';
+    }
+    final replaceAsk = RegExp(r'^Replace (\d+) current assignments\?$')
+        .firstMatch(value);
+    if (replaceAsk != null) {
+      return 'להחליף ${replaceAsk.group(1)} שיבוצים נוכחיים?';
+    }
+    final clearAsk = RegExp(r'^Clear (\d+) assignments(\?)?$').firstMatch(value);
+    if (clearAsk != null) {
+      return 'לנקות ${clearAsk.group(1)} שיבוצים${clearAsk.group(2) ?? ''}';
+    }
+    final cleared =
+        RegExp(r'^(\d+) assignments cleared\.$').firstMatch(value);
+    if (cleared != null) return '${cleared.group(1)} שיבוצים נוקו.';
+    final clearIntro = RegExp(
+      r"^Removes your team's assignments in the (\d+) matches that have not "
+      r'started yet\. Played matches and their forms stay\.$',
+    ).firstMatch(value);
+    if (clearIntro != null) {
+      return 'מוחק את השיבוצים של הקבוצה ב-${clearIntro.group(1)} המשחקים שעוד לא התחילו. '
+          'משחקים ששוחקו והטפסים שלהם נשארים.';
+    }
+    final presentPeople = RegExp(
+      r'^Not enough people for 1 \+ 1 on all 6 robots \(12 people, 6 of them '
+      r'Strategy or Leaders\)\. Here: (\d+) people, (\d+) of them Strategy or Leaders\.$',
+    ).firstMatch(value);
+    if (presentPeople != null) {
+      return 'אין מספיק אנשים ל-1 + 1 על כל 6 הרובוטים (12 אנשים, 6 מהם Strategy או Leaders). '
+          'כאן: ${presentPeople.group(1)} אנשים, ${presentPeople.group(2)} מהם Strategy או Leaders.';
     }
     final shortScouts = RegExp(
       r'^Not enough people: (\d+) match scout spots stay empty\.$',

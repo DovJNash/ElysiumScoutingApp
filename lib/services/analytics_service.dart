@@ -79,9 +79,13 @@ class AnalyticsService {
     required List<SuperScoutingEntry> superEntries,
   }) {
     final compScouting =
-        scoutingEntries.where((e) => e.competition == competition.id).toList();
+        scoutingEntries
+            .where((e) => e.competition == competition.id && !e.isPractice)
+            .toList();
     final compSuper =
-        superEntries.where((e) => e.competition == competition.id).toList();
+        superEntries
+            .where((e) => e.competition == competition.id && !e.isPractice)
+            .toList();
 
     final Map<int, TeamInfo> catalog = {
       for (final t in competition.teams) t.number: t
@@ -166,9 +170,13 @@ class AnalyticsService {
     required List<SuperScoutingEntry> superEntries,
   }) {
     final compScouting =
-        scoutingEntries.where((e) => e.competition == competitionId).toList();
+        scoutingEntries
+            .where((e) => e.competition == competitionId && !e.isPractice)
+            .toList();
     final compSuper =
-        superEntries.where((e) => e.competition == competitionId).toList();
+        superEntries
+            .where((e) => e.competition == competitionId && !e.isPractice)
+            .toList();
 
     final matchGroups = <String, List<ScoutingEntry>>{};
     final teamGroups = <int, List<ScoutingEntry>>{};

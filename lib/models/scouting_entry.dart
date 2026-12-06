@@ -117,6 +117,10 @@ class ScoutingEntry {
       DateTime.tryParse(createdAt)?.toUtc() ??
       DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
+  /// A practice match form (V1.4.4): kept and shown in the form lists, but
+  /// left out of all the data (team stats, ratings, exports).
+  bool get isPractice => matchLevel == 'pm';
+
   ScoutingEntry copyWith({bool? isSynced}) => ScoutingEntry(
         id: id,
         uniqueKey: uniqueKey,

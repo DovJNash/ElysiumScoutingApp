@@ -13,6 +13,7 @@ import 'form_customization_view.dart';
 import 'home_button.dart';
 import 'localized_text.dart';
 import 'auto_assign_page.dart';
+import 'clear_assignments_page.dart';
 import '../services/current_event.dart';
 
 class LeaderOperationsPage extends StatefulWidget {
@@ -55,10 +56,12 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
     super.initState();
     _loadMembers();
     _loadEvents();
+    ScheduleService.instance.changed.addListener(_loadMatches);
   }
 
   @override
   void dispose() {
+    ScheduleService.instance.changed.removeListener(_loadMatches);
     _password.dispose();
     _strategyCode.dispose();
     _leaderCode.dispose();
@@ -189,6 +192,23 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
     }
   }
 
+  Future<void> _openClearAssignments() async {
+    final event = _event;
+    if (event == null || _matches.isEmpty) return;
+    final cleared = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ClearAssignmentsPage(
+          event: event,
+          matches: _matches,
+          members: _members,
+        ),
+      ),
+    );
+    if (cleared == true) {
+      await Future.wait([_loadAssignedMatches(), _loadRobotCounts()]);
+    }
+  }
+
   Future<void> _loadAssignedMatches() async {
     final member = _member;
     final event = _event;
@@ -218,8 +238,11 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
       '${assignment.competitionId}_${assignment.matchLevel}_'
       '${assignment.setNumber}_${assignment.matchNumber}';
 
-  String get _effectiveKind =>
-      _member?.role == UserRole.strategy ? _kind : MatchAssignment.scouting;
+  /// Strategy members and Leaders can be given Super Scouting (V1.4.4).
+  bool get _canSuper =>
+      _member?.role == UserRole.strategy || _member?.role == UserRole.leader;
+
+  String get _effectiveKind => _canSuper ? _kind : MatchAssignment.scouting;
 
   MatchAssignment _asAssignment(TbaEvent event, TbaMatch match, int team) =>
       MatchAssignment(
@@ -413,7 +436,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
           const LinearProgressIndicator()
         else if (_members.isEmpty)
           const Text(
-            'No Scouter or Strategy accounts are configured for your team.',
+            'No accounts of your team were found.',
           )
         else
           DropdownButtonFormField<TeamMember>(
@@ -496,9 +519,9 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
           )
         else ...[
           const SizedBox(height: 10),
-          if (_member?.role == UserRole.strategy) ...[
+          if (_canSuper) ...[
             const Text(
-              'This Strategy member can do match scouting or Super Scouting. Choose the type, then tap a robot.',
+              'This person can do match scouting or Super Scouting. Choose the type, then tap a robot.',
             ),
             const SizedBox(height: 8),
             SegmentedButton<String>(
@@ -533,10 +556,21 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
           ),
           const SizedBox(height: 10),
           if (_members.isNotEmpty)
-            OutlinedButton.icon(
-              onPressed: _openAutoAssign,
-              icon: const Icon(Icons.auto_fix_high_rounded),
-              label: const Text('Auto-assign'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _openAutoAssign,
+                  icon: const Icon(Icons.auto_fix_high_rounded),
+                  label: const Text('Auto-assign'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _openClearAssignments,
+                  icon: const Icon(Icons.event_busy_rounded),
+                  label: const Text('Clear future assignments'),
+                ),
+              ],
             ),
           const SizedBox(height: 8),
           for (final match in _matches) _matchTile(match),

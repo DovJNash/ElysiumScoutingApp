@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -21,6 +24,50 @@ class ScheduleService {
 
   SupabaseClient get _client => Supabase.instance.client;
 
+  /// Increased when the schedule of a competition changes (V1.4.4): matches
+  /// published, or robots added to matches. Screens that show matches
+  /// listen to it and load again.
+  final changed = ValueNotifier<int>(0);
+  final Map<String, String> _signatures = {};
+  Timer? _watch;
+
+  /// Matches and robots of a schedule (not times or scores, which change
+  /// all the time).
+  static String signatureOf(List<TbaMatch> matches) => [
+        for (final m in matches)
+          '${m.matchLevel}${m.setNumber}_${m.matchNumber}:'
+              '${m.redTeams.join(',')}|${m.blueTeams.join(',')}',
+      ].join(';');
+
+  void _note(String competitionId, List<TbaMatch> matches) {
+    final signature = signatureOf(matches);
+    final before = _signatures[competitionId];
+    _signatures[competitionId] = signature;
+    if (before != null && before != signature) changed.value++;
+  }
+
+  /// Checks the schedule of [competitionId] every 2 minutes while the app
+  /// is open, so a newly published schedule (and its robots) shows up on
+  /// every screen without refreshing.
+  void watch(String? Function() competitionId) {
+    if (_watch != null) return;
+    Future<void> check() async {
+      final id = competitionId();
+      if (id == null || id.isEmpty) return;
+      try {
+        await matchesFor(id);
+      } catch (_) {}
+    }
+
+    _watch = Timer.periodic(const Duration(minutes: 2), (_) => check());
+    check();
+  }
+
+  void stopWatching() {
+    _watch?.cancel();
+    _watch = null;
+  }
+
   String _cacheKey(String competitionId) =>
       'elysium_generated_schedule_$competitionId';
 
@@ -34,6 +81,12 @@ class ScheduleService {
   /// event cannot be loaded and nothing is cached (like
   /// [TbaService.matchesAtEvent]).
   Future<List<TbaMatch>> matchesFor(String competitionId) async {
+    final matches = await _matchesFor(competitionId);
+    _note(competitionId, matches);
+    return matches;
+  }
+
+  Future<List<TbaMatch>> _matchesFor(String competitionId) async {
     if (await _isCustom(competitionId)) {
       return generatedMatches(competitionId);
     }

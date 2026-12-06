@@ -63,6 +63,8 @@ class MatchReminderService extends ChangeNotifier {
 
   void start() {
     if (_timer != null) return;
+    // A changed schedule is read again at the next check (V1.4.4).
+    ScheduleService.instance.changed.addListener(() => _scheduleAt = null);
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => check());
     check();
   }

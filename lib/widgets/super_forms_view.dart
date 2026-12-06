@@ -35,7 +35,8 @@ class _SuperFormsViewState extends State<SuperFormsView> {
         listenable: DataRepository.instance,
         builder: (context, _) {
           final reports = DataRepository.instance.superScouting
-              .where((e) => e.competition == widget.competition.id)
+              .where((e) =>
+                  e.competition == widget.competition.id && !e.isPractice)
               .toList()
             ..sort((a, b) => b.createdAtTime.compareTo(a.createdAtTime));
           if (reports.isEmpty) {

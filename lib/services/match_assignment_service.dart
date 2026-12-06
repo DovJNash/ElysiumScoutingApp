@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/user_model.dart';
 import 'auth_service.dart';
+import 'tba_service.dart';
 
 class MatchAssignment {
   final String competitionId;
@@ -162,9 +163,9 @@ class MatchAssignmentService {
       'leader_team_members',
       params: {'p_requester_id': user.id, 'p_password': password},
     ).timeout(const Duration(seconds: 20));
+    // Leaders can be assigned too (V1.4.4).
     return List<Map<String, dynamic>>.from(result as List)
         .map(TeamMember.fromMap)
-        .where((member) => member.role != UserRole.leader)
         .toList();
   }
 
@@ -244,6 +245,35 @@ class MatchAssignmentService {
       },
     ).timeout(const Duration(seconds: 60));
     return (result as num?)?.toInt() ?? rows.length;
+  }
+
+  /// Removes this team's assignments in [matches] of [competitionId]: of
+  /// everyone, or only of [memberIds] (V1.4.4). Returns how many were
+  /// removed.
+  Future<int> clearMany(
+    String competitionId,
+    List<TbaMatch> matches, {
+    Set<String>? memberIds,
+  }) async {
+    final (id, password) = await _leaderCredentials();
+    final result = await _client.rpc(
+      'leader_clear_match_assignments',
+      params: {
+        'p_requester_id': id,
+        'p_password': password,
+        'p_competition_id': competitionId,
+        'p_matches': [
+          for (final m in matches)
+            {
+              'match_level': m.matchLevel,
+              'set_number': m.setNumber,
+              'match_number': m.matchNumber,
+            },
+        ],
+        'p_member_ids': memberIds?.toList(),
+      },
+    ).timeout(const Duration(seconds: 60));
+    return (result as num?)?.toInt() ?? 0;
   }
 
   Future<void> updateTeamCodes({

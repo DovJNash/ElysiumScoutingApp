@@ -111,6 +111,7 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
   void initState() {
     super.initState();
     TbaService.instance.refreshTick.addListener(_load);
+    ScheduleService.instance.changed.addListener(_load);
     _load();
   }
 
@@ -131,6 +132,7 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
   @override
   void dispose() {
     TbaService.instance.refreshTick.removeListener(_load);
+    ScheduleService.instance.changed.removeListener(_load);
     _search.dispose();
     super.dispose();
   }

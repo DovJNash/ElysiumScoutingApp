@@ -7,6 +7,7 @@ import '../services/app_settings_service.dart';
 import '../services/auth_service.dart';
 import '../services/form_settings_service.dart';
 import '../services/current_event.dart';
+import '../services/schedule_service.dart';
 import '../services/data_repository.dart';
 import '../services/locale_service.dart';
 import '../services/match_reminder_service.dart';
@@ -64,6 +65,8 @@ class _RoleShellState extends State<RoleShell> {
     FormFocus.instance.addListener(_refresh);
     MatchReminderService.instance.addListener(_maybeRemind);
     MatchReminderService.instance.start();
+    ScheduleService.instance
+        .watch(() => CurrentEvent.instance.competition?.id);
     _checkForUpdate();
     FormSettingsService.instance.load();
     if (AuthService.instance.currentUser?.role != UserRole.leader) {

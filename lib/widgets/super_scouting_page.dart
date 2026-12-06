@@ -11,7 +11,6 @@ import '../services/data_repository.dart';
 import '../services/form_edit_service.dart';
 import '../services/form_settings_service.dart';
 import '../services/locale_service.dart';
-import '../models/user_model.dart';
 import '../services/match_assignment_service.dart';
 import '../services/schedule_service.dart';
 import '../services/sync_service.dart';
@@ -130,6 +129,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       return;
     }
     TbaService.instance.refreshTick.addListener(_loadMatches);
+    ScheduleService.instance.changed.addListener(_loadMatches);
     AppNavigation.scoutRequest.addListener(_onScoutRequest);
     FormSettingsService.instance.addListener(_onFormSettings);
     FormSettingsService.instance.load();
@@ -181,16 +181,15 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     } catch (_) {
       matches = await ScheduleService.instance.cachedMatchesFor(competitionId);
     }
+    // Leaders can be assigned Super Scouting too (V1.4.4).
     var assignments = <MatchAssignment>[];
-    if (AuthService.instance.currentUser?.role != UserRole.leader) {
+    try {
+      assignments =
+          await MatchAssignmentService.instance.loadMine(refresh: true);
+    } catch (_) {
       try {
-        assignments =
-            await MatchAssignmentService.instance.loadMine(refresh: true);
-      } catch (_) {
-        try {
-          assignments = await MatchAssignmentService.instance.loadMine();
-        } catch (_) {}
-      }
+        assignments = await MatchAssignmentService.instance.loadMine();
+      } catch (_) {}
     }
     if (!mounted || competitionId != widget.competition.id) return;
     setState(() {
@@ -308,6 +307,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   @override
   void dispose() {
     TbaService.instance.refreshTick.removeListener(_loadMatches);
+    ScheduleService.instance.changed.removeListener(_loadMatches);
     AppNavigation.scoutRequest.removeListener(_onScoutRequest);
     FormSettingsService.instance.removeListener(_onFormSettings);
     _shootingNote.dispose();

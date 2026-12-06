@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
-import '../models/user_model.dart';
 import '../services/auto_assign.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
+import 'shift_grid.dart';
 
 /// Automatic assignment for one event: the Leader picks the matches and who
 /// is here, sees what would be assigned, then saves it. Returns true when
@@ -32,8 +32,16 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
   late int _from;
   late int _to;
   late final Set<String> _present = {for (final m in widget.members) m.id};
-  bool _everyone = false;
   List<EventAssignment>? _existing;
+
+  /// Shifts (V1.4.4): matches in a row, then a break of [_breakLength].
+  bool _shifts = true;
+
+  /// Start over in the chosen matches: the team's current assignments
+  /// there are replaced by the plan (V1.4.4).
+  bool _replace = true;
+  int _shiftLength = 4;
+  int _breakLength = 2;
   AutoAssignPlan? _plan;
   bool _saving = false;
   String? _error;
@@ -76,19 +84,66 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
         members:
             widget.members.where((m) => _present.contains(m.id)).toList(),
         existing: existing,
-        everyoneEveryMatch: _everyone,
+        shiftLength: _shifts ? _shiftLength : null,
+        breakLength: _breakLength,
+        replaceOwn: _replace,
       );
     });
+  }
+
+  /// What each person does in the chosen matches, the plan and the
+  /// assignments the team already has: member id -> match key -> kind.
+  Map<String, Map<String, String>> _cells(AutoAssignPlan plan) {
+    final cells = <String, Map<String, String>>{};
+    for (final row in _existing ?? const <EventAssignment>[]) {
+      final who = row.assignedTo;
+      if (!row.ownTeam || who == null || _replace) continue;
+      (cells[who] ??= {})[row.matchKey] = row.assignment.kind;
+    }
+    for (final p in plan.added) {
+      (cells[p.member.id] ??= {})[p.assignment.matchKey] = p.assignment.kind;
+    }
+    return cells;
   }
 
   Future<void> _save() async {
     final plan = _plan;
     if (plan == null || plan.added.isEmpty || _saving) return;
+    final chosen = widget.matches.sublist(_from, _to + 1);
+    if (_replace && plan.replaced > 0) {
+      final t = LocaleService.instance.text;
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: material.Text(
+            t('Replace ${plan.replaced} current assignments?'),
+          ),
+          content: const Text(
+            "Your team's current assignments in these matches are removed and the new plan is saved instead.",
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Replace'),
+            ),
+          ],
+        ),
+      );
+      if (sure != true || !mounted) return;
+    }
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
+      if (_replace && plan.replaced > 0) {
+        await MatchAssignmentService.instance
+            .clearMany(widget.event.key, chosen);
+      }
       await MatchAssignmentService.instance.saveMany(
         widget.event.key,
         [for (final p in plan.added) (p.member, p.assignment)],
@@ -108,6 +163,11 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
       }
     }
   }
+
+  int get _presentCount => _present.length;
+  int get _presentSupers => widget.members
+      .where((m) => _present.contains(m.id) && AutoAssign.canSuperScout(m))
+      .length;
 
   void _changed(VoidCallback change) => setState(() {
         change();
@@ -129,11 +189,11 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Goal for every robot in every match: at least 2 match scouts and 1 Super Scout. People already assigned by any team count. Existing assignments are kept.',
+            'In every match, everyone who is here (and not on a break) is assigned, spread evenly over the robots: first 1 match scout and 1 Super Scout on every robot, then a 2nd and 3rd match scout, then a 2nd Super Scout, then more match scouts. People already assigned by any team count. Existing assignments are kept.',
           ),
           const SizedBox(height: 6),
           Text(
-            'Super Scouting goes only to Strategy members.',
+            'Super Scouting goes to Strategy members and Leaders. They can also be match scouts.',
             style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13),
           ),
           const SizedBox(height: 16),
@@ -167,14 +227,52 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
           const SizedBox(height: 8),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            value: _everyone,
-            onChanged: (v) => _changed(() => _everyone = v),
-            title: const Text('Assign everyone in every match'),
+            value: _replace,
+            onChanged: (v) => _changed(() => _replace = v),
+            title: const Text('Start over in these matches'),
             subtitle: const Text(
-              'Off: only what is missing is filled, and the others rest.',
+              "On: your team's current assignments in these matches are replaced by the new plan. Off: they are kept, and only people who are free are added.",
             ),
           ),
-          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _shifts,
+            onChanged: (v) => _changed(() => _shifts = v),
+            title: const Text('Shifts with breaks'),
+            subtitle: const Text(
+              'Everyone works a few matches in a row, then has a break. The breaks are spread, so every match keeps about the same number of people.',
+            ),
+          ),
+          if (_shifts)
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _shiftLength,
+                    decoration: InputDecoration(labelText: t('Matches in a row')),
+                    items: [
+                      for (final n in [3, 4, 5, 6])
+                        DropdownMenuItem(value: n, child: material.Text('$n')),
+                    ],
+                    onChanged: (v) => _changed(() => _shiftLength = v ?? 4),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _breakLength,
+                    decoration:
+                        InputDecoration(labelText: t('Break (matches)')),
+                    items: [
+                      for (final n in [1, 2, 3])
+                        DropdownMenuItem(value: n, child: material.Text('$n')),
+                    ],
+                    onChanged: (v) => _changed(() => _breakLength = v ?? 2),
+                  ),
+                ),
+              ],
+            ),
+          const SizedBox(height: 16),
           const Text(
             'Who is here?',
             style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
@@ -232,26 +330,54 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
                     style: TextStyle(fontSize: 13),
                   ),
                   const SizedBox(height: 8),
-                  if (plan.isComplete)
-                    const Text(
-                      'Every robot reaches the goal.',
+                  const Text(
+                    'On every robot, at least (match scouts + Super Scouts):',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  for (final level in plan.matchesAtLevel.keys.toList()
+                    ..sort((a, b) => a.$1 != b.$1
+                        ? b.$1.compareTo(a.$1)
+                        : b.$2.compareTo(a.$2)))
+                    Text(
+                      '${level.$1} + ${level.$2} per robot: ${plan.matchesAtLevel[level]} matches',
                       style: TextStyle(
-                        color: Elysium.success,
                         fontWeight: FontWeight.w600,
+                        color: level.$1 < 1 || level.$2 < 1
+                            ? Elysium.warning
+                            : level.$1 >= AutoAssign.goalScouts
+                                ? Elysium.success
+                                : null,
                       ),
-                    )
-                  else ...[
-                    if (plan.missingScouts > 0)
-                      Text(
-                        'Not enough people: ${plan.missingScouts} match scout spots stay empty.',
-                        style: const TextStyle(color: Elysium.warning),
+                    ),
+                  if (plan.matchesBelowMinimum > 0)
+                    Text(
+                      'Not enough people for 1 + 1 on all 6 robots (12 people, 6 of them Strategy or Leaders). Here: $_presentCount people, $_presentSupers of them Strategy or Leaders.',
+                      style: TextStyle(
+                        color: Elysium.mutedOf(context),
+                        fontSize: 13,
                       ),
-                    if (plan.missingSupers > 0)
-                      Text(
-                        'Not enough Strategy members: ${plan.missingSupers} Super Scout spots stay empty.',
-                        style: const TextStyle(color: Elysium.warning),
-                      ),
-                  ],
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            ElysiumCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Shifts',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                  ),
+                  const SizedBox(height: 8),
+                  ShiftGrid(
+                    matches: matches.sublist(_from, _to + 1),
+                    members: widget.members
+                        .where((m) => _present.contains(m.id))
+                        .toList(),
+                    cells: _cells(plan),
+                  ),
                 ],
               ),
             ),

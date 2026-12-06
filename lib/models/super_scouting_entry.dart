@@ -87,6 +87,9 @@ class SuperScoutingEntry {
         form.matchLevel == matchLevel;
   }
 
+  /// A practice match report (V1.4.4): left out of all the data.
+  bool get isPractice => v5?.matchLevel == 'pm';
+
   DateTime get createdAtTime =>
       DateTime.tryParse(createdAt)?.toUtc() ??
       DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);

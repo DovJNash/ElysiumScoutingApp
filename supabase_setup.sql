@@ -739,8 +739,8 @@ begin
   select * into v_assignee
   from public.app_users
   where id = p_assigned_to and team_number = v_leader.team_number;
-  if not found or v_assignee.role not in ('Scouter', 'Strategy') then
-    raise exception 'Choose a Scouter or Strategy user from your team';
+  if not found or v_assignee.role not in ('Scouter', 'Strategy', 'Leader') then
+    raise exception 'Choose someone from your team';
   end if;
   if trim(coalesce(p_competition_id, '')) = ''
      or p_match_number <= 0
@@ -751,8 +751,8 @@ begin
     raise exception 'Invalid match assignment';
   end if;
   if coalesce(p_kind, 'scouting') = 'super'
-     and (v_assignee.role <> 'Strategy' or coalesce(p_team_number, 0) <= 0) then
-    raise exception 'Super Scouting is assigned to a Strategy user, for one robot';
+     and (v_assignee.role not in ('Strategy', 'Leader') or coalesce(p_team_number, 0) <= 0) then
+    raise exception 'Super Scouting is assigned to a Strategy member or a Leader, for one robot';
   end if;
   if p_assigned then
     insert into public.match_assignments(
@@ -1662,8 +1662,8 @@ begin
     select u.role into v_role
     from public.app_users u
     where u.id = v_row->>'assigned_to' and u.team_number = v_leader.team_number;
-    if v_role is null or v_role not in ('Scouter', 'Strategy') then
-      raise exception 'Choose a Scouter or Strategy user from your team';
+    if v_role is null or v_role not in ('Scouter', 'Strategy', 'Leader') then
+      raise exception 'Choose someone from your team';
     end if;
     v_kind := coalesce(v_row->>'kind', 'scouting');
     v_level := coalesce(v_row->>'match_level', 'qm');
@@ -1675,8 +1675,8 @@ begin
        or v_level not in ('pm', 'qm', 'ef', 'qf', 'sf', 'f') then
       raise exception 'Invalid match assignment';
     end if;
-    if v_kind = 'super' and (v_role <> 'Strategy' or v_team <= 0) then
-      raise exception 'Super Scouting is assigned to a Strategy user, for one robot';
+    if v_kind = 'super' and (v_role not in ('Strategy', 'Leader') or v_team <= 0) then
+      raise exception 'Super Scouting is assigned to a Strategy member or a Leader, for one robot';
     end if;
     insert into public.match_assignments(
       assigned_to, competition_id, match_level, set_number, match_number,
@@ -1700,3 +1700,55 @@ revoke all on function public.leader_event_assignments(text, text, text) from pu
 grant execute on function public.leader_event_assignments(text, text, text) to anon, authenticated;
 revoke all on function public.leader_set_match_assignments(text, text, text, jsonb) from public;
 grant execute on function public.leader_set_match_assignments(text, text, text, jsonb) to anon, authenticated;
+
+-- V1.4.4: Leaders can be assigned too (match scouting and Super Scouting),
+-- and a Leader can clear the team's assignments in chosen matches of an
+-- event (the matches that have not started yet), of everyone or of chosen
+-- people.
+create or replace function public.leader_clear_match_assignments(
+  p_requester_id text,
+  p_password text,
+  p_competition_id text,
+  p_matches jsonb,
+  p_member_ids text[] default null
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_leader public.app_users%rowtype;
+  v_count integer;
+begin
+  select * into v_leader
+  from public.app_users
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_leader.role <> 'Leader' then
+    raise exception 'Only a Leader can assign matches';
+  end if;
+  if trim(coalesce(p_competition_id, '')) = ''
+     or jsonb_typeof(coalesce(p_matches, 'null'::jsonb)) <> 'array' then
+    raise exception 'Invalid match assignment';
+  end if;
+  delete from public.match_assignments a
+  using jsonb_array_elements(p_matches) m
+  where a.competition_id = p_competition_id
+    and a.match_level = m->>'match_level'
+    and a.set_number = (m->>'set_number')::integer
+    and a.match_number = (m->>'match_number')::integer
+    and (p_member_ids is null or a.assigned_to = any(p_member_ids))
+    and exists (
+      select 1 from public.app_users u
+      where u.id = a.assigned_to and u.team_number = v_leader.team_number
+    );
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+revoke all on function public.leader_clear_match_assignments(text, text, text, jsonb, text[]) from public;
+grant execute on function public.leader_clear_match_assignments(text, text, text, jsonb, text[]) to anon, authenticated;

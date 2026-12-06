@@ -111,6 +111,7 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   void initState() {
     super.initState();
     TbaService.instance.refreshTick.addListener(_onTbaRefreshed);
+    ScheduleService.instance.changed.addListener(_onTbaRefreshed);
     _nexusTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (TickerMode.getNotifier(context).value) _loadNexus();
     });
@@ -152,6 +153,7 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   @override
   void dispose() {
     TbaService.instance.refreshTick.removeListener(_onTbaRefreshed);
+    ScheduleService.instance.changed.removeListener(_onTbaRefreshed);
     _nexusTimer?.cancel();
     super.dispose();
   }
