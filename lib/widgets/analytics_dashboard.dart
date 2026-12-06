@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart' hide Text;
@@ -65,6 +66,8 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     super.initState();
     TbaService.instance.refreshTick.addListener(_onTbaRefreshed);
     _loadCompetitions();
+    // Opening the Data screen brings the newest forms right away (V1.4.5).
+    unawaited(DataRepository.instance.pullRemote());
   }
 
   @override

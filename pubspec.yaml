@@ -1,7 +1,7 @@
 name: frc_scouting_app
 description: Offline-first FRC scouting, strategy and lead analytics for Elysium 1937.
 publish_to: 'none'
-version: 1.4.4+12
+version: 1.4.5+13
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

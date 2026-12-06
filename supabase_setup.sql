@@ -1752,3 +1752,146 @@ $$;
 
 revoke all on function public.leader_clear_match_assignments(text, text, text, jsonb, text[]) from public;
 grant execute on function public.leader_clear_match_assignments(text, text, text, jsonb, text[]) to anon, authenticated;
+-- V1.4.5: phones download only the forms that changed since their last
+-- download (and the ids of forms that were deleted), not every form of the
+-- team every 15 seconds. Keeps the free plan's data allowance safe.
+alter table public."Scouting" add column if not exists updated_at timestamptz not null default now();
+alter table public."SuperScouting" add column if not exists updated_at timestamptz not null default now();
+create index if not exists scouting_updated_at_idx on public."Scouting"(updated_at);
+create index if not exists super_scouting_updated_at_idx on public."SuperScouting"(updated_at);
+
+create or replace function public.form_touch_updated_at()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.updated_at := clock_timestamp();
+  return new;
+end;
+$$;
+
+drop trigger if exists scouting_touch_updated_at on public."Scouting";
+create trigger scouting_touch_updated_at
+before insert or update on public."Scouting"
+for each row execute function public.form_touch_updated_at();
+
+drop trigger if exists super_scouting_touch_updated_at on public."SuperScouting";
+create trigger super_scouting_touch_updated_at
+before insert or update on public."SuperScouting"
+for each row execute function public.form_touch_updated_at();
+
+-- Forms that were deleted, so other phones remove them too.
+create table if not exists public.deleted_forms (
+  id bigserial primary key,
+  kind text not null,
+  record_id text not null,
+  scouter_id text,
+  team_number integer,
+  deleted_at timestamptz not null default clock_timestamp()
+);
+create index if not exists deleted_forms_team_time_idx on public.deleted_forms(team_number, deleted_at);
+alter table public.deleted_forms enable row level security;
+revoke all on public.deleted_forms from anon, authenticated;
+
+create or replace function public.form_record_deletion()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.deleted_forms(kind, record_id, scouter_id, team_number)
+  values (
+    case when tg_table_name = 'SuperScouting' then 'super' else 'scouting' end,
+    old."ID",
+    old."scouterId",
+    (select u.team_number from public.app_users u where u.id = old."scouterId")
+  );
+  return old;
+end;
+$$;
+
+drop trigger if exists scouting_record_deletion on public."Scouting";
+create trigger scouting_record_deletion
+after delete on public."Scouting"
+for each row execute function public.form_record_deletion();
+
+drop trigger if exists super_scouting_record_deletion on public."SuperScouting";
+create trigger super_scouting_record_deletion
+after delete on public."SuperScouting"
+for each row execute function public.form_record_deletion();
+
+create or replace function public.team_scouting_since(
+  p_user_id text,
+  p_password text,
+  p_since timestamptz
+)
+returns setof public."Scouting"
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return query
+  select s.* from public."Scouting" s
+  join public.app_users u on u.id = s."scouterId"
+  where u.team_number = v_user.team_number
+    and (p_since is null or s.updated_at > p_since);
+end;
+$$;
+
+create or replace function public.team_super_scouting_since(
+  p_user_id text,
+  p_password text,
+  p_since timestamptz
+)
+returns setof public."SuperScouting"
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return query
+  select s.* from public."SuperScouting" s
+  join public.app_users u on u.id = s."scouterId"
+  where u.team_number = v_user.team_number
+    and (p_since is null or s.updated_at > p_since);
+end;
+$$;
+
+create or replace function public.team_deleted_forms_since(
+  p_user_id text,
+  p_password text,
+  p_since timestamptz
+)
+returns table(kind text, record_id text, deleted_at timestamptz)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return query
+  select d.kind, d.record_id, d.deleted_at from public.deleted_forms d
+  where d.team_number = v_user.team_number
+    and d.deleted_at > p_since;
+end;
+$$;
+
+revoke all on function public.team_scouting_since(text, text, timestamptz) from public;
+revoke all on function public.team_super_scouting_since(text, text, timestamptz) from public;
+revoke all on function public.team_deleted_forms_since(text, text, timestamptz) from public;
+grant execute on function public.team_scouting_since(text, text, timestamptz) to anon, authenticated;
+grant execute on function public.team_super_scouting_since(text, text, timestamptz) to anon, authenticated;
+grant execute on function public.team_deleted_forms_since(text, text, timestamptz) to anon, authenticated;
+revoke all on function public.form_touch_updated_at() from public, anon, authenticated;
+revoke all on function public.form_record_deletion() from public, anon, authenticated;

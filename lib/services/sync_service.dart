@@ -61,7 +61,7 @@ class SyncService extends ChangeNotifier {
     });
 
     // Safety net (also covers "connected to Wi-Fi but no internet").
-    _periodicTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _periodicTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (_isOnline) syncAll();
     });
 

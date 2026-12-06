@@ -138,6 +138,60 @@ abstract class LocalDbService {
         expectedVersion,
       );
 
+  /// Applies a download of changes (V1.4.5): [changed] server rows replace
+  /// or join the synced rows, [deletedIds] leave. Rows that wait for upload
+  /// or deletion are untouched. False when a local write got in between.
+  Future<bool> mergeSyncedRows(
+    LocalTable table,
+    List<Map<String, dynamic>> changed,
+    Set<String> deletedIds,
+    int expectedVersion,
+  ) async {
+    final rows = <String, Map<String, dynamic>>{
+      for (final r in await getRows(table))
+        if ((r['isSynced'] ?? 1) == 1) '${r['ID']}': r,
+    };
+    for (final r in changed) {
+      rows['${r['ID']}'] = r;
+    }
+    deletedIds.forEach(rows.remove);
+    return replaceSyncedRows(table, rows.values.toList(), expectedVersion);
+  }
+
+  Future<bool> mergeSyncedScouting(
+    List<Map<String, dynamic>> changed,
+    Set<String> deletedIds,
+    int expectedVersion,
+  ) =>
+      mergeSyncedRows(
+        LocalTable.scouting,
+        changed
+            .map(
+              (r) =>
+                  ScoutingEntry.fromMap(r, overrideSynced: true).toSqliteMap(),
+            )
+            .toList(),
+        deletedIds,
+        expectedVersion,
+      );
+
+  Future<bool> mergeSyncedSuperScouting(
+    List<Map<String, dynamic>> changed,
+    Set<String> deletedIds,
+    int expectedVersion,
+  ) =>
+      mergeSyncedRows(
+        LocalTable.superScouting,
+        changed
+            .map(
+              (r) => SuperScoutingEntry.fromMap(r, overrideSynced: true)
+                  .toSqliteMap(),
+            )
+            .toList(),
+        deletedIds,
+        expectedVersion,
+      );
+
   Future<void> queueDeletion({
     required String recordId,
     required String tableName,
