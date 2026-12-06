@@ -12,9 +12,12 @@ import 'localized_text.dart';
 import 'event_bar.dart';
 import 'team_picker.dart';
 
-/// Short match name used on the cards ("Quals 2", "QF 2-1").
-String matchTitle(String level, int set, int number) =>
-    level == 'qm' ? 'Quals $number' : '${level.toUpperCase()} $set-$number';
+/// Short match name used on the cards ("Quals 2", "Practice 3", "QF 2-1").
+String matchTitle(String level, int set, int number) => switch (level) {
+      'qm' => 'Quals $number',
+      'pm' => 'Practice $number',
+      _ => '${level.toUpperCase()} $set-$number',
+    };
 
 /// One assigned match: red alliance, "VS", blue alliance, with the robot the
 /// scouter has to watch outlined.

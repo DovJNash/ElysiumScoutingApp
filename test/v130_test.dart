@@ -38,7 +38,8 @@ void main() {
       expect(NexusMatch.parseLabel('Qualification 24 Replay'), ('qm', 1, 24));
       expect(NexusMatch.parseLabel('Playoff 8'), ('sf', 8, 1));
       expect(NexusMatch.parseLabel('Final 2'), ('f', 1, 2));
-      expect(NexusMatch.parseLabel('Practice 4'), isNull);
+      // V1.4.1: practice matches are read too.
+      expect(NexusMatch.parseLabel('Practice 4'), ('pm', 1, 4));
     });
 
     test('reads the start time and status', () {
@@ -63,7 +64,8 @@ void main() {
       expect(match.matches('qm', 1, 3), isTrue);
       expect(match.isOnFieldOrDeck, isTrue);
       expect(match.estimatedStartTime!.millisecondsSinceEpoch, 1716593362045);
-      expect(NexusMatch.fromJson({'label': 'Practice 1'}), isNull);
+      expect(NexusMatch.fromJson({'label': 'Practice 1'})?.matchLevel, 'pm');
+      expect(NexusMatch.fromJson({'label': 'Opening ceremony'}), isNull);
     });
   });
 

@@ -747,7 +747,7 @@ begin
      or p_set_number <= 0
      or coalesce(p_team_number, 0) < 0
      or coalesce(p_kind, 'scouting') not in ('scouting', 'super')
-     or p_match_level not in ('qm', 'ef', 'qf', 'sf', 'f') then
+     or p_match_level not in ('pm', 'qm', 'ef', 'qf', 'sf', 'f') then
     raise exception 'Invalid match assignment';
   end if;
   if coalesce(p_kind, 'scouting') = 'super'
@@ -1672,7 +1672,7 @@ begin
     v_team := coalesce((v_row->>'team_number')::integer, 0);
     if v_match <= 0 or v_set <= 0 or v_team < 0
        or v_kind not in ('scouting', 'super')
-       or v_level not in ('qm', 'ef', 'qf', 'sf', 'f') then
+       or v_level not in ('pm', 'qm', 'ef', 'qf', 'sf', 'f') then
       raise exception 'Invalid match assignment';
     end if;
     if v_kind = 'super' and (v_role <> 'Strategy' or v_team <= 0) then

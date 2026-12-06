@@ -44,6 +44,27 @@ class CurrentEvent extends ChangeNotifier {
     TbaService.instance.refreshTick.addListener(reload);
     // Not awaited: the app opens right away and the bar fills in.
     _firstLoad = reload();
+    _openLiveEvent();
+  }
+
+  /// An Israeli event is happening today: open it when the app starts
+  /// (event days are what the app is for).
+  Future<void> _openLiveEvent() async {
+    await _firstLoad;
+    final today = DateTime.now();
+    for (final year in CompetitionRepository.seasons) {
+      List<TbaEvent> events;
+      try {
+        events = await TbaService.instance.israeliEvents(year: year);
+      } catch (_) {
+        events = await TbaService.instance.cachedIsraeliEvents(year: year);
+      }
+      final live = events.where((e) => e.isOn(today)).firstOrNull;
+      if (live != null) {
+        if (_competition?.id != live.key) await openById(live.key);
+        return;
+      }
+    }
   }
 
   /// No event chosen yet but a Leader assigned matches: open the event of

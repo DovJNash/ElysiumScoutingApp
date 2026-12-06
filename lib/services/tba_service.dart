@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/tba_config.dart';
+import '../models/match_title.dart';
 
 class TbaTeam {
   final int number;
@@ -52,11 +53,17 @@ class TbaEvent {
   final String city;
   final String country;
 
+  /// "2026-12-06" ('' when unknown).
+  final String startDate;
+  final String endDate;
+
   const TbaEvent({
     required this.key,
     required this.name,
     this.city = '',
     this.country = '',
+    this.startDate = '',
+    this.endDate = '',
   });
 
   factory TbaEvent.fromJson(Map<String, dynamic> json) => TbaEvent(
@@ -64,6 +71,8 @@ class TbaEvent {
         name: json['name']?.toString() ?? json['key']?.toString() ?? '',
         city: json['city']?.toString() ?? '',
         country: json['country']?.toString() ?? '',
+        startDate: json['start_date']?.toString() ?? '',
+        endDate: json['end_date']?.toString() ?? '',
       );
 
   Map<String, dynamic> toJson() => {
@@ -71,7 +80,17 @@ class TbaEvent {
         'name': name,
         'city': city,
         'country': country,
+        if (startDate.isNotEmpty) 'start_date': startDate,
+        if (endDate.isNotEmpty) 'end_date': endDate,
       };
+
+  /// The event is on [day] (its first to its last day).
+  bool isOn(DateTime day) {
+    if (startDate.isEmpty || endDate.isEmpty) return false;
+    String two(int v) => v.toString().padLeft(2, '0');
+    final d = '${day.year}-${two(day.month)}-${two(day.day)}';
+    return startDate.compareTo(d) <= 0 && d.compareTo(endDate) <= 0;
+  }
 
   String get label => city.isEmpty ? name : '$name — $city';
 }
@@ -259,10 +278,8 @@ class TbaMatch {
 
   List<int> get allTeams => [...redTeams, ...blueTeams];
 
-  /// "Qualification 12" / "SF 2-1".
-  String get title => matchLevel == 'qm'
-      ? 'Qualification $matchNumber'
-      : '${matchLevel.toUpperCase()} $setNumber-$matchNumber';
+  /// "Qualification 12" / "Practice 3" / "SF 2-1".
+  String get title => fullMatchTitle(matchLevel, setNumber, matchNumber);
 
   factory TbaMatch.fromJson(Map<String, dynamic> json) {
     int matchNum(Map<String, dynamic> m) =>
@@ -321,7 +338,7 @@ class TbaMatch {
     );
   }
 
-  static const _levelOrder = {'qm': 0, 'ef': 1, 'qf': 2, 'sf': 3, 'f': 4};
+  static const _levelOrder = {'pm': -1, 'qm': 0, 'ef': 1, 'qf': 2, 'sf': 3, 'f': 4};
 
   /// Qualifications first, then eighth-finals ... finals; inside a level by
   /// set and match number (sorting by match number alone mixed the levels).

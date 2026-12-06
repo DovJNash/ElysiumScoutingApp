@@ -10,6 +10,7 @@ import 'match_assignment_service.dart';
 import 'nexus_service.dart';
 import 'schedule_service.dart';
 import 'tba_service.dart';
+import '../models/match_title.dart';
 
 /// A match assigned to this account that is starting now.
 class MatchReminder {
@@ -161,9 +162,7 @@ class MatchReminderService extends ChangeNotifier {
         assignment: a,
         competition: event,
         matchTitle: tba?.title ??
-            (a.matchLevel == 'qm'
-                ? 'Qualification ${a.matchNumber}'
-                : '${a.matchLevel.toUpperCase()} ${a.setNumber}-${a.matchNumber}'),
+            fullMatchTitle(a.matchLevel, a.setNumber, a.matchNumber),
         startsAt: startsAt,
       );
       if (best == null ||

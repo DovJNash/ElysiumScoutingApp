@@ -184,11 +184,17 @@ class _TeamPickerState extends State<TeamPicker> {
         int.tryParse(RegExp(r'^\d{4}').stringMatch(widget.competition.id) ??
                 '') ??
             CompetitionRepository.seasons.last;
-    var teams = await TbaService.instance.cachedIsraeliTeams(year: year);
-    if (teams.isEmpty) {
-      try {
-        teams = await TbaService.instance.israeliTeams(year: year);
-      } catch (_) {}
+    // This season's district teams, and next season's (new teams already
+    // play at off-season events).
+    final teams = <TbaTeam>[];
+    for (final y in [year, year + 1]) {
+      var list = await TbaService.instance.cachedIsraeliTeams(year: y);
+      if (list.isEmpty) {
+        try {
+          list = await TbaService.instance.israeliTeams(year: y);
+        } catch (_) {}
+      }
+      teams.addAll(list);
     }
     if (!mounted) return;
     setState(() => _district = {for (final t in teams) t.number: t});

@@ -18,6 +18,7 @@ import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
 import 'event_bar.dart';
 import 'alliance_text.dart';
+import '../services/current_event.dart';
 
 /// The match schedule of any season and any competition, for every role.
 /// Matches assigned to the signed-in scouter are marked with their robot.
@@ -39,7 +40,7 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   final List<TbaMatch> _matches = [];
   final List<TbaTeam> _teams = [];
   List<MatchAssignment> _assignments = [];
-  int _year = 2027;
+  int _year = CurrentEvent.instance.year;
   bool _loadingEvents = true;
   bool _loading = false;
   bool _generating = false;
@@ -62,6 +63,20 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     setState(() {
       _nexus = live ?? const [];
       _predictions = predictions;
+      // Matches Nexus just published (e.g. the practice schedule) appear
+      // without reloading.
+      if (live != null && !_loading) {
+        final merged = ScheduleService.mergeSchedule(_matches, [
+          for (final m in live)
+            if (m.redTeams.isNotEmpty || m.blueTeams.isNotEmpty)
+              m.toTbaMatch(event.key),
+        ]);
+        if (merged.length != _matches.length) {
+          _matches
+            ..clear()
+            ..addAll(merged);
+        }
+      }
     });
   }
 
@@ -491,8 +506,12 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                         final startsAt = match.redScore != null
                             ? match.shownTime
                             : live?.startTime ?? match.scheduledAt;
-                        // Nexus keeps "On field" on finished matches.
-                        final status = match.redScore == null
+                        // Nexus keeps "On field" on finished matches (and
+                        // practice matches never get a score).
+                        final over = startsAt != null &&
+                            startsAt.isBefore(DateTime.now()
+                                .subtract(const Duration(minutes: 15)));
+                        final status = match.redScore == null && !over
                             ? (live?.status ?? '')
                             : '';
                         // match13's prediction, for matches not played yet.

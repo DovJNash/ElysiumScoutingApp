@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'tba_service.dart';
+
 /// One match of the live Nexus schedule (https://frc.nexus).
 class NexusMatch {
   /// TBA style match id: 'qm' 1 12, 'sf' 8 1, 'f' 1 2.
@@ -16,6 +18,10 @@ class NexusMatch {
   final DateTime? estimatedStartTime;
   final DateTime? scheduledStartTime;
 
+  /// The robots of each alliance (empty when Nexus does not list them).
+  final List<int> redTeams;
+  final List<int> blueTeams;
+
   /// Best guess of the start: the estimate, else the published schedule.
   DateTime? get startTime => estimatedStartTime ?? scheduledStartTime;
 
@@ -28,7 +34,26 @@ class NexusMatch {
     this.estimatedQueueTime,
     this.estimatedStartTime,
     this.scheduledStartTime,
+    this.redTeams = const [],
+    this.blueTeams = const [],
   });
+
+  /// This match as a schedule entry, for matches TBA does not have (practice
+  /// matches, and matches Nexus publishes before TBA).
+  TbaMatch toTbaMatch(String eventKey) => TbaMatch(
+        key: matchLevel == 'qm' || matchLevel == 'pm'
+            ? '${eventKey}_$matchLevel$matchNumber'
+            : '${eventKey}_$matchLevel${setNumber}m$matchNumber',
+        competitionKey: eventKey,
+        matchLevel: matchLevel,
+        matchNumber: matchNumber,
+        setNumber: setNumber,
+        redTeams: redTeams,
+        blueTeams: blueTeams,
+        scheduledAt: scheduledStartTime ?? estimatedStartTime,
+        redScore: null,
+        blueScore: null,
+      );
 
   /// The robots are about to play or playing. Nexus keeps "On field" on
   /// matches that ended, so check [startTime] too.
@@ -40,20 +65,30 @@ class NexusMatch {
   bool matches(String level, int set, int number) =>
       matchLevel == level && setNumber == set && matchNumber == number;
 
-  /// Reads a Nexus label: "Qualification 12" → ('qm', 1, 12), "Playoff 8" →
-  /// ('sf', 8, 1), "Final 2" → ('f', 1, 2). Practice matches (and anything
-  /// unknown) give null. A " Replay" suffix is the same match.
+  /// Reads a Nexus label: "Qualification 12" → ('qm', 1, 12), "Practice 3"
+  /// → ('pm', 1, 3), "Playoff 8" → ('sf', 8, 1), "Final 2" → ('f', 1, 2).
+  /// Anything unknown gives null. A " Replay" suffix is the same match.
   static (String, int, int)? parseLabel(String label) {
-    final m = RegExp(r'^(Qualification|Playoff|Final)\s+(\d+)')
+    final m = RegExp(r'^(Qualification|Practice|Playoff|Final)\s+(\d+)')
         .firstMatch(label.trim());
     if (m == null) return null;
     final n = int.parse(m.group(2)!);
     return switch (m.group(1)) {
       'Qualification' => ('qm', 1, n),
+      'Practice' => ('pm', 1, n),
       'Playoff' => ('sf', n, 1),
       _ => ('f', 1, n),
     };
   }
+
+  static List<int> _teams(Object? raw) => raw is List
+      ? [
+          for (final t in raw)
+            if (int.tryParse('${t ?? ''}'.replaceFirst('frc', '')) case final n?
+                when n > 0)
+              n,
+        ]
+      : const [];
 
   static NexusMatch? fromJson(Map<String, dynamic> json) {
     final label = (json['label'] ?? '').toString();
@@ -78,6 +113,8 @@ class NexusMatch {
       estimatedQueueTime: time('estimatedQueueTime'),
       estimatedStartTime: time('estimatedStartTime'),
       scheduledStartTime: time('scheduledStartTime'),
+      redTeams: _teams(json['redTeams']),
+      blueTeams: _teams(json['blueTeams']),
     );
   }
 }

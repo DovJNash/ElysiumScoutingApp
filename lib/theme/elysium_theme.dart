@@ -57,7 +57,7 @@ class Elysium {
   static const double radius = 4;
 
   /// Shown in the account menu and on the welcome screen.
-  static const String version = '1.4.1';
+  static const String version = '1.4.2';
 
   static const String iconAsset = 'assets/images/elysium_icon.png';
   static const String iconWhiteAsset = 'assets/images/elysium_icon_white.png';

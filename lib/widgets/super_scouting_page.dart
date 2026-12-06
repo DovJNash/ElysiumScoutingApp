@@ -243,42 +243,57 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
         _startedAt = DateTime.now();
       });
 
-  /// No schedule loaded (e.g. offline): type the qualification number and
-  /// pick the robot from every team of the competition.
+  /// No schedule loaded (e.g. offline): type the match number (a
+  /// qualification or a practice match) and pick the robot from every team
+  /// of the competition.
   Future<void> _enterMatchManually() async {
     final controller = TextEditingController();
+    var practice = false;
     final number = await showDialog<int>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Qualification match number'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration:
-              const InputDecoration(hintMaxLines: 3, hintText: 'e.g. 12'),
-          onSubmitted: (v) => Navigator.of(context).pop(int.tryParse(v)),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('Match number'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PracticeSwitch(
+                practice: practice,
+                onChanged: (v) => setDialog(() => practice = v),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration:
+                    const InputDecoration(hintMaxLines: 3, hintText: 'e.g. 12'),
+                onSubmitted: (v) => Navigator.of(context).pop(int.tryParse(v)),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () =>
+                  Navigator.of(context).pop(int.tryParse(controller.text)),
+              child: const Text('Continue'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () =>
-                Navigator.of(context).pop(int.tryParse(controller.text)),
-            child: const Text('Continue'),
-          ),
-        ],
       ),
     );
     controller.dispose();
     if (number == null || number <= 0 || !mounted) return;
+    final level = practice ? 'pm' : 'qm';
     setState(
       () => _match = TbaMatch(
-        key: '${widget.competition.id}_qm$number',
+        key: '${widget.competition.id}_$level$number',
         competitionKey: widget.competition.id,
-        matchLevel: 'qm',
+        matchLevel: level,
         matchNumber: number,
         setNumber: 1,
         redTeams: const [],

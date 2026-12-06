@@ -1,6 +1,7 @@
 import 'scouting_form_config.dart';
 import 'scouting_v4.dart';
 import '../services/locale_service.dart';
+import 'match_title.dart';
 
 class ScoutingEntry {
   final String id;
@@ -295,9 +296,7 @@ class ScoutingEntry {
     if (v4Form == null) return _legacyDetailRows();
     return {
       'Competition': competition,
-      'Match': matchLevel == 'qm'
-          ? 'Qualification $matchNum'
-          : '${matchLevel.toUpperCase()} $matchSet-$matchNum',
+      'Match': fullMatchTitle(matchLevel, matchSet, matchNum),
       'Team': '$teamNum',
       'Scouter': scouterName,
       'Robot showed up': robotShowed ? 'Yes' : 'No',
@@ -309,9 +308,7 @@ class ScoutingEntry {
 
   Map<String, String> _legacyDetailRows() => {
         'Competition': competition,
-        'Match': matchLevel == 'qm'
-            ? 'Qualification $matchNum'
-            : '${matchLevel.toUpperCase()} $matchSet-$matchNum',
+        'Match': fullMatchTitle(matchLevel, matchSet, matchNum),
         'Team': '$teamNum',
         'Scouter': scouterName,
         'Start position': startPos,

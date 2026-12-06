@@ -4,7 +4,10 @@ import 'package:frc_scouting_app/services/locale_service.dart';
 import 'package:frc_scouting_app/widgets/auto_assign_page.dart';
 import 'package:frc_scouting_app/models/user_model.dart';
 import 'package:frc_scouting_app/services/auto_assign.dart';
+import 'package:frc_scouting_app/models/match_title.dart';
 import 'package:frc_scouting_app/services/match_assignment_service.dart';
+import 'package:frc_scouting_app/services/nexus_service.dart';
+import 'package:frc_scouting_app/services/schedule_service.dart';
 import 'package:frc_scouting_app/services/tba_service.dart';
 
 TbaMatch qual(int n, List<int> red, List<int> blue) => TbaMatch(
@@ -189,5 +192,61 @@ void main() {
     expect(find.text('Strategy 0'), findsOneWidget);
     expect(find.byType(CheckboxListTile), findsNWidgets(3));
     expect(find.text(t('Who is here?')), findsOneWidget);
+  });
+
+  group('practice matches and the off-season event', () {
+    test('Nexus practice matches become schedule matches', () {
+      final m = NexusMatch.fromJson({
+        'label': 'Practice 3',
+        'status': 'Now queuing',
+        'redTeams': ['1937', '11390', null],
+        'blueTeams': ['3075', '4416', '2212'],
+        'times': {'scheduledStartTime': 1783346400000},
+      })!;
+      expect((m.matchLevel, m.setNumber, m.matchNumber), ('pm', 1, 3));
+      expect(m.redTeams, [1937, 11390]);
+      final match = m.toTbaMatch('2026isios');
+      expect(match.key, '2026isios_pm3');
+      expect(match.title, 'Practice 3');
+      expect(match.scheduledAt, isNotNull);
+      expect(NexusMatch.parseLabel('Playoff 8'), ('sf', 8, 1));
+    });
+
+    test('the schedule keeps TBA matches and adds what only Nexus has', () {
+      final tbaQual = qual(1, [1], [2]);
+      final nexusQual = NexusMatch.fromJson({
+        'label': 'Qualification 1',
+        'redTeams': ['9'],
+        'blueTeams': ['8'],
+      })!.toTbaMatch('2026isde1');
+      final practice = NexusMatch.fromJson({
+        'label': 'Practice 1',
+        'redTeams': ['5'],
+        'blueTeams': ['6'],
+      })!.toTbaMatch('2026isde1');
+      final merged =
+          ScheduleService.mergeSchedule([tbaQual], [nexusQual, practice]);
+      expect(merged.map((m) => m.title), ['Practice 1', 'Qualification 1']);
+      expect(merged.last.redTeams, [1]);
+    });
+
+    test('an event is live between its first and last day', () {
+      const event = TbaEvent(
+        key: '2026isios',
+        name: 'FIRST Israel Off Season',
+        startDate: '2026-12-06',
+        endDate: '2026-12-08',
+      );
+      expect(event.isOn(DateTime(2026, 12, 6, 8)), isTrue);
+      expect(event.isOn(DateTime(2026, 12, 8, 23)), isTrue);
+      expect(event.isOn(DateTime(2026, 12, 9)), isFalse);
+      expect(TbaEvent.fromJson(event.toJson()).endDate, '2026-12-08');
+    });
+
+    test('match names', () {
+      expect(fullMatchTitle('pm', 1, 4), 'Practice 4');
+      expect(fullMatchTitle('qm', 1, 4), 'Qualification 4');
+      expect(fullMatchTitle('sf', 2, 1), 'SF 2-1');
+    });
   });
 }

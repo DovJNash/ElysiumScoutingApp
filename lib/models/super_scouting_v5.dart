@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'scouting_form_config.dart';
+import 'match_title.dart';
 
 /// Super Scouting form V5 answers, stored as one JSON document in the
 /// `v5Data` column. [legacyColumns] fills the older text columns so analytics
@@ -66,11 +67,8 @@ class SuperV5Data {
   bool get hasMatch => matchNumber > 0;
 
   /// "Qualification 12" / "SF 2-1" ('' without a match).
-  String get matchTitle => !hasMatch
-      ? ''
-      : matchLevel == 'qm'
-          ? 'Qualification $matchNumber'
-          : '${matchLevel.toUpperCase()} $matchSet-$matchNumber';
+  String get matchTitle =>
+      !hasMatch ? '' : fullMatchTitle(matchLevel, matchSet, matchNumber);
 
   SuperV5Data();
 

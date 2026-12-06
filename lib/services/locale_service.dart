@@ -1071,6 +1071,9 @@ class LocaleService extends ChangeNotifier {
     'The server did not allow deleting a form (it belongs to another account or team).':
         'השרת לא אפשר למחוק את הטופס (הוא שייך לחשבון או לקבוצה אחרים).',
     // V1.4.1
+    'Practice': 'אימון',
+    'Practice match number': 'מספר משחק אימון',
+    'Match number': 'מספר משחק',
     'match13 has no data for this competition yet.':
         'ל-match13 עוד אין נתונים על התחרות הזו.',
     'match13 data is only available for Israeli events from The Blue Alliance.':
@@ -1376,6 +1379,8 @@ class LocaleService extends ChangeNotifier {
     }
     final pit = RegExp(r'^Pit Scouting • Team (\d+)$').firstMatch(value);
     if (pit != null) return 'סקאוטינג פיט • קבוצה ${pit.group(1)}';
+    final practice = RegExp(r'^Practice (\d+)$').firstMatch(value);
+    if (practice != null) return 'אימון ${practice.group(1)}';
     final qualification = RegExp(r'^Qualification (\d+)$').firstMatch(value);
     if (qualification != null) {
       return 'קוואל ${qualification.group(1)}';

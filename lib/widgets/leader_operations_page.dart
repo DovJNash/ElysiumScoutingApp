@@ -13,6 +13,7 @@ import 'form_customization_view.dart';
 import 'home_button.dart';
 import 'localized_text.dart';
 import 'auto_assign_page.dart';
+import '../services/current_event.dart';
 
 class LeaderOperationsPage extends StatefulWidget {
   const LeaderOperationsPage({super.key});
@@ -42,7 +43,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
   /// What tapping a robot assigns to a Strategy member: the match form or
   /// the Super Scouting form. Scouters always get the match form.
   String _kind = MatchAssignment.scouting;
-  int _year = 2027;
+  int _year = CurrentEvent.instance.year;
   bool _savingCodes = false;
   bool _loadingMembers = true;
   bool _loadingEvents = false;
@@ -113,9 +114,12 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
       }
     }
     if (!mounted) return;
+    // Start on the event chosen in the app (else the first one).
+    final chosen = CurrentEvent.instance.competition?.id;
     setState(() {
       _events = events;
-      _event = events.isEmpty ? null : events.first;
+      _event = events.where((e) => e.key == chosen).firstOrNull ??
+          (events.isEmpty ? null : events.first);
       _loadingEvents = false;
       _error = error?.toString();
     });

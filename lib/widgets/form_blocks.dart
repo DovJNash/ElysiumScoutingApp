@@ -131,3 +131,29 @@ class TextTabs<T> extends StatelessWidget {
     );
   }
 }
+
+/// Qualification or practice, for a match typed in by number.
+class PracticeSwitch extends StatelessWidget {
+  final bool practice;
+  final ValueChanged<bool> onChanged;
+
+  const PracticeSwitch({
+    super.key,
+    required this.practice,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('Qualification')),
+            ButtonSegment(value: true, label: Text('Practice')),
+          ],
+          selected: {practice},
+          onSelectionChanged: (v) => onChanged(v.first),
+        ),
+      );
+}

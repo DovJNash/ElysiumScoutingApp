@@ -126,11 +126,14 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   /// Free choice, but the match is not in the schedule: choose the robot
   /// from all teams and type the match number.
   bool _manualEntry = false;
+
+  /// A typed-in match is a practice match (V1.4.1).
+  bool _manualPractice = false;
   TeamInfo? _team;
   final List<MatchAssignment> _myAssignments = [];
   MatchAssignment? _selectedAssignment;
   TbaMatch? _pickedMatch;
-  int _year = 2027;
+  int _year = CurrentEvent.instance.year;
   bool _loadingCompetitions = true;
   String? _assignmentError;
 
@@ -630,7 +633,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       : _limitedToAssignments
           ? null
           : int.tryParse(_matchController.text.trim());
-  String get _matchLevel => _selectedAssignment?.matchLevel ?? 'qm';
+  String get _matchLevel =>
+      _selectedAssignment?.matchLevel ?? (_manualPractice ? 'pm' : 'qm');
   int get _matchSet => _selectedAssignment?.setNumber ?? 1;
 
   void _warn(String message) {
@@ -1650,19 +1654,27 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
             match: _pickedMatch,
             competition: _competition!,
           )
-        else
+        else ...[
+          PracticeSwitch(
+            practice: _manualPractice,
+            onChanged: (v) => setState(() => _manualPractice = v),
+          ),
+          const SizedBox(height: 10),
           TextField(
             controller: _matchController,
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.done,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: InputDecoration(
-              labelText: LocaleService.instance.text('Match Number'),
+              labelText: LocaleService.instance.text(
+                _manualPractice ? 'Practice match number' : 'Match Number',
+              ),
               hintMaxLines: 3,
               hintText: LocaleService.instance.text('e.g., 14'),
               prefixIcon: const Icon(Icons.tag_rounded),
             ),
           ),
+        ],
         _gap,
         _yesNo(
           'Did the robot show up to the match?',

@@ -42,8 +42,11 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
   void initState() {
     super.initState();
     final m = widget.matches;
-    // From the first match without a result, to the last qualification.
-    final firstOpen = m.indexWhere((x) => x.redScore == null);
+    // From the first match not played yet, to the last qualification.
+    final soon = DateTime.now().subtract(const Duration(minutes: 15));
+    final firstOpen = m.indexWhere((x) =>
+        x.redScore == null &&
+        (x.shownTime == null || x.shownTime!.isAfter(soon)));
     _from = firstOpen < 0 ? 0 : firstOpen;
     final lastQual = m.lastIndexWhere((x) => x.matchLevel == 'qm');
     _to = lastQual < _from ? m.length - 1 : lastQual;

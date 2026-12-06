@@ -6,13 +6,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/team_model.dart';
 import '../models/user_model.dart';
 import 'auth_service.dart';
+import 'nexus_service.dart';
 import 'quals_generator.dart';
 import 'tba_service.dart';
 
 /// The match list of a competition, wherever it comes from:
 /// * Leader-made competitions: the generated quals saved in Supabase
 ///   (`match_schedules`), cached on the device for offline use;
-/// * TBA events: The Blue Alliance schedule.
+/// * TBA events: The Blue Alliance schedule, plus the matches only Nexus
+///   has: practice matches, and matches Nexus publishes before TBA.
 class ScheduleService {
   ScheduleService._();
   static final instance = ScheduleService._();
@@ -35,14 +37,79 @@ class ScheduleService {
     if (await _isCustom(competitionId)) {
       return generatedMatches(competitionId);
     }
-    return TbaService.instance.matchesAtEvent(competitionId);
+    List<TbaMatch> tba = const [];
+    Object? tbaError;
+    try {
+      tba = await TbaService.instance.matchesAtEvent(competitionId);
+    } catch (e) {
+      tbaError = e;
+    }
+    final live = await NexusService.instance.matchesFor(competitionId);
+    List<TbaMatch> extra;
+    if (live == null) {
+      extra = await _readNexusExtra(competitionId);
+    } else {
+      extra = [
+        for (final m in live)
+          if (m.redTeams.isNotEmpty || m.blueTeams.isNotEmpty)
+            m.toTbaMatch(competitionId),
+      ];
+      await _saveNexusExtra(competitionId, extra);
+    }
+    if (tba.isEmpty && extra.isEmpty && tbaError != null) throw tbaError;
+    return mergeSchedule(tba, extra);
   }
 
   /// What is saved on this device for [competitionId] (never asks a server).
   Future<List<TbaMatch>> cachedMatchesFor(String competitionId) async {
     final generated = await _readCache(competitionId);
     if (generated.isNotEmpty) return generated;
-    return TbaService.instance.cachedMatches(competitionId);
+    return mergeSchedule(
+      await TbaService.instance.cachedMatches(competitionId),
+      await _readNexusExtra(competitionId),
+    );
+  }
+
+  /// [tba] plus the matches of [extra] that TBA does not have (same level,
+  /// set and number), in schedule order (practice first).
+  static List<TbaMatch> mergeSchedule(
+    List<TbaMatch> tba,
+    List<TbaMatch> extra,
+  ) {
+    String id(TbaMatch m) => '${m.matchLevel}_${m.setNumber}_${m.matchNumber}';
+    final known = tba.map(id).toSet();
+    final merged = [
+      ...tba,
+      for (final m in extra)
+        if (known.add(id(m))) m,
+    ]..sort(TbaMatch.compareSchedule);
+    return merged;
+  }
+
+  String _nexusKey(String competitionId) =>
+      'elysium_nexus_schedule_$competitionId';
+
+  Future<void> _saveNexusExtra(String id, List<TbaMatch> matches) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _nexusKey(id),
+        json.encode(matches.map((m) => m.toJson()).toList()),
+      );
+    } catch (_) {}
+  }
+
+  Future<List<TbaMatch>> _readNexusExtra(String id) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_nexusKey(id));
+      if (raw == null || raw.isEmpty) return [];
+      return (json.decode(raw) as List)
+          .map((e) => TbaMatch.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    } catch (_) {
+      return [];
+    }
   }
 
   /// The generated quals of a Leader-made competition ([] when none yet).

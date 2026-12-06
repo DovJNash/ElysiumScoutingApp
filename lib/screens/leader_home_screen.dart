@@ -397,6 +397,8 @@ class _FormsTab extends StatelessWidget {
         .where(
           (item) =>
               item.matchNum == entry.matchNum &&
+              item.matchLevel == entry.matchLevel &&
+              item.matchSet == entry.matchSet &&
               item.teamNum == entry.teamNum &&
               item.scouterId != entry.scouterId,
         )

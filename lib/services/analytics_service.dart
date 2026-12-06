@@ -173,7 +173,10 @@ class AnalyticsService {
     final matchGroups = <String, List<ScoutingEntry>>{};
     final teamGroups = <int, List<ScoutingEntry>>{};
     for (final e in compScouting) {
-      matchGroups.putIfAbsent('${e.matchNum}_${e.teamNum}', () => []).add(e);
+      matchGroups
+          .putIfAbsent(
+              '${e.matchLevel}_${e.matchSet}_${e.matchNum}_${e.teamNum}', () => [])
+          .add(e);
       teamGroups.putIfAbsent(e.teamNum, () => []).add(e);
     }
 
@@ -229,7 +232,8 @@ class AnalyticsService {
         var judged = 0;
         for (final sub in mine) {
           final samematch =
-              (matchGroups['${sub.matchNum}_${sub.teamNum}'] ?? [])
+              (matchGroups['${sub.matchLevel}_${sub.matchSet}_${sub.matchNum}_${sub.teamNum}'] ??
+                      [])
                   .where((e) => e.scouterId != sId)
                   .toList();
           List<ScoutingEntry> ref = samematch;
