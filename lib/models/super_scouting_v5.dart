@@ -37,9 +37,23 @@ class SuperV5Data {
   bool? facesDefense;
   String facesDefenseNote = '';
 
+  /// Anything else about defense (V1.4, free text after the defense
+  /// questions).
+  String defenseNotes = '';
+
   int? driving; // 1..5
+
+  /// Free text after the driving rating (V1.4).
+  String drivingNotes = '';
+
   bool? broke;
   String brokeNote = '';
+
+  /// "Did the robot commit any fouls?": Yes / No / Unsure ('' = skipped).
+  /// Asked here since V1.4 (it was on the match form before).
+  String fouls = '';
+  String foulsNote = '';
+  bool get committedFouls => fouls == 'Yes';
 
   static const List<String> shooterTypes = ['Turret', 'Static shooter'];
 
@@ -61,7 +75,7 @@ class SuperV5Data {
   SuperV5Data();
 
   Map<String, dynamic> toJson() => {
-        'version': 6,
+        'version': 7,
         'shooterType': shooterType,
         'shooting': shooting,
         'bps': shooting == true ? bps : 0,
@@ -77,9 +91,13 @@ class SuperV5Data {
         'defensiveNote': defensiveRole == true ? defensiveNote.trim() : '',
         'facesDefense': facesDefense,
         'facesDefenseNote': facesDefense == true ? facesDefenseNote.trim() : '',
+        'defenseNotes': defenseNotes.trim(),
         'driving': driving,
+        'drivingNotes': drivingNotes.trim(),
         'broke': broke,
         'brokeNote': broke == true ? brokeNote.trim() : '',
+        'fouls': fouls,
+        'foulsNote': committedFouls ? foulsNote.trim() : '',
         if (hasMatch) ...{
           'matchLevel': matchLevel,
           'matchSet': matchSet,
@@ -128,9 +146,13 @@ class SuperV5Data {
       ..defensiveNote = s('defensiveNote')
       ..facesDefense = b('facesDefense')
       ..facesDefenseNote = s('facesDefenseNote')
+      ..defenseNotes = s('defenseNotes')
       ..driving = rating('driving')
+      ..drivingNotes = s('drivingNotes')
       ..broke = b('broke')
       ..brokeNote = s('brokeNote')
+      ..fouls = s('fouls')
+      ..foulsNote = s('foulsNote')
       ..matchLevel = m['matchLevel']?.toString() ?? 'qm'
       ..matchSet = (m['matchSet'] as num?)?.toInt() ?? 1
       ..matchNumber = (m['matchNumber'] as num?)?.toInt() ?? 0;
@@ -182,9 +204,14 @@ class SuperV5Data {
           : broke!
               ? _withNote('Broke', brokeNote)
               : 'Did not break',
-      'driverSkills':
+      'driverSkills': _withNote(
           _level(SuperScoutingV5Config.drivingDescriptions, driving),
-      'penalties': '',
+          drivingNotes),
+      'penalties': fouls.isEmpty
+          ? ''
+          : committedFouls
+              ? _withNote('Fouls: Yes', foulsNote)
+              : 'Fouls: $fouls',
       'bumpSpeed': '',
       'DriverTechnique': '',
       'defenceStyle': [
@@ -196,6 +223,7 @@ class SuperV5Data {
           facesDefense!
               ? _withNote('Faces defense', facesDefenseNote)
               : 'Does not face defense',
+        if (defenseNotes.trim().isNotEmpty) defenseNotes.trim(),
       ].join('\n'),
       'shootingWhileMoving': shoots
           ? _level(
@@ -217,60 +245,51 @@ class SuperV5Data {
     String yn(bool v) => v ? 'Yes' : 'No';
     String level(List<String> descriptions, int value) =>
         '$value/5 — ${tr(descriptions[(value - 1).clamp(0, 4)])}';
-    String note(String v) => v.trim().isEmpty ? '-' : v.trim();
+    String note(String v) => v.trim();
+    String yesNo(bool? v) => v == null ? '' : yn(v);
+    String rated(List<String> descriptions, int? v) =>
+        v == null ? '' : level(descriptions, v);
+    // Every question is listed; a skipped one has an empty value.
     final rows = <String, String>{};
-    if (shooterType.isNotEmpty) rows['Shooter'] = shooterType;
-    if (shooting != null) rows['Shooting'] = yn(shooting!);
+    rows['Shooter'] = shooterType;
+    rows['Shooting'] = yesNo(shooting);
     if (shooting == true) {
-      if (bps != null) {
-        rows['Shooting rate (BPS)'] =
-            level(SuperScoutingV5Config.bpsDescriptions, bps!);
-      }
-      if (accuracy != null) {
-        rows['Shooting accuracy'] =
-            level(SuperScoutingV5Config.accuracyDescriptions, accuracy!);
-      }
-      if (shootingWhileMoving != null) {
-        rows['Shooting while moving'] = level(
-          SuperScoutingV5Config.movingShotDescriptions,
-          shootingWhileMoving!,
-        );
-      }
-    }
-    if (shootingNote.trim().isNotEmpty) {
+      rows['Shooting rate (BPS)'] =
+          rated(SuperScoutingV5Config.bpsDescriptions, bps);
+      rows['Shooting accuracy'] =
+          rated(SuperScoutingV5Config.accuracyDescriptions, accuracy);
+      rows['Shooting while moving'] = rated(
+        SuperScoutingV5Config.movingShotDescriptions,
+        shootingWhileMoving,
+      );
       rows['Shooting details'] = note(shootingNote);
     }
-    if (collectionTechnique.trim().isNotEmpty) {
-      rows['Collection technique'] = collectionTechnique.trim();
-    }
+    rows['Collection technique'] = collectionTechnique.trim();
     if (collectionSpeed != null) {
       rows['Collection speed'] = level(
         SuperScoutingV5Config.collectionDescriptions,
         collectionSpeed!,
       );
     }
-    if (climbing != null) rows['Climbing'] = climbing! ? climbLevel : 'No';
+    rows['Climbing'] = climbing == null ? '' : (climbing! ? climbLevel : 'No');
     if (!hasTurret) {
       rows['Times the container was emptied'] = '$containerEmptied';
     }
-    if (defensiveRole != null) {
-      rows['Switches to a defensive role'] = yn(defensiveRole!);
-      if (defensiveRole!) rows['Defensive role details'] = note(defensiveNote);
+    rows['Switches to a defensive role'] = yesNo(defensiveRole);
+    if (defensiveRole == true) {
+      rows['Defensive role details'] = note(defensiveNote);
     }
-    if (facesDefense != null) {
-      rows['Faces defense'] = yn(facesDefense!);
-      if (facesDefense!) {
-        rows['Facing defense details'] = note(facesDefenseNote);
-      }
+    rows['Faces defense'] = yesNo(facesDefense);
+    if (facesDefense == true) {
+      rows['Facing defense details'] = note(facesDefenseNote);
     }
-    if (driving != null) {
-      rows['Driving'] =
-          level(SuperScoutingV5Config.drivingDescriptions, driving!);
-    }
-    if (broke != null) {
-      rows['Robot broke'] = yn(broke!);
-      if (broke!) rows['Breakage details'] = note(brokeNote);
-    }
+    rows['Defense notes'] = defenseNotes.trim();
+    rows['Driving'] = rated(SuperScoutingV5Config.drivingDescriptions, driving);
+    rows['Driving notes'] = drivingNotes.trim();
+    rows['Robot broke'] = yesNo(broke);
+    if (broke == true) rows['Breakage details'] = note(brokeNote);
+    rows['Fouls'] = fouls;
+    if (committedFouls) rows['Fouls · Description'] = note(foulsNote);
     return rows;
   }
 }

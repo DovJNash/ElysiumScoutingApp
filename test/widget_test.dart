@@ -532,9 +532,9 @@ void main() {
       expect(he.text('Qualification 5'), 'קוואל 5');
       expect(he.text('How many cycles did the robot do?'),
           'כמה סייקלים הרובוט ביצע?');
-      expect(he.text('3 fuels'), '3 פיולים');
+      expect(he.text('3 fuels'), '3 Fuel');
       expect(he.text('Phase 2 · Active · Balls shot'),
-          'שיפט 2 · פעיל · פיולים שנורו');
+          'שיפט 2 · פעיל · Fuel שנורו');
       expect(he.text('Endgame · Climb level'), 'אנדגיים · רמת טיפוס');
     });
   });

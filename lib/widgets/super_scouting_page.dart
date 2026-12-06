@@ -8,6 +8,7 @@ import '../models/team_model.dart';
 import '../services/app_navigation.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
+import '../services/form_edit_service.dart';
 import '../services/form_settings_service.dart';
 import '../services/locale_service.dart';
 import '../models/user_model.dart';
@@ -34,7 +35,31 @@ import 'team_picker.dart';
 class SuperScoutingPage extends StatefulWidget {
   final CompetitionInfo competition;
   final VoidCallback? onExit;
-  const SuperScoutingPage({super.key, required this.competition, this.onExit});
+
+  /// Show this submitted report as it was filled in (read-only).
+  /// [canEdit]: a Leader can correct it and save.
+  final SuperScoutingEntry? review;
+  final bool canEdit;
+
+  const SuperScoutingPage({
+    super.key,
+    required this.competition,
+    this.onExit,
+    this.review,
+    this.canEdit = false,
+  });
+
+  /// Opens [entry] in the Super Scouting form layout.
+  static Future<void> openForm(
+    BuildContext context,
+    SuperScoutingEntry entry, {
+    bool canEdit = false,
+  }) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => _SuperReviewScreen(entry: entry, canEdit: canEdit),
+        ),
+      );
 
   @override
   State<SuperScoutingPage> createState() => _SuperScoutingPageState();
@@ -57,14 +82,53 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   final _facesDefenseNote = TextEditingController();
   final _brokeNote = TextEditingController();
   final _collectionNote = TextEditingController();
+  final _defenseNotes = TextEditingController();
+  final _drivingNotes = TextEditingController();
+  final _foulsNote = TextEditingController();
 
   // Keeps what has been typed when the user switches to another tab.
   @override
   bool get wantKeepAlive => true;
 
+  /// Review of a submitted report ([SuperScoutingPage.review]).
+  bool get _reviewing => widget.review != null;
+  bool _editing = false;
+  bool get _readOnly => _reviewing && !_editing;
+
+  void _loadReview(SuperScoutingEntry e) {
+    final data = e.v5 ?? SuperV5Data();
+    _form = data;
+    _team = TeamInfo.unlisted(e.teamNum);
+    _match = TbaMatch(
+      key: '',
+      competitionKey: e.competition,
+      matchLevel: data.matchLevel,
+      matchNumber: data.matchNumber,
+      setNumber: data.matchSet,
+      redTeams: const [],
+      blueTeams: const [],
+      scheduledAt: null,
+      redScore: null,
+      blueScore: null,
+    );
+    _shootingNote.text = data.shootingNote;
+    _defensiveNote.text = data.defensiveNote;
+    _facesDefenseNote.text = data.facesDefenseNote;
+    _brokeNote.text = data.brokeNote;
+    _collectionNote.text = data.collectionTechnique;
+    _defenseNotes.text = data.defenseNotes;
+    _drivingNotes.text = data.drivingNotes;
+    _foulsNote.text = data.foulsNote;
+    _loadingMatches = false;
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.review case final review?) {
+      _loadReview(review);
+      return;
+    }
     TbaService.instance.refreshTick.addListener(_loadMatches);
     AppNavigation.scoutRequest.addListener(_onScoutRequest);
     FormSettingsService.instance.addListener(_onFormSettings);
@@ -236,6 +300,9 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     _facesDefenseNote.dispose();
     _brokeNote.dispose();
     _collectionNote.dispose();
+    _defenseNotes.dispose();
+    _drivingNotes.dispose();
+    _foulsNote.dispose();
     super.dispose();
   }
 
@@ -246,10 +313,14 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     _facesDefenseNote.clear();
     _brokeNote.clear();
     _collectionNote.clear();
+    _defenseNotes.clear();
+    _drivingNotes.clear();
+    _foulsNote.clear();
   }
 
   Future<void> _submit() async {
     if (_submitting || _team == null || _match == null) return;
+    if (_reviewing) return _saveEdit();
     final user = AuthService.instance.currentUser!;
     final comp = widget.competition;
     final team = _team!;
@@ -281,43 +352,13 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     final duration = _startedAt == null
         ? 90
         : DateTime.now().difference(_startedAt!).inSeconds.clamp(5, 3600);
-    final form = _form
-      ..shootingNote = _shootingNote.text
-      ..defensiveNote = _defensiveNote.text
-      ..facesDefenseNote = _facesDefenseNote.text
-      ..brokeNote = _brokeNote.text
-      ..collectionTechnique = _collectionNote.text
-      ..matchLevel = match.matchLevel
-      ..matchSet = match.setNumber
-      ..matchNumber = match.matchNumber;
-    final legacy = form.legacyColumns();
-
-    final entry = SuperScoutingEntry(
+    final entry = _buildEntry(
       id: const Uuid().v4(),
       uniqueKey: uniqueKey,
-      competition: comp.id,
       scouterId: user.id,
       scouterName: user.name,
-      teamNum: team.number,
-      auto: legacy['auto']!,
-      autoExitPath: legacy['autoExitPath']!,
-      bps: legacy['bps']!,
-      shootingLimits: legacy['shootingLimits']!,
-      missPercent: legacy['missPercent']!,
-      intakeSpeed: legacy['intakeSpeed']!,
-      robotCap: legacy['RobotCap']!,
-      robotLimits: legacy['robotLimits']!,
-      driverSkills: legacy['driverSkills']!,
-      penalties: legacy['penalties']!,
-      bumpSpeed: legacy['bumpSpeed']!,
-      driverTechnique: legacy['DriverTechnique']!,
-      defenceStyle: legacy['defenceStyle']!,
-      shootingWhileMoving: legacy['shootingWhileMoving']!,
-      climbCapability: legacy['climbCapability']!,
-      v5Data: form.encode(),
-      durationSeconds: duration,
       createdAt: DateTime.now().toUtc().toIso8601String(),
-      isSynced: false,
+      duration: duration,
     );
 
     bool synced = false;
@@ -343,9 +384,109 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     );
   }
 
+  /// Leader: saves the corrected report (it keeps its scouter).
+  Future<void> _saveEdit() async {
+    final original = widget.review!;
+    setState(() => _submitting = true);
+    final entry = _buildEntry(
+      id: original.id,
+      uniqueKey: original.uniqueKey,
+      scouterId: original.scouterId,
+      scouterName: original.scouterName,
+      createdAt: original.createdAt,
+      duration: original.durationSeconds,
+    );
+    try {
+      await FormEditService.saveSuper(entry);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The form was saved.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(FormEditService.describe(e))),
+      );
+    }
+  }
+
+  SuperScoutingEntry _buildEntry({
+    required String id,
+    required String uniqueKey,
+    required String scouterId,
+    required String scouterName,
+    required String createdAt,
+    required int duration,
+  }) {
+    final comp = widget.competition;
+    final team = _team!;
+    final match = _match!;
+    final form = _form
+      ..shootingNote = _shootingNote.text
+      ..defensiveNote = _defensiveNote.text
+      ..facesDefenseNote = _facesDefenseNote.text
+      ..brokeNote = _brokeNote.text
+      ..collectionTechnique = _collectionNote.text
+      ..defenseNotes = _defenseNotes.text
+      ..drivingNotes = _drivingNotes.text
+      ..foulsNote = _foulsNote.text
+      ..matchLevel = match.matchLevel
+      ..matchSet = match.setNumber
+      ..matchNumber = match.matchNumber;
+    final legacy = form.legacyColumns();
+
+    return SuperScoutingEntry(
+      id: id,
+      uniqueKey: uniqueKey,
+      competition: comp.id,
+      scouterId: scouterId,
+      scouterName: scouterName,
+      teamNum: team.number,
+      auto: legacy['auto']!,
+      autoExitPath: legacy['autoExitPath']!,
+      bps: legacy['bps']!,
+      shootingLimits: legacy['shootingLimits']!,
+      missPercent: legacy['missPercent']!,
+      intakeSpeed: legacy['intakeSpeed']!,
+      robotCap: legacy['RobotCap']!,
+      robotLimits: legacy['robotLimits']!,
+      driverSkills: legacy['driverSkills']!,
+      penalties: legacy['penalties']!,
+      bumpSpeed: legacy['bumpSpeed']!,
+      driverTechnique: legacy['DriverTechnique']!,
+      defenceStyle: legacy['defenceStyle']!,
+      shootingWhileMoving: legacy['shootingWhileMoving']!,
+      climbCapability: legacy['climbCapability']!,
+      v5Data: form.encode(),
+      durationSeconds: duration,
+      createdAt: createdAt,
+      isSynced: _reviewing,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context); // required by AutomaticKeepAliveClientMixin
+    if (_reviewing) {
+      // A Leader who changed the report confirms before leaving.
+      return PopScope(
+        canPop: !_editing,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) return;
+          final navigator = Navigator.of(context);
+          final leave = await confirmDialog(
+            context,
+            title: 'Leave without saving?',
+            message: 'Your changes to this form will be lost.',
+            confirmLabel: 'Leave',
+          );
+          if (leave) navigator.pop();
+        },
+        child: _page(),
+      );
+    }
     // Back button: form -> robots -> matches.
     return BackHandler(
       enabled: _match != null,
@@ -388,6 +529,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     }
 
     final team = _team!;
+    if (_reviewing) return _reviewView(team);
     return FormFocusMarker(
       child: Column(
         children: [
@@ -437,6 +579,73 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
                     ),
                   ),
                 ),
+                const SizedBox(height: 16),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A submitted report: who filled it in, the answers as they were given
+  /// (read-only), and Edit / Save changes for a Leader.
+  Widget _reviewView(TeamInfo team) {
+    final review = widget.review!;
+    final title = _match!.matchNumber > 0
+        ? '${LocaleService.instance.text(_form.matchTitle)} • ${team.number}'
+        : '${LocaleService.instance.text('Team')} ${team.number}';
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_editing ? 'Edit form' : 'Super Scouting report'),
+        actions: [
+          if (widget.canEdit && !_editing)
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              onPressed: () => setState(() => _editing = true),
+              icon: const Icon(Icons.edit_rounded),
+              label: const Text('Edit'),
+            ),
+        ],
+      ),
+      body: Column(
+        children: [
+          FilledByBanner(
+            name: review.scouterName,
+            createdAt: review.createdAt,
+            editing: _editing,
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                AbsorbPointer(
+                  absorbing: _readOnly,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _formFields(),
+                  ),
+                ),
+                if (_editing)
+                  SizedBox(
+                    height: 52,
+                    child: ElevatedButton.icon(
+                      onPressed: _submitting ? null : _saveEdit,
+                      icon: const Icon(Icons.save_rounded),
+                      label: Text(
+                        _submitting ? 'Saving...' : 'Save changes',
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 16),
               ],
             ),
@@ -795,6 +1004,14 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           'In a sentence or two: does it get stuck, escape, adapt...',
         ),
       ],
+      if (shows('defenseNotes')) ...[
+        _gap,
+        _noteField(
+          _defenseNotes,
+          'Defense notes',
+          'Anything else about defense, in your own words...',
+        ),
+      ],
       if (shows('driving')) ...[
         _gap,
         _sliderCard(
@@ -802,6 +1019,14 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           f.driving,
           SuperScoutingV5Config.drivingDescriptions,
           (v) => setState(() => f.driving = v),
+        ),
+      ],
+      if (shows('drivingNotes')) ...[
+        _gap,
+        _noteField(
+          _drivingNotes,
+          'Driving notes',
+          'Anything else about the driving, in your own words...',
         ),
       ],
       if (shows('broke')) ...[
@@ -820,6 +1045,36 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           'In a sentence: what failed and when...',
         ),
       ],
+      if (shows('fouls')) ...[
+        _gap,
+        ElysiumCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Did the robot commit any fouls?',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 10),
+              _chipGroup(
+                ScoutingFormConfig.foulAnswers,
+                f.fouls,
+                (value) =>
+                    setState(() => f.fouls = f.fouls == value ? '' : value),
+              ),
+            ],
+          ),
+        ),
+      ],
+      if (f.committedFouls && shows('fouls')) ...[
+        const SizedBox(height: 8),
+        _noteField(
+          _foulsNote,
+          'Describe the fouls',
+          'In a sentence: what happened and when...',
+        ),
+      ],
       _gap,
     ];
   }
@@ -836,7 +1091,17 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
         decoration: InputDecoration(
           labelText: LocaleService.instance.text(label),
           hintMaxLines: 3,
-          hintText: LocaleService.instance.text(hint),
+          // A submitted report: an empty box was left blank.
+          hintText: LocaleService.instance
+              .text(_readOnly && controller.text.isEmpty ? 'Left blank' : hint),
+          hintStyle: _readOnly
+              ? const TextStyle(
+                  color: Elysium.warning,
+                  fontStyle: FontStyle.italic,
+                )
+              : null,
+          floatingLabelBehavior:
+              _readOnly ? FloatingLabelBehavior.always : null,
           alignLabelWithHint: true,
         ),
       );
@@ -905,10 +1170,15 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
 
   /// Yes / No that can be left empty: tapping the chosen answer clears it.
   Widget _yesNo(String title, bool? value, ValueChanged<bool?> onChanged) {
-    return YesNoBlocks(
+    final blocks = YesNoBlocks(
       title: title,
       value: value,
       onChanged: (picked) => onChanged(picked == value ? null : picked),
+    );
+    if (!_readOnly || value != null) return blocks;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [blocks, const LeftBlankLabel()],
     );
   }
 
@@ -917,7 +1187,9 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     String selected,
     ValueChanged<String> onPick,
   ) =>
-      Wrap(
+      _readOnly && selected.isEmpty
+          ? const LeftBlankLabel()
+          : Wrap(
         spacing: 8,
         children: options
             .map(
@@ -935,5 +1207,25 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
               ),
             )
             .toList(),
+      );
+}
+
+
+/// A submitted Super Scouting report shown in its form layout.
+class _SuperReviewScreen extends StatelessWidget {
+  final SuperScoutingEntry entry;
+  final bool canEdit;
+
+  const _SuperReviewScreen({required this.entry, required this.canEdit});
+
+  @override
+  Widget build(BuildContext context) => SuperScoutingPage(
+        competition: CompetitionInfo(
+          id: entry.competition,
+          name: entry.competition,
+          teams: const [],
+        ),
+        review: entry,
+        canEdit: canEdit,
       );
 }

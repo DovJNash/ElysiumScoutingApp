@@ -11,6 +11,7 @@ import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'event_bar.dart';
 import 'localized_text.dart';
+import 'form_viewer.dart';
 
 /// Bottom sheet with the signed-in account's own forms.
 /// superMode = false -> match scouting forms, true -> Super Scouting reports,
@@ -131,10 +132,10 @@ class MySubmissionsList extends StatelessWidget {
     return ElysiumCard(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        onTap: () => showEntryDetails(
+        onTap: () => openSubmittedForm(
           context,
-          title: item.title,
-          rows: item.rows(),
+          match: item.scouting,
+          superEntry: item.superScouting,
         ),
         leading: Icon(
           item.isSuper

@@ -135,7 +135,6 @@ class PitScoutingEntry {
             field.label: (v5[field.key] ?? '').isEmpty ? '-' : v5[field.key]!,
         for (final field in PitScoutingV5Config.legacyFields)
           if ((v5[field.key] ?? '').isNotEmpty) field.label: v5[field.key]!,
-        'Form time': '${durationSeconds}s',
         'Synced': isSynced ? 'Yes' : 'Waiting for internet',
       };
     }
@@ -151,7 +150,6 @@ class PitScoutingEntry {
         'Difficulties': difficulties,
         'Defensive style': defense,
         'Other notes': otherNotes,
-        'Form time': '${durationSeconds}s',
         'Synced': isSynced ? 'Yes' : 'Waiting for internet',
       };
 }

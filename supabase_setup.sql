@@ -1460,3 +1460,118 @@ revoke all on function public.team_form_settings_get(text, text) from public;
 revoke all on function public.leader_save_form_settings(text, text, jsonb) from public;
 grant execute on function public.team_form_settings_get(text, text) to anon, authenticated;
 grant execute on function public.leader_save_form_settings(text, text, jsonb) to anon, authenticated;
+
+-- V1.4: a Leader corrects a form of a member of the same team. The form
+-- keeps its scouter (id and name); only the answers change.
+create or replace function public.leader_edit_form(
+  p_user_id text,
+  p_password text,
+  p_kind text,
+  p_row jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_id text;
+  v_owner text;
+  v_owner_name text;
+  v_owner_team integer;
+  v_scouting public."Scouting";
+  v_super public."SuperScouting";
+  v_pit public.pit_scouting;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can edit forms' using errcode = '42501';
+  end if;
+  if p_kind = 'match' then
+    v_id := p_row->>'ID';
+    select "scouterId", "scouterName" into v_owner, v_owner_name
+    from public."Scouting" where "ID" = v_id;
+  elsif p_kind = 'super' then
+    v_id := p_row->>'ID';
+    select "scouterId", "scouterName" into v_owner, v_owner_name
+    from public."SuperScouting" where "ID" = v_id;
+  elsif p_kind = 'pit' then
+    v_id := p_row->>'id';
+    select "scouterId", "scouterName" into v_owner, v_owner_name
+    from public.pit_scouting where id = v_id;
+  else
+    raise exception 'Unknown form kind';
+  end if;
+  if v_owner is null then
+    raise exception 'The form was not found' using errcode = 'P0002';
+  end if;
+  select team_number into v_owner_team from public.app_users where id = v_owner;
+  if v_owner_team is distinct from v_user.team_number then
+    raise exception 'You can only edit forms of your own team' using errcode = '42501';
+  end if;
+  -- The scouter and the form id never change.
+  p_row := p_row || jsonb_build_object('scouterId', v_owner, 'scouterName', v_owner_name);
+  if p_kind = 'match' then
+    v_scouting := jsonb_populate_record(null::public."Scouting", p_row);
+    delete from public."Scouting" where "ID" = v_id;
+    insert into public."Scouting" select (v_scouting).*;
+  elsif p_kind = 'super' then
+    v_super := jsonb_populate_record(null::public."SuperScouting", p_row);
+    delete from public."SuperScouting" where "ID" = v_id;
+    insert into public."SuperScouting" select (v_super).*;
+  else
+    v_pit := jsonb_populate_record(null::public.pit_scouting, p_row);
+    delete from public.pit_scouting where id = v_id;
+    insert into public.pit_scouting select (v_pit).*;
+  end if;
+  return true;
+end;
+$$;
+
+revoke all on function public.leader_edit_form(text, text, text, jsonb) from public;
+grant execute on function public.leader_edit_form(text, text, text, jsonb) to anon, authenticated;
+
+-- V1.4: match13 (ratings and predictions). The match13-proxy edge function
+-- keeps one shared copy of each answer here, so every phone reads the same
+-- copy and match13 is asked at most once a minute per event and question.
+create table if not exists public.match13_cache (
+  path text primary key,
+  status integer not null default 0,
+  body text not null default '',
+  fetched_at timestamptz,
+  refreshing_at timestamptz
+);
+alter table public.match13_cache enable row level security;
+revoke all on public.match13_cache from anon, authenticated;
+
+-- Only the edge function (service role): may this request ask match13 now?
+-- True for exactly one caller once the copy is a minute old, and never more
+-- than 30 times a minute in total (match13 allows 60).
+create or replace function public.match13_claim_refresh(p_path text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_claimed text;
+begin
+  if (select count(*) from public.match13_cache
+      where refreshing_at > now() - interval '1 minute') >= 30 then
+    return false;
+  end if;
+  insert into public.match13_cache (path) values (p_path)
+  on conflict (path) do nothing;
+  update public.match13_cache
+  set refreshing_at = now()
+  where path = p_path
+    and (fetched_at is null or fetched_at < now() - interval '1 minute')
+    and (refreshing_at is null or refreshing_at < now() - interval '20 seconds')
+  returning path into v_claimed;
+  return v_claimed is not null;
+end;
+$$;
+
+revoke all on function public.match13_claim_refresh(text) from public, anon, authenticated;
+grant execute on function public.match13_claim_refresh(text) to service_role;

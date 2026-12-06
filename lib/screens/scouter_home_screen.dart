@@ -41,6 +41,7 @@ import '../services/match_assignment_service.dart';
 import '../services/match_clock.dart';
 import '../services/form_settings_service.dart';
 import '../services/nexus_service.dart';
+import '../services/form_edit_service.dart';
 import '../services/tba_service.dart';
 
 class ScouterHomeScreen extends StatefulWidget {
@@ -52,11 +53,30 @@ class ScouterHomeScreen extends StatefulWidget {
   /// no competition list.
   final CompetitionInfo? competition;
 
+  /// Show this submitted form as it was filled in (read-only), instead of
+  /// scouting. [canEdit]: a Leader can correct it and save.
+  final ScoutingEntry? review;
+  final bool canEdit;
+
   const ScouterHomeScreen({
     super.key,
     this.embedded = false,
     this.competition,
+    this.review,
+    this.canEdit = false,
   });
+
+  /// Opens [entry] in the match form layout.
+  static Future<void> openForm(
+    BuildContext context,
+    ScoutingEntry entry, {
+    bool canEdit = false,
+  }) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ScouterHomeScreen(review: entry, canEdit: canEdit),
+        ),
+      );
 
   @override
   State<ScouterHomeScreen> createState() => _ScouterHomeScreenState();
@@ -78,6 +98,26 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   /// The scouter chose to pick a match and robot themselves instead of using
   /// their to-do list.
   bool _selfPick = false;
+
+  /// Free choice: pick a team first, then one of its matches.
+  bool _byTeam = false;
+
+  ScoutPickMode get _pickMode => !_selfPick
+      ? ScoutPickMode.assigned
+      : _byTeam
+          ? ScoutPickMode.byTeam
+          : ScoutPickMode.byMatch;
+
+  /// Assigned / By match / By team, above the lists.
+  Widget _modeSwitch() => ScoutModeSwitch(
+        mode: _pickMode,
+        onChanged: (mode) => setState(() {
+          _selfPick = mode != ScoutPickMode.assigned;
+          _byTeam = mode == ScoutPickMode.byTeam;
+          _modeSet = true;
+          _manualEntry = false;
+        }),
+      );
 
   /// Whether [_selfPick] was set from the role and assignments yet (the
   /// person may change it afterwards).
@@ -103,13 +143,11 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
 
   final _matchController = TextEditingController();
   final _notesController = TextEditingController();
-  final _foulsController = TextEditingController();
 
   bool _robotShowed = true;
   String _startZone = '';
   AutoV4 _auto = AutoV4();
   TeleopPhaseV4 _transition = TeleopPhaseV4(active: true);
-  String _fouls = '';
   List<TeleopPhaseV4> _activePhases = _newActivePhases();
   List<TeleopPhaseV4> _inactivePhases = _newInactivePhases();
   EndgameV4 _endgame = EndgameV4();
@@ -120,6 +158,82 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       [TeleopPhaseV4(active: false), TeleopPhaseV4(active: false)];
 
   bool _submitting = false;
+
+  /// Review of a submitted form ([ScouterHomeScreen.review]).
+  bool get _reviewing => widget.review != null;
+
+  /// A Leader pressed Edit.
+  bool _editing = false;
+  bool get _readOnly => _reviewing && !_editing;
+
+  /// Fills the form with the answers of the reviewed form.
+  void _loadReview(ScoutingEntry e) {
+    _competition = CompetitionInfo(
+      id: e.competition,
+      name: e.competition,
+      teams: const [],
+    );
+    _team = TeamInfo.unlisted(e.teamNum);
+    _selectedAssignment = MatchAssignment(
+      competitionId: e.competition,
+      matchLevel: e.matchLevel,
+      setNumber: e.matchSet,
+      matchNumber: e.matchNum,
+      teamNumber: e.teamNum,
+    );
+    _selfPick = true;
+    _robotShowed = e.robotShowed;
+    final notes = e.notes.trim();
+    _notesController.text = notes == 'Robot did not show up.' ? '' : notes;
+    final v4 = e.v4;
+    if (v4 != null) {
+      _startZone = v4.startZone;
+      _auto = v4.auto;
+      _transition = v4.transition ?? TeleopPhaseV4(active: true);
+      final active = v4.phases.where((p) => p.active).toList();
+      final inactive = v4.phases.where((p) => !p.active).toList();
+      _activePhases = [
+        ...active.take(2),
+        for (var i = active.length; i < 2; i++) TeleopPhaseV4(active: true),
+      ];
+      _inactivePhases = [
+        ...inactive.take(2),
+        for (var i = inactive.length; i < 2; i++) TeleopPhaseV4(active: false),
+      ];
+      _endgame = v4.endgame;
+    }
+    _step = 0;
+    _maxStep = _lastStep;
+  }
+
+  /// Leader: saves the corrected form (it keeps its scouter).
+  Future<void> _saveEdit() async {
+    final original = widget.review!;
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    final entry = _buildEntry(
+      id: original.id,
+      uniqueKey: original.uniqueKey,
+      scouterId: original.scouterId,
+      scouterName: original.scouterName,
+      createdAt: original.createdAt,
+      duration: original.durationSeconds,
+    );
+    try {
+      await FormEditService.saveMatch(entry);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The form was saved.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(FormEditService.describe(e))),
+      );
+    }
+  }
 
   /// The 2:40 match clock, started by the scouter when the match begins.
   /// When a game period ends the form moves to the next step.
@@ -240,6 +354,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.review case final review?) {
+      _loadReview(review);
+      return;
+    }
     _competition = widget.competition;
     AppNavigation.homeRequests.addListener(_onHomeRequested);
     AppNavigation.scoutRequest.addListener(_onScoutRequest);
@@ -410,7 +528,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     TbaService.instance.refreshTick.removeListener(_onTbaRefreshed);
     _matchController.dispose();
     _notesController.dispose();
-    _foulsController.dispose();
     _clockTicker?.cancel();
     _nexusTicker?.cancel();
     super.dispose();
@@ -423,12 +540,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     _startedAt = DateTime.now();
     _matchController.clear();
     _notesController.clear();
-    _foulsController.clear();
     _robotShowed = true;
     _startZone = '';
     _auto = AutoV4();
     _transition = TeleopPhaseV4(active: true);
-    _fouls = '';
     _activePhases = _newActivePhases();
     _inactivePhases = _newInactivePhases();
     _endgame = EndgameV4();
@@ -466,6 +581,23 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
 
   /// Android back button / swipe: go up one level instead of closing the app.
   Future<void> _goBack() async {
+    if (_reviewing) {
+      if (_step > 0) {
+        setState(() => _step--);
+        return;
+      }
+      if (_editing) {
+        final leave = await confirmDialog(
+          context,
+          title: 'Leave without saving?',
+          message: 'Your changes to this form will be lost.',
+          confirmLabel: 'Leave',
+        );
+        if (!leave || !mounted) return;
+      }
+      Navigator.of(context).pop();
+      return;
+    }
     if (_team != null && _step == 0 && _formTouched) {
       final leave = await confirmDialog(
         context,
@@ -524,6 +656,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
 
   /// Step bar: jump to a step already reached.
   void _jumpTo(int step) {
+    if (_reviewing) {
+      setState(() => _step = step);
+      return;
+    }
     if (_step == 0 && step > 0) {
       if (!_matchOk()) return;
       if (_robotShowed && _startZone.isEmpty) {
@@ -535,6 +671,17 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   }
 
   void _next() {
+    if (_reviewing) {
+      final last = _step == _lastStep || (_step == 0 && !_robotShowed);
+      if (!last) {
+        setState(() => _step++);
+      } else if (_editing) {
+        _saveEdit();
+      } else {
+        Navigator.of(context).maybePop();
+      }
+      return;
+    }
     if (_step == 0) {
       if (!_matchOk()) return;
       if (!_robotShowed) {
@@ -556,16 +703,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         // The clock can move past Autonomous before it was answered.
         setState(() => _step = 1);
         _warn('Did the robot alliance win the autonomous period?');
-        return;
-      }
-      if (_fouls.isEmpty && _shows('fouls')) {
-        _warn('Did the robot commit any fouls?');
-        return;
-      }
-      if (_shows('fouls') &&
-          _fouls == 'Yes' &&
-          _foulsController.text.trim().isEmpty) {
-        _warn('Briefly describe the fouls.');
         return;
       }
     }
@@ -612,8 +749,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       startZone: _startZone,
       auto: _auto,
       transition: _transition,
-      fouls: _fouls,
-      foulsNote: _foulsController.text,
       phases: [
         for (final active in order)
           active
@@ -665,46 +800,13 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         ? 60
         : DateTime.now().difference(_startedAt!).inSeconds.clamp(5, 3600);
 
-    final showed = _robotShowed;
-    final v4 = showed ? _buildV4() : null;
-
-    final entry = ScoutingEntry(
+    final entry = _buildEntry(
       id: const Uuid().v4(),
       uniqueKey: uniqueKey,
-      competition: comp.id,
       scouterId: user.id,
       scouterName: user.name,
-      teamNum: team.number,
-      matchNum: matchNum,
-      matchLevel: _matchLevel,
-      matchSet: _matchSet,
-      startPos: v4?.startZone ?? '',
-      exitPos: v4 == null ? '' : (v4.auto.moved ? 'Moved' : 'None'),
-      autoShoot: v4?.autoBallsShot ?? 0,
-      autoIntake: 0,
-      allianceCount: 0,
-      neutralCount: 0,
-      opponentCount: 0,
-      teleopShoot: v4?.teleopBallsShot ?? 0,
-      teleopIntake: v4?.teleopBallsDelivered ?? 0,
-      robotShowed: showed,
-      fuelCountsAreRanges: false,
-      autoCycles: v4 != null && v4.auto.moved ? v4.auto.cycles : 0,
-      teleopFuelsDelivered: v4?.teleopBallsDelivered ?? 0,
-      playedDefense: v4?.playedDefense ?? false,
-      defenseRating: v4?.defenseRating ?? 0,
-      dealtWithDefense: v4?.facedDefense ?? false,
-      defenseResilience: v4?.defenseResilience ?? 0,
-      climbed: v4?.endgameClimbed ?? false,
-      climbLevel: v4?.endgameClimbLevel ?? '',
-      doingDefence: v4?.defenseRating ?? 0,
-      standDefence: v4?.defenseResilience ?? 0,
-      driverSkill: 0,
-      notes: showed ? _notesController.text.trim() : 'Robot did not show up.',
-      v4Data: v4?.encode() ?? '',
-      durationSeconds: duration,
       createdAt: DateTime.now().toUtc().toIso8601String(),
-      isSynced: false,
+      duration: duration,
     );
 
     bool synced = false;
@@ -739,9 +841,95 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     );
   }
 
+  /// The form as a [ScoutingEntry] (a new form, or the corrected one).
+  ScoutingEntry _buildEntry({
+    required String id,
+    required String uniqueKey,
+    required String scouterId,
+    required String scouterName,
+    required String createdAt,
+    required int duration,
+  }) {
+    final comp = _competition!;
+    final team = _team!;
+    final matchNum = _matchNum ?? 0;
+    final showed = _robotShowed;
+    final v4 = showed ? _buildV4() : null;
+    return ScoutingEntry(
+      id: id,
+      uniqueKey: uniqueKey,
+      competition: comp.id,
+      scouterId: scouterId,
+      scouterName: scouterName,
+      teamNum: team.number,
+      matchNum: matchNum,
+      matchLevel: _matchLevel,
+      matchSet: _matchSet,
+      startPos: v4?.startZone ?? '',
+      exitPos: v4 == null ? '' : (v4.auto.moved ? 'Moved' : 'None'),
+      autoShoot: v4?.autoBallsShot ?? 0,
+      autoIntake: 0,
+      allianceCount: 0,
+      neutralCount: 0,
+      opponentCount: 0,
+      teleopShoot: v4?.teleopBallsShot ?? 0,
+      teleopIntake: v4?.teleopBallsDelivered ?? 0,
+      robotShowed: showed,
+      fuelCountsAreRanges: false,
+      autoCycles: v4 != null && v4.auto.moved ? v4.auto.cycles : 0,
+      teleopFuelsDelivered: v4?.teleopBallsDelivered ?? 0,
+      playedDefense: v4?.playedDefense ?? false,
+      defenseRating: v4?.defenseRating ?? 0,
+      dealtWithDefense: v4?.facedDefense ?? false,
+      defenseResilience: v4?.defenseResilience ?? 0,
+      climbed: v4?.endgameClimbed ?? false,
+      climbLevel: v4?.endgameClimbLevel ?? '',
+      doingDefence: v4?.defenseRating ?? 0,
+      standDefence: v4?.defenseResilience ?? 0,
+      driverSkill: 0,
+      notes: showed ? _notesController.text.trim() : 'Robot did not show up.',
+      v4Data: v4?.encode() ?? '',
+      durationSeconds: duration,
+      createdAt: createdAt,
+      isSynced: !_reviewing ? false : true,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (widget.review case final review?) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _goBack();
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(_editing ? 'Edit form' : 'Match form'),
+            actions: [
+              if (widget.canEdit && !_editing)
+                TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  onPressed: () => setState(() => _editing = true),
+                  icon: const Icon(Icons.edit_rounded),
+                  label: const Text('Edit'),
+                ),
+            ],
+          ),
+          body: Column(
+            children: [
+              FilledByBanner(
+                name: review.scouterName,
+                createdAt: review.createdAt,
+                editing: _editing,
+              ),
+              Expanded(child: _wizard()),
+            ],
+          ),
+        ),
+      );
+    }
     if (widget.embedded) return _body();
     final user = AuthService.instance.currentUser!;
     final atRoot = _competition == null;
@@ -867,11 +1055,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
                           ? null
                           : () => setState(() => _competition = null),
                       emptyExtra: _otherEventsHint(),
-                      onSelfPick: () => setState(() {
-                        _selfPick = true;
-                        _modeSet = true;
-                        _manualEntry = false;
-                      }),
+                      header: _modeSwitch(),
                       onPick: (assignment, match) => setState(() {
                         _selectedAssignment = assignment;
                         _pickedMatch = match;
@@ -900,7 +1084,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
                           onBack: widget.competition != null
                               ? null
                               : () => setState(() => _competition = null),
-                          header: _toDoListLink(),
+                          header: _modeSwitch(),
+                          byTeam: _byTeam,
                           onManual: () => setState(() => _manualEntry = true),
                           onPick: (match, team) => setState(() {
                             _pickedMatch = match;
@@ -1024,33 +1209,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           ),
         ],
       ],
-    );
-  }
-
-  /// In free choice: a way back to the to-do list, when there is one.
-  Widget? _toDoListLink() {
-    final mine =
-        _myAssignments.where((a) => a.competitionId == _competition?.id).length;
-    if (mine == 0) return null;
-    return ElysiumCard(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Row(
-        children: [
-          const Icon(Icons.checklist_rounded, color: Elysium.primary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              mine == 1
-                  ? '1 match is on your to-do list'
-                  : '$mine matches are on your to-do list',
-            ),
-          ),
-          TextButton(
-            onPressed: () => setState(() => _selfPick = false),
-            child: const Text('My to-do list'),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1238,7 +1396,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              if (_robotShowed) ...[
+              if (_robotShowed && !_reviewing) ...[
                 const SizedBox(height: 8),
                 _clockBar(),
               ],
@@ -1248,7 +1406,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            child: _stepBody(),
+            // Review: the answers as they were filled in, not changeable.
+            child: AbsorbPointer(absorbing: _readOnly, child: _stepBody()),
           ),
         ),
         Container(
@@ -1275,7 +1434,11 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
                       label: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          _step > 0 ? 'Back' : 'Change robot',
+                          _step > 0
+                              ? 'Back'
+                              : _reviewing
+                                  ? 'Close'
+                                  : 'Change robot',
                           maxLines: 1,
                         ),
                       ),
@@ -1297,14 +1460,24 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
                     child: ElevatedButton.icon(
                       onPressed: _submitting ? null : _next,
                       icon: Icon(
-                        last
-                            ? Icons.cloud_upload_rounded
-                            : Icons.arrow_forward_rounded,
+                        !last
+                            ? Icons.arrow_forward_rounded
+                            : _readOnly
+                                ? Icons.check_rounded
+                                : Icons.cloud_upload_rounded,
                       ),
                       label: Text(
-                        last
-                            ? (_submitting ? 'Submitting...' : 'Submit')
-                            : 'Next',
+                        !last
+                            ? 'Next'
+                            : _readOnly
+                                ? 'Close'
+                                : _editing
+                                    ? (_submitting
+                                        ? 'Saving...'
+                                        : 'Save changes')
+                                    : (_submitting
+                                        ? 'Submitting...'
+                                        : 'Submit'),
                         style: const TextStyle(fontSize: 16),
                       ),
                     ),
@@ -1447,45 +1620,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ..._endgameFields(_endgame),
-          if (_shows('fouls')) ...[
-            _gap,
-            _phaseHeader('Fouls', Elysium.danger),
-            const SizedBox(height: 8),
-            ElysiumCard(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Did the robot commit any fouls?',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 10),
-                  _chipGroup(
-                    ScoutingFormConfig.foulAnswers,
-                    _fouls,
-                    (answer) => setState(() => _fouls = answer),
-                  ),
-                ],
-              ),
-            ),
-            if (_fouls == 'Yes') ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _foulsController,
-                maxLines: 2,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  labelText: LocaleService.instance.text('Describe the fouls'),
-                  hintMaxLines: 3,
-                  hintText: LocaleService.instance.text(
-                    'In a sentence: what happened and when...',
-                  ),
-                  alignLabelWithHint: true,
-                ),
-              ),
-            ],
-          ],
           if (_shows('notes')) ...[
             const SizedBox(height: 18),
             TextField(

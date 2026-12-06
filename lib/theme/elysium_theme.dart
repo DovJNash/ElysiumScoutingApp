@@ -32,14 +32,18 @@ class Elysium {
   static const Color muted = Color(0xFF61666E);
 
   // Dark mode
-  static const Color darkBg = Color(0xFF121315);
-  static const Color darkSurface = Color(0xFF1B1C1F);
-  static const Color darkRaised = Color(0xFF25272B);
-  static const Color darkBorder = Color(0xFF36383D);
-  static const Color darkLine = Color(0xFF55585F);
-  static const Color darkText = Color(0xFFEDEDEA);
-  static const Color darkMuted = Color(0xFFA5A8AE);
-  static const Color darkPrimary = Color(0xFF6EA8F5);
+  // Dark mode is deep Elysium blue (the logo blue, darkened) (V1.4).
+  static const Color darkBg = Color(0xFF041631);
+  static const Color darkSurface = Color(0xFF0A2149);
+  static const Color darkRaised = Color(0xFF0F2D5E);
+  static const Color darkBorder = Color(0xFF1B4485);
+  static const Color darkLine = Color(0xFF2D5FA8);
+  static const Color darkText = Color(0xFFEAF2FF);
+  static const Color darkMuted = Color(0xFFA6C0E6);
+
+  /// The top bar in dark mode: the Elysium logo blue, as in light mode.
+  static const Color darkBar = primary;
+  static const Color darkPrimary = Color(0xFF4C9EFF);
   static const Color darkPrimarySoft = Color(0xFF9CC3F7);
   static const Color darkOnPrimary = Color(0xFF07172E);
 
@@ -53,7 +57,7 @@ class Elysium {
   static const double radius = 4;
 
   /// Shown in the account menu and on the welcome screen.
-  static const String version = '1.3.1';
+  static const String version = '1.4.0';
 
   static const String iconAsset = 'assets/images/elysium_icon.png';
   static const String iconWhiteAsset = 'assets/images/elysium_icon_white.png';
@@ -169,13 +173,12 @@ class Elysium {
       ),
       dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
       appBarTheme: AppBarTheme(
-        backgroundColor: dark ? darkSurface : Elysium.primary,
+        backgroundColor: dark ? darkBar : Elysium.primary,
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        shape: dark ? Border(bottom: BorderSide(color: border)) : null,
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness: Brightness.light,
@@ -219,8 +222,9 @@ class Elysium {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: primary,
-          foregroundColor: onPrimary,
+          // The Elysium logo blue in dark mode too.
+          backgroundColor: dark ? Elysium.primary : primary,
+          foregroundColor: dark ? Colors.white : onPrimary,
           minimumSize: const Size(64, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
@@ -229,8 +233,8 @@ class Elysium {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primary,
-          foregroundColor: onPrimary,
+          backgroundColor: dark ? Elysium.primary : primary,
+          foregroundColor: dark ? Colors.white : onPrimary,
           disabledBackgroundColor: raised,
           disabledForegroundColor: muted,
           elevation: 0,
@@ -270,15 +274,19 @@ class Elysium {
           side: WidgetStatePropertyAll(BorderSide(color: border)),
           backgroundColor: WidgetStateProperty.resolveWith(
             (states) =>
-                states.contains(WidgetState.selected) ? primary : surface,
+                states.contains(WidgetState.selected)
+                    ? (dark ? Elysium.primary : primary)
+                    : surface,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
-            (states) =>
-                states.contains(WidgetState.selected) ? onPrimary : muted,
+            (states) => states.contains(WidgetState.selected)
+                ? (dark ? Colors.white : onPrimary)
+                : muted,
           ),
           iconColor: WidgetStateProperty.resolveWith(
-            (states) =>
-                states.contains(WidgetState.selected) ? onPrimary : muted,
+            (states) => states.contains(WidgetState.selected)
+                ? (dark ? Colors.white : onPrimary)
+                : muted,
           ),
         ),
       ),

@@ -264,6 +264,9 @@ class AssignedMatchesPage extends StatefulWidget {
   /// event).
   final Widget? emptyExtra;
 
+  /// Shown above the list (the Assigned / By match / By team switch).
+  final Widget? header;
+
   const AssignedMatchesPage({
     super.key,
     required this.competition,
@@ -272,6 +275,7 @@ class AssignedMatchesPage extends StatefulWidget {
     this.onBack,
     this.onSelfPick,
     this.emptyExtra,
+    this.header,
   });
 
   @override
@@ -438,6 +442,10 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (widget.header != null) ...[
+            widget.header!,
+            const SizedBox(height: 10),
+          ],
           Row(
             children: [
               if (widget.onBack != null)

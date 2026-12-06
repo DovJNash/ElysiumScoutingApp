@@ -398,7 +398,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _compactHeader() {
     return Container(
       decoration: BoxDecoration(
-        color: _dark ? Elysium.darkSurface : Elysium.primary,
+        color: _dark ? Elysium.darkBar : Elysium.primary,
       ),
       child: SafeArea(
         bottom: false,

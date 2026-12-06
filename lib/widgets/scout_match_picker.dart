@@ -13,9 +13,57 @@ import 'app_back.dart';
 import 'alliance_text.dart';
 import 'team_picker.dart';
 
+/// How a scout chooses what to scout.
+enum ScoutPickMode { assigned, byMatch, byTeam }
+
+/// The three ways to choose: my assigned matches, a match of the event, or a
+/// team and then one of its matches.
+class ScoutModeSwitch extends StatelessWidget {
+  final ScoutPickMode mode;
+  final ValueChanged<ScoutPickMode> onChanged;
+
+  /// Without assignments the "Assigned" option is hidden.
+  final bool showAssigned;
+
+  const ScoutModeSwitch({
+    super.key,
+    required this.mode,
+    required this.onChanged,
+    this.showAssigned = true,
+  });
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<ScoutPickMode>(
+          showSelectedIcon: false,
+          segments: [
+            if (showAssigned)
+              const ButtonSegment(
+                value: ScoutPickMode.assigned,
+                icon: Icon(Icons.checklist_rounded),
+                label: Text('Assigned'),
+              ),
+            const ButtonSegment(
+              value: ScoutPickMode.byMatch,
+              icon: Icon(Icons.format_list_numbered_rounded),
+              label: Text('By match'),
+            ),
+            const ButtonSegment(
+              value: ScoutPickMode.byTeam,
+              icon: Icon(Icons.groups_rounded),
+              label: Text('By team'),
+            ),
+          ],
+          selected: {mode},
+          onSelectionChanged: (value) => onChanged(value.first),
+        ),
+      );
+}
+
 /// Match scouting without an assignment: choose a match from the schedule,
-/// then one of its six robots. Matches and robots this account already
-/// scouted are marked, and the list opens at the first match not scouted yet.
+/// then one of its six robots, or ([byTeam]) a team and then one of its
+/// matches. Matches and robots this account already scouted are marked.
 class ScoutMatchPicker extends StatefulWidget {
   final CompetitionInfo competition;
 
@@ -31,6 +79,9 @@ class ScoutMatchPicker extends StatefulWidget {
   /// Shown above the list (for example a link back to the to-do list).
   final Widget? header;
 
+  /// Choose the team first, then one of its matches.
+  final bool byTeam;
+
   const ScoutMatchPicker({
     super.key,
     required this.competition,
@@ -38,6 +89,7 @@ class ScoutMatchPicker extends StatefulWidget {
     required this.onManual,
     this.onBack,
     this.header,
+    this.byTeam = false,
   });
 
   @override
@@ -52,6 +104,9 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
   String _query = '';
   bool _hideDone = false;
 
+  /// By team: the team chosen (null: show the team list).
+  TeamInfo? _teamChoice;
+
   @override
   void initState() {
     super.initState();
@@ -64,7 +119,12 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.competition.id != widget.competition.id) {
       _match = null;
+      _teamChoice = null;
       _load();
+    }
+    if (oldWidget.byTeam != widget.byTeam) {
+      _match = null;
+      _teamChoice = null;
     }
   }
 
@@ -123,8 +183,115 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
     final match = _match;
     return ListenableBuilder(
       listenable: DataRepository.instance,
-      builder: (context, _) =>
-          match == null ? _matchList() : _robotPicker(match),
+      builder: (context, _) {
+        if (widget.byTeam) {
+          final team = _teamChoice;
+          return team == null ? _teamList() : _teamMatches(team);
+        }
+        return match == null ? _matchList() : _robotPicker(match);
+      },
+    );
+  }
+
+  /// By team, step 1: the teams of the event.
+  Widget _teamList() => Column(
+        children: [
+          if (widget.header != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: widget.header!,
+            ),
+          Expanded(
+            child: TeamPicker(
+              competition: widget.competition,
+              onBack: widget.onBack,
+              onSelected: (team) => setState(() => _teamChoice = team),
+            ),
+          ),
+        ],
+      );
+
+  /// By team, step 2: the matches of [team] (tap one to scout it).
+  Widget _teamMatches(TeamInfo team) {
+    final theirs =
+        _matches.where((m) => m.allTeams.contains(team.number)).toList();
+    void back() => setState(() => _teamChoice = null);
+    return BackHandler(
+      enabled: true,
+      onBack: back,
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (widget.header != null) ...[
+              widget.header!,
+              const SizedBox(height: 10),
+            ],
+            _backRow(
+              '${team.number}  ${team.name}',
+              'Choose the match you are watching',
+              back,
+            ),
+            const SizedBox(height: 10),
+            if (_loading)
+              const LinearProgressIndicator()
+            else if (theirs.isEmpty)
+              const ElysiumCard(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'This team has no matches in the schedule yet. '
+                  'Type the match number instead.',
+                ),
+              )
+            else
+              ElysiumCard(
+                child: Column(
+                  children: [
+                    for (var i = 0; i < theirs.length; i++) ...[
+                      if (i > 0) const Divider(),
+                      _teamMatchTile(theirs[i], team),
+                    ],
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton.icon(
+                onPressed: widget.onManual,
+                icon: const Icon(Icons.edit_rounded),
+                label: const Text('Match not listed? Enter its number'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _teamMatchTile(TbaMatch match, TeamInfo team) {
+    final scouted = _doneIn(match).contains(team.number);
+    final red = match.redTeams.contains(team.number);
+    return ListTile(
+      title: Text(
+        match.title,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: AllianceText(
+        red: match.redTeams,
+        blue: match.blueTeams,
+        surrogates: match.surrogateTeams,
+        highlight: team.number,
+      ),
+      leading: Icon(
+        Icons.circle,
+        size: 14,
+        color: red ? const Color(0xFFD32F2F) : const Color(0xFF1E5BD8),
+      ),
+      trailing: scouted
+          ? const Icon(Icons.check_rounded, color: Elysium.success)
+          : const Icon(Icons.chevron_right_rounded),
+      onTap: () => widget.onPick(match, team),
     );
   }
 

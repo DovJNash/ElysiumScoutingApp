@@ -10,6 +10,7 @@ import 'entry_detail_dialog.dart';
 import 'home_button.dart';
 import 'app_version_card.dart';
 import 'localized_text.dart';
+import 'form_viewer.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -329,11 +330,7 @@ class _ProfilePageState extends State<ProfilePage> {
         (entry) => _formTile(
           'Match • ${entry.competition} • ${entry.teamNum} • ${entry.matchNum}',
           entry.createdAt,
-          () => showEntryDetails(
-            context,
-            title: 'Match scouting • Team ${entry.teamNum}',
-            rows: entry.detailRows(),
-          ),
+          () => openSubmittedForm(context, match: entry),
         ),
       )
       .toList();
@@ -345,11 +342,7 @@ class _ProfilePageState extends State<ProfilePage> {
             (entry) => _formTile(
               'Super scouting • ${entry.competition} • ${entry.teamNum}',
               entry.createdAt,
-              () => showEntryDetails(
-                context,
-                title: 'Super scouting • Team ${entry.teamNum}',
-                rows: entry.detailRows(),
-              ),
+              () => openSubmittedForm(context, superEntry: entry),
             ),
           )
           .toList();
@@ -360,11 +353,7 @@ class _ProfilePageState extends State<ProfilePage> {
         (entry) => _formTile(
           'Pit scouting • ${entry.competition} • ${entry.teamNum}',
           entry.createdAt,
-          () => showEntryDetails(
-            context,
-            title: 'Pit scouting • Team ${entry.teamNum}',
-            rows: entry.detailRows(),
-          ),
+          () => openSubmittedForm(context, pit: entry),
         ),
       )
       .toList();

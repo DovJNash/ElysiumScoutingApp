@@ -6,11 +6,13 @@ import '../models/pit_scouting_entry.dart';
 import '../models/scouting_form_config.dart';
 import '../models/team_model.dart';
 import '../services/auth_service.dart';
+import '../services/form_edit_service.dart';
 import '../services/form_settings_service.dart';
 import '../services/locale_service.dart';
 import '../services/pit_scouting_service.dart';
 import '../theme/elysium_theme.dart';
 import 'form_blocks.dart';
+import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
 import 'team_picker.dart';
 
@@ -26,13 +28,43 @@ class PitScoutingForm extends StatefulWidget {
   /// The form was saved (and is uploading / waiting for internet).
   final VoidCallback onSubmitted;
 
+  /// Show this submitted form as it was filled in (read-only).
+  /// [canEdit]: a Leader can correct it and save.
+  final PitScoutingEntry? review;
+  final bool canEdit;
+
   const PitScoutingForm({
     super.key,
     required this.competition,
     required this.team,
     required this.onBack,
     required this.onSubmitted,
+    this.review,
+    this.canEdit = false,
   });
+
+  /// Opens [entry] in the pit form layout.
+  static Future<void> openForm(
+    BuildContext context,
+    PitScoutingEntry entry, {
+    bool canEdit = false,
+  }) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) => PitScoutingForm(
+            competition: CompetitionInfo(
+              id: entry.competition,
+              name: entry.competition,
+              teams: const [],
+            ),
+            team: TeamInfo.unlisted(entry.teamNum),
+            onBack: () => Navigator.of(context).maybePop(),
+            onSubmitted: () {},
+            review: entry,
+            canEdit: canEdit,
+          ),
+        ),
+      );
 
   @override
   State<PitScoutingForm> createState() => _PitScoutingFormState();
@@ -55,11 +87,63 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
   /// joined with ", ", a toggle is Yes / No).
   final Map<String, String> _choices = {};
 
+  bool get _reviewing => widget.review != null;
+  bool _editing = false;
+  bool get _readOnly => _reviewing && !_editing;
+
   @override
   void initState() {
     super.initState();
+    if (widget.review?.v5Fields case final answers?) {
+      for (final MapEntry(:key, :value) in answers.entries) {
+        final controller = _controllers[key];
+        if (controller != null) {
+          controller.text = value;
+        } else {
+          _choices[key] = value;
+        }
+      }
+    }
     FormSettingsService.instance.addListener(_onFormSettings);
     FormSettingsService.instance.load();
+  }
+
+  /// Leader: saves the corrected form (it keeps its scouter).
+  Future<void> _saveEdit() async {
+    final original = widget.review!;
+    setState(() => _submitting = true);
+    final answers = _answers();
+    final entry = PitScoutingEntry(
+      id: original.id,
+      uniqueKey: original.uniqueKey,
+      competition: original.competition,
+      scouterId: original.scouterId,
+      scouterName: original.scouterName,
+      teamNum: original.teamNum,
+      autonomousTypes: (answers['autonomous'] ?? '').trim(),
+      strengths: original.strengths,
+      difficulties: original.difficulties,
+      defense: original.defense,
+      otherNotes: original.otherNotes,
+      v5Data: PitScoutingEntry.encodeV5(answers),
+      durationSeconds: original.durationSeconds,
+      createdAt: original.createdAt,
+      isSynced: true,
+    );
+    try {
+      await FormEditService.savePit(entry);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The form was saved.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(FormEditService.describe(e))),
+      );
+    }
   }
 
   void _onFormSettings() {
@@ -159,6 +243,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
 
   @override
   Widget build(BuildContext context) {
+    if (_reviewing) return _reviewView();
     final theme = Theme.of(context);
     return Column(
       children: [
@@ -212,6 +297,102 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
           ),
         ),
       ],
+    );
+  }
+
+  /// A submitted form: who filled it in, the answers as they were given
+  /// (read-only), and Edit / Save changes for a Leader.
+  Widget _reviewView() {
+    final review = widget.review!;
+    final answers = _answers();
+    return PopScope(
+      canPop: !_editing,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        final leave = await confirmDialog(
+          context,
+          title: 'Leave without saving?',
+          message: 'Your changes to this form will be lost.',
+          confirmLabel: 'Leave',
+        );
+        if (leave) navigator.pop();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_editing ? 'Edit form' : 'Pit Scouting form'),
+          actions: [
+            if (widget.canEdit && !_editing)
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                onPressed: () => setState(() => _editing = true),
+                icon: const Icon(Icons.edit_rounded),
+                label: const Text('Edit'),
+              ),
+          ],
+        ),
+        body: Column(
+          children: [
+            FilledByBanner(
+              name: review.scouterName,
+              createdAt: review.createdAt,
+              editing: _editing,
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(
+                    'Pit scouting • Team ${widget.team.number}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 17,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  AbsorbPointer(
+                    absorbing: _readOnly,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final field in PitScoutingV5Config.fields)
+                          // Everything that was asked, even a question the
+                          // team removed later.
+                          if (PitScoutingEntry.isAsked(field, answers))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _fieldWidget(field),
+                                  if (_readOnly &&
+                                      (answers[field.key] ?? '')
+                                          .trim()
+                                          .isEmpty)
+                                    const LeftBlankLabel(),
+                                ],
+                              ),
+                            ),
+                      ],
+                    ),
+                  ),
+                  if (_editing)
+                    SizedBox(
+                      height: 52,
+                      child: ElevatedButton.icon(
+                        onPressed: _submitting ? null : _saveEdit,
+                        icon: const Icon(Icons.save_rounded),
+                        label:
+                            Text(_submitting ? 'Saving...' : 'Save changes'),
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

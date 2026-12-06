@@ -20,6 +20,7 @@ import '../widgets/entry_detail_dialog.dart';
 import '../widgets/match_schedule_page.dart';
 
 import '../widgets/localized_text.dart';
+import '../widgets/form_viewer.dart';
 
 /// Leader: the event's data, scouting, forms, scouter rankings and
 /// schedule. Members, assignments and codes are in Leader tools (account
@@ -507,7 +508,7 @@ class _FormsTab extends StatelessWidget {
                             : '[Super] Team ${u!.teamNum} — ${u.scouterName}';
                         final sub = s != null
                             ? 'Auto scored ${s.fuelValue(s.autoShoot)}; alliance fuels ${s.fuelValue(s.autoIntake)} | '
-                                'Teleop scored ${s.fuelValue(s.teleopShoot)}; alliance fuels ${s.fuelValue(s.teleopIntake)} | ${s.durationSeconds}s'
+                                'Teleop scored ${s.fuelValue(s.teleopShoot)}; alliance fuels ${s.fuelValue(s.teleopIntake)}'
                             : 'BPS ${u!.bps.isEmpty ? '-' : u.bps} | Miss ${u.missPercent.isEmpty ? '-' : u.missPercent}';
                         final synced = s?.isSynced ?? u!.isSynced;
 
@@ -542,13 +543,10 @@ class _FormsTab extends StatelessWidget {
                                       );
                                     },
                                   ),
-                            onTap: () => showEntryDetails(
+                            onTap: () => openSubmittedForm(
                               context,
-                              title: s != null
-                                  ? 'Match ${s.matchNum} • Team ${s.teamNum}'
-                                  : 'Super Scouting • Team ${u!.teamNum}',
-                              rows:
-                                  s != null ? s.detailRows() : u!.detailRows(),
+                              match: s,
+                              superEntry: u,
                             ),
                             title: Text(
                               title,

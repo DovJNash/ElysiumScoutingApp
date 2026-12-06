@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:cached_network_image/cached_network_image.dart';
 
 import '../models/team_model.dart';
+import '../services/tba_service.dart';
 import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
@@ -167,6 +168,32 @@ class TeamPicker extends StatefulWidget {
 class _TeamPickerState extends State<TeamPicker> {
   String _query = '';
 
+  /// Israel District teams: only they can be added by number (null while
+  /// loading; empty when the list could not be loaded at all, then any
+  /// number is allowed so scouting never gets stuck offline).
+  Map<int, TbaTeam>? _district;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDistrict();
+  }
+
+  Future<void> _loadDistrict() async {
+    final year =
+        int.tryParse(RegExp(r'^\d{4}').stringMatch(widget.competition.id) ??
+                '') ??
+            CompetitionRepository.seasons.last;
+    var teams = await TbaService.instance.cachedIsraeliTeams(year: year);
+    if (teams.isEmpty) {
+      try {
+        teams = await TbaService.instance.israeliTeams(year: year);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() => _district = {for (final t in teams) t.number: t});
+  }
+
   @override
   Widget build(BuildContext context) {
     final q = _query.trim().toLowerCase();
@@ -176,9 +203,18 @@ class _TeamPickerState extends State<TeamPicker> {
     }).toList();
 
     final typed = int.tryParse(q);
-    final showUnlisted = typed != null &&
+    final notListed = typed != null &&
         typed > 0 &&
         !widget.competition.teams.any((t) => t.number == typed);
+    final district = _district;
+    // Only Israel District teams can be scouted.
+    final showUnlisted = notListed &&
+        district != null &&
+        (district.isEmpty || district.containsKey(typed));
+    final outsideDistrict = notListed &&
+        district != null &&
+        district.isNotEmpty &&
+        !district.containsKey(typed);
 
     return Column(
       children: [
@@ -236,10 +272,31 @@ class _TeamPickerState extends State<TeamPicker> {
                     ),
                     subtitle: const Text('Scout it anyway'),
                     trailing: ElevatedButton(
-                      onPressed: () =>
-                          widget.onSelected(TeamInfo.unlisted(typed)),
+                      onPressed: () {
+                        final known = district[typed];
+                        widget.onSelected(
+                          known == null
+                              ? TeamInfo.unlisted(typed)
+                              : TeamInfo.fromTba(
+                                  number: known.number,
+                                  name: known.name,
+                                  logoUrl: known.logoUrl.isNotEmpty
+                                      ? known.logoUrl
+                                      : TeamInfo.unlisted(typed).logoUrl,
+                                ),
+                        );
+                      },
                       child: const Text('Next'),
                     ),
+                  ),
+                ),
+              if (outsideDistrict)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    'Team $typed is not an Israel District team. '
+                    'Only Israel District teams can be scouted.',
+                    style: TextStyle(color: Elysium.mutedOf(context)),
                   ),
                 ),
               ...teams.map(
@@ -266,7 +323,7 @@ class _TeamPickerState extends State<TeamPicker> {
                   ),
                 ),
               ),
-              if (teams.isEmpty && !showUnlisted)
+              if (teams.isEmpty && !showUnlisted && !outsideDistrict)
                 const Padding(
                   padding: EdgeInsets.all(24),
                   child: Center(

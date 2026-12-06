@@ -332,9 +332,9 @@ class ScoutingV4Data {
   /// Rows for the entry detail dialog. [tr] translates one label or value.
   Map<String, String> detailRows(String Function(String) tr) {
     String yn(bool v) => v ? 'Yes' : 'No';
-    String list(List<String> v) => v.isEmpty ? '-' : v.map(tr).join(', ');
+    String list(List<String> v) => v.map(tr).join(', ');
     final rows = <String, String>{
-      'Start position': startZone.isEmpty ? '-' : startZone,
+      'Start position': startZone,
       'Auto: robot moved': yn(auto.moved),
     };
     if (auto.moved) {

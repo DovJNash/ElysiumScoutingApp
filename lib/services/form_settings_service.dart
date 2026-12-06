@@ -46,7 +46,6 @@ class FormCatalog {
     FormItem('match.endgame.actions',
         'What did the robot do during the Endgame?', 'Endgame'),
     FormItem('match.endgame.climbed', 'Did the robot climb?', 'Endgame'),
-    FormItem('match.fouls', 'Did the robot commit any fouls?', 'Endgame'),
     FormItem('match.notes', 'Notes about the match', 'Endgame'),
   ];
 
@@ -63,8 +62,12 @@ class FormCatalog {
         'Does the robot switch to a defensive role?', 'Super Scouting'),
     FormItem('super.facesDefense', 'Does the robot face defense?',
         'Super Scouting'),
+    FormItem('super.defenseNotes', 'Defense notes', 'Super Scouting'),
     FormItem('super.driving', 'How is the robot driving?', 'Super Scouting'),
+    FormItem('super.drivingNotes', 'Driving notes', 'Super Scouting'),
     FormItem('super.broke', 'Did the robot break?', 'Super Scouting'),
+    FormItem('super.fouls', 'Did the robot commit any fouls?',
+        'Super Scouting'),
   ];
 
   /// Pit questions (follow-up questions go with the question they follow).

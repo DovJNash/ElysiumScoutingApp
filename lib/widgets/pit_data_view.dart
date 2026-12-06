@@ -8,6 +8,9 @@ import '../services/pit_scouting_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
 import 'team_picker.dart';
+import 'form_viewer.dart';
+import '../services/auth_service.dart';
+import '../models/user_model.dart';
 
 /// Every team of a competition with all of its pit scouting forms: the team's
 /// logo, number and name, how many forms were submitted for it, and (when the
@@ -299,6 +302,12 @@ class _PitDataViewState extends State<PitDataView> {
               if (!entry.isSynced)
                 const Text('Waiting for internet',
                     style: TextStyle(fontSize: 11, color: Elysium.warning)),
+              // Leaders: the form as it was filled in (and Edit).
+              if (AuthService.instance.currentUser?.role == UserRole.leader)
+                TextButton(
+                  onPressed: () => openSubmittedForm(context, pit: entry),
+                  child: const Text('Open form'),
+                ),
             ],
           ),
           const SizedBox(height: 10),
@@ -310,7 +319,17 @@ class _PitDataViewState extends State<PitDataView> {
                     color: Elysium.primary)),
             const SizedBox(height: 2),
             // The text a scouter typed is shown exactly as written.
-            material.Text(field.$2.isEmpty ? '—' : field.$2),
+            if (field.$2.trim().isEmpty)
+              const Text(
+                'Left blank',
+                style: TextStyle(
+                  color: Elysium.warning,
+                  fontStyle: FontStyle.italic,
+                  fontWeight: FontWeight.w600,
+                ),
+              )
+            else
+              material.Text(field.$2),
             const SizedBox(height: 10),
           ],
         ],

@@ -199,7 +199,6 @@ class SuperScoutingEntry {
         'Team': '$teamNum',
         'Scouter': scouterName,
         ...form.detailRows(LocaleService.instance.text),
-        'Form time': '${durationSeconds}s',
         'Synced': isSynced ? 'Yes' : 'Waiting for internet',
       };
     }
@@ -223,7 +222,6 @@ class SuperScoutingEntry {
       'Defensive style': v(defenceStyle),
       'Shooting while moving': v(shootingWhileMoving),
       'Climb capability': v(climbCapability),
-      'Form time': '${durationSeconds}s',
       'Synced': isSynced ? 'Yes' : 'Waiting for internet',
     };
   }

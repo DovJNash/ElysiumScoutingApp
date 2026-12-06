@@ -101,7 +101,8 @@ void main() {
       expect(back.driving, isNull);
       expect(back.broke, isNull);
       expect(back.detailRows((t) => t), containsPair('Times the container was emptied', '0'));
-      expect(back.detailRows((t) => t).containsKey('Shooting'), isFalse);
+      // V1.4: a skipped question is listed empty (shown as "Left blank").
+      expect(back.detailRows((t) => t), containsPair('Shooting', ''));
       expect(back.legacyColumns()['climbCapability'], '');
     });
 

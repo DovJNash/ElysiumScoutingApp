@@ -11,6 +11,7 @@ import '../services/auth_service.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../services/match_assignment_service.dart';
+import '../services/match13_service.dart';
 import '../services/nexus_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
@@ -49,12 +50,19 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   List<NexusMatch> _nexus = [];
   Timer? _nexusTimer;
 
+  /// match13 predictions by match key (empty without match13).
+  Map<String, Match13Prediction> _predictions = {};
+
   Future<void> _loadNexus() async {
     final event = _selectedEvent;
     if (event == null || CompetitionRepository.isCustom(event.key)) return;
     final live = await NexusService.instance.matchesFor(event.key);
+    final predictions = await Match13Service.instance.predictions(event.key);
     if (!mounted || _selectedEvent?.key != event.key) return;
-    setState(() => _nexus = live ?? const []);
+    setState(() {
+      _nexus = live ?? const [];
+      _predictions = predictions;
+    });
   }
 
   NexusMatch? _nexusFor(TbaMatch match) {
@@ -484,6 +492,10 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                         final status = match.redScore == null
                             ? (live?.status ?? '')
                             : '';
+                        // match13's prediction, for matches not played yet.
+                        final prediction = match.redScore == null
+                            ? _predictions[match.key]
+                            : null;
                         final dark =
                             Theme.of(context).brightness == Brightness.dark;
                         return Container(
@@ -545,6 +557,11 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                                     ? mine!.teamNumber
                                     : null,
                               ),
+                              if (prediction != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: _PredictionLine(prediction),
+                                ),
                               if (mine != null && mine.hasTeam)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 3),
@@ -616,6 +633,47 @@ class _Score extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// "Prediction: Red 68% · 158–117" (match13), in the favourite's colour.
+class _PredictionLine extends StatelessWidget {
+  final Match13Prediction prediction;
+  const _PredictionLine(this.prediction);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = LocaleService.instance.text;
+    final red = prediction.redWinProb >= 0.5;
+    final percent =
+        ((red ? prediction.redWinProb : 1 - prediction.redWinProb) * 100)
+            .round();
+    final color = red ? const Color(0xFFD32F2F) : const Color(0xFF1E5BD8);
+    return Row(
+      children: [
+        Icon(Icons.insights_rounded, size: 15, color: Elysium.mutedOf(context)),
+        const SizedBox(width: 4),
+        Flexible(
+          child: material.Text.rich(
+            TextSpan(
+              style: TextStyle(fontSize: 13, color: Elysium.mutedOf(context)),
+              children: [
+                TextSpan(text: '${t('Prediction')}: '),
+                TextSpan(
+                  text: '${t(red ? 'Red' : 'Blue')} \u2066$percent%\u2069',
+                  style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                ),
+                TextSpan(
+                  text: ' · \u2066${prediction.redScore.round()}–'
+                      '${prediction.blueScore.round()}\u2069',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -7,10 +7,10 @@ import '../services/data_repository.dart';
 import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
 import 'app_back.dart';
-import 'entry_detail_dialog.dart';
 import 'event_bar.dart';
 import 'localized_text.dart';
 import 'team_picker.dart';
+import 'form_viewer.dart';
 
 /// The Super Scouting reports of the event, one by one: the teams that have
 /// reports, then each team's reports. They are not part of the data analysis
@@ -125,11 +125,7 @@ class _SuperFormsViewState extends State<SuperFormsView> {
                   '${e.scouterName} · ${_date(e.createdAtTime)}',
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => showEntryDetails(
-                  context,
-                  title: '${t('Team')} $number',
-                  rows: e.detailRows(),
-                ),
+                onTap: () => openSubmittedForm(context, superEntry: e),
               ),
             ),
         ],

@@ -1,0 +1,57 @@
+import 'package:flutter/material.dart';
+
+import '../models/pit_scouting_entry.dart';
+import '../models/scouting_entry.dart';
+import '../models/super_scouting_entry.dart';
+import '../models/user_model.dart';
+import '../screens/scouter_home_screen.dart';
+import '../services/auth_service.dart';
+import 'entry_detail_dialog.dart';
+import 'pit_scouting_form.dart';
+import 'super_scouting_page.dart';
+
+/// Opens a submitted form. A Leader sees it in the form's own layout, exactly
+/// as it was filled in, and can edit it; everyone else gets the list of
+/// answers.
+Future<void> openSubmittedForm(
+  BuildContext context, {
+  ScoutingEntry? match,
+  SuperScoutingEntry? superEntry,
+  PitScoutingEntry? pit,
+}) {
+  final leader = AuthService.instance.currentUser?.role == UserRole.leader;
+  if (leader) {
+    if (match != null) {
+      return ScouterHomeScreen.openForm(context, match, canEdit: true);
+    }
+    if (superEntry != null) {
+      return SuperScoutingPage.openForm(context, superEntry, canEdit: true);
+    }
+    return PitScoutingForm.openForm(context, pit!, canEdit: true);
+  }
+  if (match != null) {
+    return showEntryDetails(
+      context,
+      title: 'Match ${match.matchNum} • Team ${match.teamNum}',
+      filledBy: match.scouterName,
+      createdAt: match.createdAt,
+      rows: match.detailRows(),
+    );
+  }
+  if (superEntry != null) {
+    return showEntryDetails(
+      context,
+      title: 'Super Scouting • Team ${superEntry.teamNum}',
+      filledBy: superEntry.scouterName,
+      createdAt: superEntry.createdAt,
+      rows: superEntry.detailRows(),
+    );
+  }
+  return showEntryDetails(
+    context,
+    title: 'Pit Scouting • Team ${pit!.teamNum}',
+    filledBy: pit.scouterName,
+    createdAt: pit.createdAt,
+    rows: pit.detailRows(),
+  );
+}

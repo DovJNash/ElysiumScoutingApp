@@ -302,8 +302,7 @@ class ScoutingEntry {
       'Scouter': scouterName,
       'Robot showed up': robotShowed ? 'Yes' : 'No',
       ...v4Form.detailRows(LocaleService.instance.text),
-      'Notes': notes.isEmpty ? '-' : notes,
-      'Form time': '${durationSeconds}s',
+      'Notes': notes,
       'Synced': isSynced ? 'Yes' : 'Waiting for internet',
     };
   }
@@ -347,8 +346,7 @@ class ScoutingEntry {
         'Defense played': '$doingDefence/10',
         'Resilience vs defense': '$standDefence/10',
         'Driver skill': '$driverSkill/10',
-        'Notes': notes.isEmpty ? '-' : notes,
-        'Form time': '${durationSeconds}s',
+        'Notes': notes,
         'Synced': isSynced ? 'Yes' : 'Waiting for internet',
       };
 
