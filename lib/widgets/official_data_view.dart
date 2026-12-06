@@ -3,7 +3,6 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
 import '../models/team_model.dart';
-import '../services/match13_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
@@ -20,7 +19,6 @@ class OfficialDataView extends StatefulWidget {
 
 class _OfficialDataViewState extends State<OfficialDataView> {
   TbaRankings? _rankings;
-  List<Match13Team> _ratings = const [];
   bool _loading = true;
   bool _fromCache = false;
   Object? _error;
@@ -58,14 +56,12 @@ class _OfficialDataViewState extends State<OfficialDataView> {
     TbaRankings? rankings;
     Object? error;
     var fromCache = false;
-    final ratingsFuture = Match13Service.instance.teams(widget.competition.id);
     try {
       rankings =
           await TbaService.instance.rankingsAtEvent(widget.competition.id);
     } catch (e) {
       error = e;
     }
-    final ratings = await ratingsFuture;
     if (rankings == null && error == null) {
       // Nothing from TBA (event has no rankings yet): show the saved copy.
       rankings =
@@ -75,7 +71,6 @@ class _OfficialDataViewState extends State<OfficialDataView> {
     if (!mounted) return;
     setState(() {
       _rankings = rankings;
-      _ratings = ratings;
       _fromCache = fromCache;
       _error = error;
       _loading = false;
@@ -130,7 +125,6 @@ class _OfficialDataViewState extends State<OfficialDataView> {
               label: const Text('Retry'),
             ),
           ),
-          ..._ratingsSection(theme),
         ],
       );
     }
@@ -244,99 +238,8 @@ class _OfficialDataViewState extends State<OfficialDataView> {
             '* Extra statistic reported by The Blue Alliance.',
             style: TextStyle(color: Elysium.muted, fontSize: 12),
           ),
-          ..._ratingsSection(theme),
         ],
       ),
     );
-  }
-
-  /// match13 ratings (expected points each team adds) and the expected final
-  /// rank from its simulation of the event. Nothing when match13 has no data.
-  List<Widget> _ratingsSection(ThemeData theme) {
-    if (_ratings.isEmpty) return const [];
-    final dark = theme.brightness == Brightness.dark;
-    final header = theme.textTheme.bodyMedium!.copyWith(
-      fontWeight: FontWeight.w600,
-    );
-    final hasSim = _ratings.any((t) => t.simRank != null);
-    DataColumn column(String label) => DataColumn(
-          label: material.Text(
-            LocaleService.instance.text(label),
-            style: header,
-          ),
-        );
-    DataCell cell(String value, {bool bold = false}) => DataCell(
-          Center(
-            child: material.Text(
-              value,
-              style: TextStyle(fontWeight: bold ? FontWeight.w700 : null),
-            ),
-          ),
-        );
-    String one(double v) => v.toStringAsFixed(1);
-    return [
-      const SizedBox(height: 28),
-      const Row(
-        children: [
-          Icon(Icons.insights_rounded, color: Elysium.primary),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Team ratings',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-      const Text(
-        'Source: match13 · xP = points the team is expected to add to its alliance',
-        style: TextStyle(color: Elysium.muted, fontSize: 12),
-      ),
-      const SizedBox(height: 10),
-      ElysiumCard(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            columnSpacing: 18,
-            horizontalMargin: 14,
-            dataRowMinHeight: 40,
-            dataRowMaxHeight: 44,
-            headingRowColor: WidgetStatePropertyAll(
-              dark ? Elysium.darkRaised : Elysium.surface2,
-            ),
-            columns: [
-              column('#'),
-              column('Team'),
-              column('xP'),
-              column('Auto'),
-              column('Teleop'),
-              column('Endgame'),
-              if (hasSim) column('Expected rank'),
-            ],
-            rows: [
-              for (var i = 0; i < _ratings.length; i++)
-                DataRow(
-                  color: _ratings[i].team == 1937
-                      ? WidgetStatePropertyAll(Elysium.primary.fade(0.16))
-                      : null,
-                  cells: [
-                    cell('${i + 1}'),
-                    cell('${_ratings[i].team}', bold: true),
-                    cell(one(_ratings[i].xp), bold: true),
-                    cell(one(_ratings[i].xAuto)),
-                    cell(one(_ratings[i].xTele)),
-                    cell(one(_ratings[i].xEnd)),
-                    if (hasSim)
-                      cell(_ratings[i].simRank == null
-                          ? ''
-                          : _ratings[i].simRank!.toStringAsFixed(1)),
-                  ],
-                ),
-            ],
-          ),
-        ),
-      ),
-    ];
   }
 }

@@ -1070,6 +1070,41 @@ class LocaleService extends ChangeNotifier {
     'No connection to the server.': 'אין חיבור לשרת.',
     'The server did not allow deleting a form (it belongs to another account or team).':
         'השרת לא אפשר למחוק את הטופס (הוא שייך לחשבון או לקבוצה אחרים).',
+    // V1.4.1
+    'match13 has no data for this competition yet.':
+        'ל-match13 עוד אין נתונים על התחרות הזו.',
+    'match13 data is only available for Israeli events from The Blue Alliance.':
+        'נתוני match13 זמינים רק לתחרויות ישראליות מ-The Blue Alliance.',
+    'Expected rank: the average final rank in the match13 simulation of the rest of the event.':
+        'מקום צפוי: המקום הסופי הממוצע בסימולציה של match13 לשאר התחרות.',
+    'The number next to a robot: how many people, from all teams, already scout it in that match (match scouts + Super Scouts).':
+        'המספר ליד רובוט: כמה אנשים, מכל הקבוצות, כבר עושים עליו סקאוטינג במשחק הזה (סקאוטרים + סופר סקאוטינג).',
+    'Auto-assign':
+        'שיבוץ אוטומטי',
+    'Goal for every robot in every match: at least 2 match scouts and 1 Super Scout. People already assigned by any team count. Existing assignments are kept.':
+        'היעד לכל רובוט בכל משחק: לפחות 2 סקאוטרים ו-1 בסופר סקאוטינג. אנשים שכבר שובצו, מכל קבוצה, נספרים. שיבוצים קיימים נשארים.',
+    'Super Scouting goes only to Strategy members.':
+        'סופר סקאוטינג משובץ רק לחברי Strategy.',
+    'From':
+        'ממשחק',
+    'To':
+        'עד משחק',
+    'Assign everyone in every match':
+        'לשבץ את כולם בכל משחק',
+    'Off: only what is missing is filled, and the others rest.':
+        'כבוי: משובץ רק מה שחסר, והשאר נחים.',
+    'Who is here?':
+        'מי נמצא כאן?',
+    'Could not load the assignments. Check the connection and try again.':
+        'לא הצלחנו לטעון את השיבוצים. כדאי לבדוק את החיבור ולנסות שוב.',
+    'Preview':
+        'תצוגה מקדימה',
+    'Assign':
+        'לשבץ',
+    'The number next to each person is how many matches they will have at this event.':
+        'המספר ליד כל שם: כמה משחקים יהיו לאותו אדם בתחרות.',
+    'Every robot reaches the goal.':
+        'כל הרובוטים מגיעים ליעד.',
     // V1.4
     'Assigned':
         'משובצים',
@@ -1278,6 +1313,27 @@ class LocaleService extends ChangeNotifier {
   String? _translateDynamic(String value) {
     final v123 = _translateDynamicV123(value);
     if (v123 != null) return v123;
+    final newAssignments = RegExp(r'^(\d+) new assignments$').firstMatch(value);
+    if (newAssignments != null) {
+      return '${newAssignments.group(1)} שיבוצים חדשים';
+    }
+    final savedAssignments =
+        RegExp(r'^(\d+) assignments saved\.$').firstMatch(value);
+    if (savedAssignments != null) {
+      return '${savedAssignments.group(1)} שיבוצים נשמרו.';
+    }
+    final shortScouts = RegExp(
+      r'^Not enough people: (\d+) match scout spots stay empty\.$',
+    ).firstMatch(value);
+    if (shortScouts != null) {
+      return 'אין מספיק אנשים: ${shortScouts.group(1)} מקומות של סקאוטרים נשארים ריקים.';
+    }
+    final shortSupers = RegExp(
+      r'^Not enough Strategy members: (\d+) Super Scout spots stay empty\.$',
+    ).firstMatch(value);
+    if (shortSupers != null) {
+      return 'אין מספיק חברי Strategy: ${shortSupers.group(1)} מקומות בסופר סקאוטינג נשארים ריקים.';
+    }
     final outside = RegExp(
       r'^Team (\d+) is not an Israel District team\. '
       r'Only Israel District teams can be scouted\.$',

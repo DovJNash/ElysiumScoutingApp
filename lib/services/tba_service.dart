@@ -228,6 +228,9 @@ class TbaMatch {
   final List<int> redTeams;
   final List<int> blueTeams;
   final DateTime? scheduledAt;
+
+  /// When the match was actually played (TBA's actual_time), null before.
+  final DateTime? playedAt;
   final int? redScore;
   final int? blueScore;
 
@@ -247,7 +250,12 @@ class TbaMatch {
     required this.redScore,
     required this.blueScore,
     this.surrogateTeams = const [],
+    this.playedAt,
   });
+
+  /// The time to show for the match: when it was played, else when it is
+  /// expected to start.
+  DateTime? get shownTime => playedAt ?? scheduledAt;
 
   List<int> get allTeams => [...redTeams, ...blueTeams];
 
@@ -279,6 +287,7 @@ class TbaMatch {
     final time = (json['time'] as num?)?.toInt();
     final predicted = (json['predicted_time'] as num?)?.toInt();
     final timestamp = time ?? predicted;
+    final actual = (json['actual_time'] as num?)?.toInt();
     // TBA reports -1 as the score of a match that has not been played yet.
     int? score(String color) {
       final raw = alliances[color];
@@ -300,6 +309,9 @@ class TbaMatch {
       scheduledAt: timestamp == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(timestamp * 1000),
+      playedAt: actual == null || actual <= 0
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(actual * 1000),
       redScore: redScore,
       blueScore: blueScore,
       surrogateTeams: [
@@ -329,6 +341,11 @@ class TbaMatch {
         'comp_level': matchLevel,
         'match_number': matchNumber,
         'set_number': setNumber,
+        // V1.4.1: the times are kept in the saved copy too.
+        if (scheduledAt != null)
+          'time': scheduledAt!.millisecondsSinceEpoch ~/ 1000,
+        if (playedAt != null)
+          'actual_time': playedAt!.millisecondsSinceEpoch ~/ 1000,
         'alliances': {
           'red': {
             'team_keys': redTeams.map((n) => 'frc$n').toList(),

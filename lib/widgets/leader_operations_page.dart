@@ -1,5 +1,6 @@
 import '../services/locale_service.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as material show Text;
 
 import '../services/auth_service.dart';
 import '../models/team_model.dart';
@@ -11,6 +12,7 @@ import '../theme/elysium_theme.dart';
 import 'form_customization_view.dart';
 import 'home_button.dart';
 import 'localized_text.dart';
+import 'auto_assign_page.dart';
 
 class LeaderOperationsPage extends StatefulWidget {
   const LeaderOperationsPage({super.key});
@@ -32,6 +34,10 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
 
   /// Assigned matches of the chosen member: match key -> assignment.
   Map<String, MatchAssignment> _assigned = {};
+
+  /// People on each robot of each match, from every team using the app:
+  /// "qm_1_12_1937" -> (match scouts, Super Scouts).
+  Map<String, (int, int)> _robotCounts = {};
 
   /// What tapping a robot assigns to a Strategy member: the match form or
   /// the Super Scouting form. Scouters always get the match form.
@@ -137,7 +143,46 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
       _loadingMatches = false;
       if (error != null) _error = error.toString();
     });
-    await _loadAssignedMatches();
+    await Future.wait([_loadAssignedMatches(), _loadRobotCounts()]);
+  }
+
+  Future<void> _loadRobotCounts() async {
+    final event = _event;
+    if (event == null) return;
+    try {
+      final rows =
+          await MatchAssignmentService.instance.loadEventAssignments(event.key);
+      final counts = <String, (int, int)>{};
+      for (final row in rows) {
+        final a = row.assignment;
+        if (!a.hasTeam) continue;
+        final key = '${a.matchKey}_${a.teamNumber}';
+        final (scouts, supers) = counts[key] ?? (0, 0);
+        counts[key] = a.isSuper ? (scouts, supers + 1) : (scouts + 1, supers);
+      }
+      if (mounted && _event?.key == event.key) {
+        setState(() => _robotCounts = counts);
+      }
+    } catch (_) {
+      // The counts are extra information: the screen works without them.
+    }
+  }
+
+  Future<void> _openAutoAssign() async {
+    final event = _event;
+    if (event == null || _matches.isEmpty) return;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AutoAssignPage(
+          event: event,
+          matches: _matches,
+          members: _members,
+        ),
+      ),
+    );
+    if (saved == true) {
+      await Future.wait([_loadAssignedMatches(), _loadRobotCounts()]);
+    }
   }
 
   Future<void> _loadAssignedMatches() async {
@@ -210,6 +255,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
             _assigned.remove(key);
           }
         });
+        await _loadRobotCounts();
       }
     } catch (error) {
       if (mounted) {
@@ -476,6 +522,18 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
             const Text(
               'Choose a match, then tap the robot this person should scout in it. Unassigned matches stay hidden from that account.',
             ),
+          const SizedBox(height: 6),
+          Text(
+            'The number next to a robot: how many people, from all teams, already scout it in that match (match scouts + Super Scouts).',
+            style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13),
+          ),
+          const SizedBox(height: 10),
+          if (_members.isNotEmpty)
+            OutlinedButton.icon(
+              onPressed: _openAutoAssign,
+              icon: const Icon(Icons.auto_fix_high_rounded),
+              label: const Text('Auto-assign'),
+            ),
           const SizedBox(height: 8),
           for (final match in _matches) _matchTile(match),
         ],
@@ -503,7 +561,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
             ),
             for (final team in teams)
               ChoiceChip(
-                label: Text('$team'),
+                label: material.Text(_chipLabel(match, team)),
                 selected: assigned == team,
                 showCheckmark: false,
                 selectedColor: color,
@@ -530,6 +588,18 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
+              if (match.shownTime != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 10),
+                  child: material.Text(
+                    _clock(match.shownTime!),
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                      color: Elysium.mutedOf(context),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               if (current != null)
                 Text(
                   current.hasTeam
@@ -551,6 +621,28 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
         ],
       ),
     );
+  }
+
+  /// "1937 · 2+1": the robot and how many people (all teams) scout it in
+  /// [match]: match scouts + Super Scouts.
+  String _chipLabel(TbaMatch match, int team) {
+    final key = '${MatchAssignment.matchKeyOf(match.matchLevel, match.setNumber, match.matchNumber)}_$team';
+    final (scouts, supers) = _robotCounts[key] ?? (0, 0);
+    if (scouts == 0 && supers == 0) return '$team';
+    return supers == 0
+        ? '$team · \u2066$scouts\u2069'
+        : '$team · \u2066$scouts+$supers\u2069';
+  }
+
+  /// "10:05", with the date when it is not today.
+  static String _clock(DateTime time) {
+    final t = time.toLocal();
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final clock = '${two(t.hour)}:${two(t.minute)}';
+    return t.year == now.year && t.month == now.month && t.day == now.day
+        ? clock
+        : '${two(t.day)}/${two(t.month)} $clock';
   }
 
   Widget _errorMessage() => Padding(

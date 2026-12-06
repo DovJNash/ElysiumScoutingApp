@@ -1575,3 +1575,128 @@ $$;
 
 revoke all on function public.match13_claim_refresh(text) from public, anon, authenticated;
 grant execute on function public.match13_claim_refresh(text) to service_role;
+
+-- V1.4.1: every assignment of one event, for the Leader's assignment screen
+-- and the automatic assignment. Rows of the Leader's own team name the
+-- person; rows of other teams only count (assigned_to is null).
+create or replace function public.leader_event_assignments(
+  p_requester_id text,
+  p_password text,
+  p_competition_id text
+)
+returns table(
+  assigned_to text,
+  own_team boolean,
+  match_level text,
+  set_number integer,
+  match_number integer,
+  team_number integer,
+  kind text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_leader public.app_users%rowtype;
+begin
+  select * into v_leader
+  from public.app_users
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_leader.role <> 'Leader' then
+    raise exception 'Only a Leader can view team assignments';
+  end if;
+  return query
+  select case when u.team_number = v_leader.team_number then a.assigned_to end,
+         u.team_number = v_leader.team_number,
+         a.match_level, a.set_number, a.match_number, a.team_number, a.kind
+  from public.match_assignments a
+  join public.app_users u on u.id = a.assigned_to
+  where a.competition_id = p_competition_id;
+end;
+$$;
+
+-- V1.4.1: save many assignments at once (automatic assignment). Each row:
+-- {assigned_to, match_level, set_number, match_number, team_number, kind}.
+-- The same checks as leader_set_match_assignment; all rows or none.
+create or replace function public.leader_set_match_assignments(
+  p_requester_id text,
+  p_password text,
+  p_competition_id text,
+  p_rows jsonb
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_leader public.app_users%rowtype;
+  v_row jsonb;
+  v_role text;
+  v_kind text;
+  v_level text;
+  v_set integer;
+  v_match integer;
+  v_team integer;
+  v_count integer := 0;
+begin
+  select * into v_leader
+  from public.app_users
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_leader.role <> 'Leader' then
+    raise exception 'Only a Leader can assign matches';
+  end if;
+  if trim(coalesce(p_competition_id, '')) = ''
+     or jsonb_typeof(p_rows) <> 'array'
+     or jsonb_array_length(p_rows) > 3000 then
+    raise exception 'Invalid match assignment';
+  end if;
+  for v_row in select * from jsonb_array_elements(p_rows) loop
+    select u.role into v_role
+    from public.app_users u
+    where u.id = v_row->>'assigned_to' and u.team_number = v_leader.team_number;
+    if v_role is null or v_role not in ('Scouter', 'Strategy') then
+      raise exception 'Choose a Scouter or Strategy user from your team';
+    end if;
+    v_kind := coalesce(v_row->>'kind', 'scouting');
+    v_level := coalesce(v_row->>'match_level', 'qm');
+    v_set := coalesce((v_row->>'set_number')::integer, 1);
+    v_match := coalesce((v_row->>'match_number')::integer, 0);
+    v_team := coalesce((v_row->>'team_number')::integer, 0);
+    if v_match <= 0 or v_set <= 0 or v_team < 0
+       or v_kind not in ('scouting', 'super')
+       or v_level not in ('qm', 'ef', 'qf', 'sf', 'f') then
+      raise exception 'Invalid match assignment';
+    end if;
+    if v_kind = 'super' and (v_role <> 'Strategy' or v_team <= 0) then
+      raise exception 'Super Scouting is assigned to a Strategy user, for one robot';
+    end if;
+    insert into public.match_assignments(
+      assigned_to, competition_id, match_level, set_number, match_number,
+      assigned_by, team_number, kind
+    ) values (
+      v_row->>'assigned_to', p_competition_id, v_level, v_set, v_match,
+      p_requester_id, v_team, v_kind
+    )
+    on conflict (assigned_to, competition_id, match_level, set_number, match_number)
+    do update set assigned_by = excluded.assigned_by,
+                  team_number = excluded.team_number,
+                  kind = excluded.kind,
+                  assigned_at = now();
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+revoke all on function public.leader_event_assignments(text, text, text) from public;
+grant execute on function public.leader_event_assignments(text, text, text) to anon, authenticated;
+revoke all on function public.leader_set_match_assignments(text, text, text, jsonb) from public;
+grant execute on function public.leader_set_match_assignments(text, text, text, jsonb) to anon, authenticated;

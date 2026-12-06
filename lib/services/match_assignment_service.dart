@@ -33,6 +33,11 @@ class MatchAssignment {
   });
 
   bool get hasTeam => teamNumber > 0;
+
+  /// "qm_1_12": one match of an event.
+  static String matchKeyOf(String level, int set, int match) =>
+      '${level}_${set}_$match';
+  String get matchKey => matchKeyOf(matchLevel, setNumber, matchNumber);
   bool get isSuper => kind == superScouting;
 
   factory MatchAssignment.fromMap(Map<String, dynamic> row) => MatchAssignment(
@@ -64,6 +69,34 @@ class MatchAssignment {
       this.matchLevel == matchLevel &&
       this.setNumber == setNumber &&
       this.matchNumber == matchNumber;
+}
+
+/// One assignment at an event, from any team ([leader_event_assignments]).
+/// [assignedTo] is set only for the Leader's own team.
+class EventAssignment {
+  final String? assignedTo;
+  final bool ownTeam;
+  final MatchAssignment assignment;
+
+  const EventAssignment({
+    required this.assignedTo,
+    required this.ownTeam,
+    required this.assignment,
+  });
+
+  factory EventAssignment.fromMap(String competitionId, Map<String, dynamic> row) =>
+      EventAssignment(
+        assignedTo: row['assigned_to']?.toString(),
+        ownTeam: row['own_team'] == true,
+        assignment: MatchAssignment.fromMap({...row, 'competition_id': competitionId}),
+      );
+
+  /// "qm_1_12": the match, without the robot.
+  String get matchKey => MatchAssignment.matchKeyOf(
+        assignment.matchLevel,
+        assignment.setNumber,
+        assignment.matchNumber,
+      );
 }
 
 class TeamMember {
@@ -155,6 +188,62 @@ class MatchAssignmentService {
     return List<Map<String, dynamic>>.from(result as List)
         .map(MatchAssignment.fromMap)
         .toList();
+  }
+
+  Future<(String, String)> _leaderCredentials() async {
+    final user = AuthService.instance.currentUser;
+    final password = await AuthService.instance.currentPassword();
+    if (user == null || password == null) {
+      throw StateError('Your sign-in has expired. Log out and log in again.');
+    }
+    if (user.role != UserRole.leader) {
+      throw StateError('Only a Leader can do this.');
+    }
+    return (user.id, password);
+  }
+
+  /// Every assignment at [competitionId], from all teams (V1.4.1).
+  Future<List<EventAssignment>> loadEventAssignments(String competitionId) async {
+    final (id, password) = await _leaderCredentials();
+    final result = await _client.rpc(
+      'leader_event_assignments',
+      params: {
+        'p_requester_id': id,
+        'p_password': password,
+        'p_competition_id': competitionId,
+      },
+    ).timeout(const Duration(seconds: 20));
+    return List<Map<String, dynamic>>.from(result as List)
+        .map((row) => EventAssignment.fromMap(competitionId, row))
+        .toList();
+  }
+
+  /// Saves many assignments of one event at once (automatic assignment).
+  Future<int> saveMany(
+    String competitionId,
+    List<(TeamMember, MatchAssignment)> rows,
+  ) async {
+    final (id, password) = await _leaderCredentials();
+    final result = await _client.rpc(
+      'leader_set_match_assignments',
+      params: {
+        'p_requester_id': id,
+        'p_password': password,
+        'p_competition_id': competitionId,
+        'p_rows': [
+          for (final (member, a) in rows)
+            {
+              'assigned_to': member.id,
+              'match_level': a.matchLevel,
+              'set_number': a.setNumber,
+              'match_number': a.matchNumber,
+              'team_number': a.teamNumber,
+              'kind': a.kind,
+            },
+        ],
+      },
+    ).timeout(const Duration(seconds: 60));
+    return (result as num?)?.toInt() ?? rows.length;
   }
 
   Future<void> updateTeamCodes({

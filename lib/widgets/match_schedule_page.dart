@@ -486,8 +486,11 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                         final match = _matches[index];
                         final mine = _mine(match);
                         final live = _nexusFor(match);
-                        final startsAt =
-                            live?.startTime ?? match.scheduledAt;
+                        // Played: when it was played. Not yet: the live
+                        // Nexus estimate, else the TBA schedule.
+                        final startsAt = match.redScore != null
+                            ? match.shownTime
+                            : live?.startTime ?? match.scheduledAt;
                         // Nexus keeps "On field" on finished matches.
                         final status = match.redScore == null
                             ? (live?.status ?? '')
@@ -517,12 +520,7 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                                       ),
                                     ),
                                   ),
-                                  if (match.redScore != null)
-                                    _Score(
-                                      red: match.redScore!,
-                                      blue: match.blueScore ?? 0,
-                                    )
-                                  else if (startsAt != null)
+                                  if (startsAt != null)
                                     material.Text(
                                       _time(startsAt),
                                       textDirection: TextDirection.ltr,
@@ -534,6 +532,13 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                                         ],
                                       ),
                                     ),
+                                  if (match.redScore != null) ...[
+                                    const SizedBox(width: 12),
+                                    _Score(
+                                      red: match.redScore!,
+                                      blue: match.blueScore ?? 0,
+                                    ),
+                                  ],
                                 ],
                               ),
                               if (status.isNotEmpty)

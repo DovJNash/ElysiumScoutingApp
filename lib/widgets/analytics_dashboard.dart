@@ -16,6 +16,7 @@ import 'event_bar.dart';
 import 'form_blocks.dart';
 import 'team_picker.dart';
 import 'localized_text.dart';
+import 'match13_data_view.dart';
 import 'official_data_view.dart';
 import 'pit_data_view.dart';
 import 'super_forms_view.dart';
@@ -188,6 +189,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             (3, 'Super'),
             (1, 'Pit'),
             (2, 'Official'),
+            (4, 'match13'),
           ],
           selected: _view,
           onSelected: (v) => setState(() => _view = v),
@@ -197,6 +199,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             1 => PitDataView(key: ValueKey(comp.id), competition: comp),
             2 => OfficialDataView(key: ValueKey(comp.id), competition: comp),
             3 => SuperFormsView(key: ValueKey(comp.id), competition: comp),
+            4 => Match13DataView(key: ValueKey(comp.id), competition: comp),
             _ => _scoutingView(comp),
           },
         ),
