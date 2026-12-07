@@ -18,6 +18,7 @@ import '../services/tba_service.dart';
 import 'form_blocks.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
+import 'auto_direction_text_field.dart';
 import 'localized_text.dart';
 import 'alliance_text.dart';
 import 'app_back.dart';
@@ -83,6 +84,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   final _collectionNote = TextEditingController();
   final _defenseNotes = TextEditingController();
   final _drivingNotes = TextEditingController();
+  final _generalNotes = TextEditingController();
   final _foulsNote = TextEditingController();
 
   // Keeps what has been typed when the user switches to another tab.
@@ -117,6 +119,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     _collectionNote.text = data.collectionTechnique;
     _defenseNotes.text = data.defenseNotes;
     _drivingNotes.text = data.drivingNotes;
+    _generalNotes.text = data.generalNotes;
     _foulsNote.text = data.foulsNote;
     _loadingMatches = false;
   }
@@ -317,6 +320,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     _collectionNote.dispose();
     _defenseNotes.dispose();
     _drivingNotes.dispose();
+    _generalNotes.dispose();
     _foulsNote.dispose();
     super.dispose();
   }
@@ -330,6 +334,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     _collectionNote.clear();
     _defenseNotes.clear();
     _drivingNotes.clear();
+    _generalNotes.clear();
     _foulsNote.clear();
   }
 
@@ -446,6 +451,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       ..collectionTechnique = _collectionNote.text
       ..defenseNotes = _defenseNotes.text
       ..drivingNotes = _drivingNotes.text
+      ..generalNotes = _generalNotes.text
       ..foulsNote = _foulsNote.text
       ..matchLevel = match.matchLevel
       ..matchSet = match.setNumber
@@ -1090,6 +1096,15 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           'In a sentence: what happened and when...',
         ),
       ],
+      if (shows('generalNotes')) ...[
+        _gap,
+        _noteField(
+          _generalNotes,
+          'General notes',
+          'Anything else about the robot or the match: strategy, strengths, weaknesses...',
+          lines: 4,
+        ),
+      ],
       _gap,
     ];
   }
@@ -1097,11 +1112,13 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   Widget _noteField(
     TextEditingController controller,
     String label,
-    String hint,
-  ) =>
-      TextField(
+    String hint, {
+    int lines = 2,
+  }) =>
+      AutoDirectionTextField(
         controller: controller,
-        maxLines: 2,
+        minLines: lines,
+        maxLines: lines + 4,
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(
           labelText: LocaleService.instance.text(label),

@@ -1,10 +1,10 @@
-/// The 2:40 match clock: Autonomous 20 s, Transition 10 s, four Teleop
-/// phases of 25 s each and the Endgame 30 s. Used by the match form to move
-/// to the next step when a game period ends.
+/// The 2:40 match clock: Autonomous 20 s, Teleop 1:50 (the Transition and
+/// the four shifts) and the Endgame 30 s. Used by the match form to move to
+/// the next step when a game period ends (V1.4.7: Teleop is one step).
 class MatchClock {
   /// Length of each period in seconds, in the order of the form steps
-  /// Autonomous (step 1) to Endgame (step 7).
-  static const List<int> periodSeconds = [20, 10, 25, 25, 25, 25, 30];
+  /// Autonomous (step 1), Teleop (step 2) and Endgame (step 3).
+  static const List<int> periodSeconds = [20, 110, 30];
 
   /// Form step of the first period (step 0 is Pre-match).
   static const int firstStep = 1;

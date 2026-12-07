@@ -48,6 +48,15 @@ class ScoutingFormConfig {
   static const String sequenceLost =
       'Transition, Active, Inactive, Active, Inactive, Endgame';
 
+  /// "How well was the robot driven?" 1..5 (V1.4.7).
+  static const List<String> driverSkillDescriptions = [
+    'Poor: hard to control, often stuck, hits robots and field elements.',
+    'Below average: slow and hesitant, many wasted movements.',
+    'Average: gets the job done, some hesitation and missed lines.',
+    'Good: smooth and confident, quick lines, avoids traffic and defense.',
+    'Excellent: precise and fast under pressure, always in the right place.',
+  ];
+
   /// "Did the robot commit any fouls?"
   static const List<String> foulAnswers = ['Yes', 'No', 'Unsure'];
 

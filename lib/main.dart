@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -13,13 +13,12 @@ import 'services/auth_service.dart';
 import 'services/current_event.dart';
 import 'services/data_repository.dart';
 import 'services/local_db_service.dart';
+import 'services/network_gate.dart';
 import 'services/sync_service.dart';
 import 'services/locale_service.dart';
 import 'services/app_settings_service.dart';
 import 'services/pit_scouting_service.dart';
 import 'theme/elysium_theme.dart';
-
-import 'package:google_fonts/google_fonts.dart';
 
 import 'widgets/localized_text.dart';
 import 'widgets/quick_sign_in_offer.dart';
@@ -28,25 +27,38 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
+    // Every server request goes through OfflineAwareClient: without a
+    // connection it fails at once, so nothing waits for the internet.
     await Supabase.initialize(
       url: SupabaseConfig.url,
       publishableKey: SupabaseConfig.publishableKey,
+      httpClient: OfflineAwareClient(),
     );
-
     await LocalDbService.instance.initialize();
-    await AuthService.instance.restoreSession();
-    await AuthService.instance.startGoogleListener();
-    await DataRepository.instance.start();
-    await SyncService.instance.initialize();
-    await LocaleService.instance.initialize();
-    await AppSettingsService.instance.initialize();
-    await PitScoutingService.instance.initialize();
-    await CurrentEvent.instance.initialize();
   } catch (e) {
     // Never show a blank screen: tell the user what went wrong.
     runApp(_StartupError(error: e));
     return;
   }
+
+  // V1.4.7: each step reads what is saved on this device; one that fails
+  // (or is slow) never stops the app from opening.
+  Future<void> step(Future<void> Function() run) async {
+    try {
+      await run().timeout(const Duration(seconds: 8));
+    } catch (e) {
+      if (kDebugMode) debugPrint('Startup step failed: $e');
+    }
+  }
+
+  await step(LocaleService.instance.initialize);
+  await step(AppSettingsService.instance.initialize);
+  await step(AuthService.instance.restoreSession);
+  await step(AuthService.instance.startGoogleListener);
+  await step(DataRepository.instance.start);
+  await step(SyncService.instance.initialize);
+  await step(PitScoutingService.instance.initialize);
+  await step(CurrentEvent.instance.initialize);
 
   runApp(const FrcScoutingApp());
 }
@@ -68,16 +80,10 @@ class FrcScoutingApp extends StatelessWidget {
           locale: locale,
           supportedLocales: const [Locale('en'), Locale('he')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          theme: Elysium.theme().copyWith(
-            textTheme: locale.languageCode == 'he'
-                ? GoogleFonts.assistantTextTheme(Elysium.theme().textTheme)
-                : Elysium.theme().textTheme,
-          ),
-          darkTheme: Elysium.darkTheme().copyWith(
-            textTheme: locale.languageCode == 'he'
-                ? GoogleFonts.assistantTextTheme(Elysium.darkTheme().textTheme)
-                : Elysium.darkTheme().textTheme,
-          ),
+          // Rubik is bundled with the app (Hebrew + Latin): no font is
+          // downloaded, so text looks the same offline (V1.4.7).
+          theme: Elysium.theme(),
+          darkTheme: Elysium.darkTheme(),
           themeMode: AppSettingsService.instance.themeMode,
           themeAnimationDuration: Duration.zero,
           builder: (context, child) => Directionality(
@@ -148,7 +154,7 @@ class _StartupError extends StatelessWidget {
                     ),
                   const SizedBox(height: 10),
                   const Text(
-                    'Check your internet connection and open the app again.',
+                    'Close the app and open it again.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Elysium.muted),
                   ),

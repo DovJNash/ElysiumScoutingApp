@@ -8,6 +8,7 @@ import '../models/user_model.dart';
 import 'auth_service.dart';
 import 'data_repository.dart';
 import 'local_db_service.dart';
+import 'network_gate.dart';
 import 'pit_scouting_service.dart';
 
 /// Offline-first sync engine.
@@ -45,17 +46,23 @@ class SyncService extends ChangeNotifier {
 
   Future<void> initialize() async {
     try {
-      final results = await Connectivity().checkConnectivity();
+      final results = await Connectivity()
+          .checkConnectivity()
+          .timeout(const Duration(seconds: 3));
       _isOnline = _online(results);
     } catch (_) {
       _isOnline = true; // let the real requests decide
     }
-    await _refreshPendingCount();
+    NetworkGate.setNetworkAvailable(_isOnline);
+    try {
+      await _refreshPendingCount();
+    } catch (_) {}
 
     _connectivitySub =
         Connectivity().onConnectivityChanged.listen((results) async {
       final nowOnline = _online(results);
       _isOnline = nowOnline;
+      NetworkGate.setNetworkAvailable(nowOnline);
       notifyListeners();
       if (nowOnline) await syncAll();
     });
@@ -79,26 +86,65 @@ class SyncService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Saves locally first (always works), then tries to upload.
-  /// Returns true if the record is already on the server.
+  /// Saves locally first (always works), then tries once, briefly, to
+  /// upload this form. Returns true if the form is already on the server.
+  ///
+  /// V1.4.7: Submit no longer waits for the whole sync (other forms and the
+  /// download of the team's forms), which could take minutes on a bad
+  /// connection. The rest of the sync runs in the background.
   Future<bool> submitScouting(ScoutingEntry entry) async {
     await _localDb.upsertScouting(entry.copyWith(isSynced: false));
-    await _repo.reload();
-    await _refreshPendingCount();
-    if (_isOnline) await syncAll();
-    final stillPending =
-        (await _localDb.getUnsyncedScouting()).any((e) => e.id == entry.id);
-    return !stillPending;
+    await _afterLocalSave();
+    final synced = await _uploadNow(
+      entry.scouterId,
+      'submit_scouting',
+      entry.toSupabaseMap(),
+      () => _localDb.markScoutingSynced(entry.id),
+    );
+    unawaited(syncAll());
+    return synced;
   }
 
   Future<bool> submitSuperScouting(SuperScoutingEntry entry) async {
     await _localDb.upsertSuperScouting(entry.copyWith(isSynced: false));
-    await _repo.reload();
-    await _refreshPendingCount();
-    if (_isOnline) await syncAll();
-    final stillPending = (await _localDb.getUnsyncedSuperScouting())
-        .any((e) => e.id == entry.id);
-    return !stillPending;
+    await _afterLocalSave();
+    final synced = await _uploadNow(
+      entry.scouterId,
+      'submit_super_scouting',
+      entry.toSupabaseMap(),
+      () => _localDb.markSuperScoutingSynced(entry.id),
+    );
+    unawaited(syncAll());
+    return synced;
+  }
+
+  Future<void> _afterLocalSave() async {
+    try {
+      await _repo.reload();
+      await _refreshPendingCount();
+    } catch (_) {}
+  }
+
+  /// One quick upload of a form that was just saved. False when offline,
+  /// slow or refused: the form waits on the device for the next sync.
+  Future<bool> _uploadNow(
+    String scouterId,
+    String function,
+    Map<String, dynamic> row,
+    Future<void> Function() markSynced,
+  ) async {
+    if (!_isOnline || NetworkGate.isOffline) return false;
+    try {
+      final account = await AuthService.instance.credentials();
+      if (account == null || account.userId != scouterId) return false;
+      await _submit(function, row, account)
+          .timeout(const Duration(seconds: 10));
+      await markSynced();
+      await _afterLocalSave();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Scouter: own Scouting forms only. Leader: any form.

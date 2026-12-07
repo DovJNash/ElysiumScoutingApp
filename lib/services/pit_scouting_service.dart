@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -35,10 +36,11 @@ class PitScoutingService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Saves locally first (so nothing is lost offline), then uploads.
+  /// Saves locally first (so nothing is lost offline), then uploads in the
+  /// background (V1.4.7: Submit never waits for the internet).
   Future<void> submit(PitScoutingEntry entry) async {
     await _save(entry.copyWith(isSynced: false));
-    await syncPending();
+    unawaited(syncPending());
   }
 
   /// Uploads every pit form that is still waiting and refreshes the cache.

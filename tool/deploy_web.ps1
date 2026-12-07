@@ -4,7 +4,9 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
-flutter build web --release
+# --no-web-resources-cdn: CanvasKit is served by the website itself, so the
+# offline cache (service worker) holds everything and the site opens offline.
+flutter build web --release --no-web-resources-cdn
 if ($LASTEXITCODE -ne 0) { throw 'flutter build web failed' }
 
 # Build leftovers that only help developers: not published.

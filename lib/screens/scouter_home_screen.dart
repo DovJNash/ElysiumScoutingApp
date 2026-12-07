@@ -28,6 +28,7 @@ import '../services/locale_service.dart';
 import '../widgets/match_schedule_page.dart';
 import '../widgets/localized_text.dart';
 import '../widgets/app_back.dart';
+import '../widgets/auto_direction_text_field.dart';
 import '../widgets/assigned_match_card.dart';
 import '../widgets/event_bar.dart';
 import '../widgets/match_schedule_page.dart' as schedule;
@@ -155,6 +156,19 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   List<TeleopPhaseV4> _inactivePhases = _newInactivePhases();
   EndgameV4 _endgame = EndgameV4();
 
+  /// V1.4.7: Teleop is ONE step. Everything the robot did while its Hub was
+  /// active (the Transition and the active shifts) goes in [_teleActive],
+  /// everything while it was inactive in [_teleInactive].
+  TeleopPhaseV4 _teleActive = TeleopPhaseV4(active: true);
+  TeleopPhaseV4 _teleInactive = TeleopPhaseV4(active: false);
+
+  /// How well the robot was driven, 1..5 (0 = not answered).
+  int _driverSkill = 0;
+
+  /// Reviewing a form from before V1.4.7: it keeps its shift by shift
+  /// layout (Transition, Phase 1..4).
+  bool _legacyTeleop = false;
+
   static List<TeleopPhaseV4> _newActivePhases() =>
       [TeleopPhaseV4(active: true), TeleopPhaseV4(active: true)];
   static List<TeleopPhaseV4> _newInactivePhases() =>
@@ -192,6 +206,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     if (v4 != null) {
       _startZone = v4.startZone;
       _auto = v4.auto;
+      _legacyTeleop = !v4.combinedTeleop;
+      _teleActive = v4.teleopActive;
+      _teleInactive = v4.teleopInactive;
+      _driverSkill = v4.driverSkill;
       _transition = v4.transition ?? TeleopPhaseV4(active: true);
       final active = v4.phases.where((p) => p.active).toList();
       final inactive = v4.phases.where((p) => !p.active).toList();
@@ -339,7 +357,15 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     final elapsed = _clockElapsed;
     final target = MatchClock.stepAt(elapsed);
     setState(() {
-      if (target != _clockStep && _step > 0) {
+      if (_step == 0 && _preMatchReady) {
+        // The timer was started before Pre-match was complete: as soon as
+        // it is, the form catches up with the match (V1.4.7).
+        HapticFeedback.mediumImpact();
+        _clockStep = target;
+        _step = target.clamp(0, _lastStep);
+        if (_step > _maxStep) _maxStep = _step;
+        _warnIfAlreadySubmitted();
+      } else if (target != _clockStep && _step > 0) {
         _clockStep = target;
         if (target > _step) {
           HapticFeedback.mediumImpact();
@@ -538,6 +564,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
 
   void _resetForm() {
     _stopClock();
+    _teleActive = TeleopPhaseV4(active: true);
+    _teleInactive = TeleopPhaseV4(active: false);
+    _driverSkill = 0;
+    _legacyTeleop = false;
     _step = 0;
     _maxStep = 0;
     _startedAt = DateTime.now();
@@ -554,6 +584,9 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
 
   /// The steps of the form, one per game period, in the order they happen.
   List<String> get _stepTitles {
+    if (!_legacyTeleop) {
+      return const ['Pre-match', 'Autonomous', 'Teleop', 'Endgame'];
+    }
     final order = ScoutingV4Data.phaseOrder(
       allianceWon: _auto.allianceWon ?? false,
     );
@@ -658,6 +691,18 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     return true;
   }
 
+  /// Pre-match is complete (checked quietly, for the match timer).
+  bool get _preMatchReady {
+    final number = _matchNum;
+    if (number == null || number <= 0) return false;
+    if (_limitedToAssignments &&
+        (_selectedAssignment == null ||
+            _selectedAssignment!.competitionId != _competition?.id)) {
+      return false;
+    }
+    return _robotShowed && _startZone.isNotEmpty;
+  }
+
   /// Step bar: jump to a step already reached.
   void _jumpTo(int step) {
     if (_reviewing) {
@@ -698,11 +743,13 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       }
       _warnIfAlreadySubmitted();
     }
-    if (_step == 1 && _auto.allianceWon == null) {
+    // Only the shift by shift layout of older forms depends on who won
+    // Autonomous.
+    if (_legacyTeleop && _step == 1 && _auto.allianceWon == null) {
       _warn('Did the robot alliance win the autonomous period?');
       return;
     }
-    if (_step == _lastStep) {
+    if (_legacyTeleop && _step == _lastStep) {
       if (_auto.allianceWon == null) {
         // The clock can move past Autonomous before it was answered.
         setState(() => _step = 1);
@@ -744,6 +791,16 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   }
 
   ScoutingV4Data _buildV4() {
+    if (!_legacyTeleop) {
+      return ScoutingV4Data.combined(
+        startZone: _startZone,
+        auto: _auto,
+        active: _teleActive,
+        inactive: _teleInactive,
+        endgame: _endgame,
+        driverSkill: _driverSkill,
+      );
+    }
     final order = ScoutingV4Data.phaseOrder(
       allianceWon: _auto.allianceWon ?? false,
     );
@@ -760,6 +817,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
               : _inactivePhases[inactiveIndex++],
       ],
       endgame: _endgame,
+      driverSkill: _driverSkill,
     );
   }
 
@@ -890,7 +948,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       climbLevel: v4?.endgameClimbLevel ?? '',
       doingDefence: v4?.defenseRating ?? 0,
       standDefence: v4?.defenseResilience ?? 0,
-      driverSkill: 0,
+      driverSkill: v4?.driverSkillOutOf10 ?? 0,
       notes: showed ? _notesController.text.trim() : 'Robot did not show up.',
       v4Data: v4?.encode() ?? '',
       durationSeconds: duration,
@@ -1548,6 +1606,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     );
     if (_step == 0) return _preMatchStep();
     if (_step == 1) return _autoStep();
+    if (!_legacyTeleop) return _step == 2 ? _teleopStep() : _endgameStep();
     if (_step == 2) return _transitionStep(phases);
     final n = _step - 3;
     if (n < phases.length) return _phaseStep(phases, n);
@@ -1620,15 +1679,117 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     );
   }
 
+  /// V1.4.7: the whole Teleop on one page: what the robot did while its Hub
+  /// was active, then while it was inactive.
+  Widget _teleopStep() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _phaseHeader('While the Hub was active', Elysium.success),
+          const SizedBox(height: 4),
+          Text(
+            'The Transition and the shifts when this alliance could score.',
+            style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13),
+          ),
+          const SizedBox(height: 10),
+          ..._activePhaseFields(_teleActive, wholeTeleop: true),
+          const SizedBox(height: 24),
+          _phaseHeader('While the Hub was inactive', Elysium.warning),
+          const SizedBox(height: 4),
+          Text(
+            'The shifts when only the other alliance could score.',
+            style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13),
+          ),
+          const SizedBox(height: 10),
+          ..._inactivePhaseFields(_teleInactive, wholeTeleop: true),
+        ],
+      );
+
+  Widget _driverSkillCard() {
+    const descriptions = ScoutingFormConfig.driverSkillDescriptions;
+    final theme = Theme.of(context);
+    return ElysiumCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'How well was the robot driven?',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (var level = 1; level <= descriptions.length; level++) ...[
+                if (level > 1) const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: _driverSkill == level
+                        ? FilledButton(
+                            style: FilledButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                            ),
+                            // Tapping the chosen level again clears it.
+                            onPressed: () => setState(() => _driverSkill = 0),
+                            child: material_text(
+                              '$level',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          )
+                        : OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                            ),
+                            onPressed: () =>
+                                setState(() => _driverSkill = level),
+                            child: material_text(
+                              '$level',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _driverSkill == 0
+                ? '1 = poor, 5 = excellent.'
+                : descriptions[_driverSkill - 1],
+            style: TextStyle(
+              color: _driverSkill == 0
+                  ? Elysium.mutedOf(context)
+                  : theme.colorScheme.primary,
+              fontWeight: _driverSkill == 0 ? null : FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _endgameStep() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ..._endgameFields(_endgame),
+          // Older forms had no driver rating: a review shows none.
+          if (_shows('driverSkill') && (!_reviewing || _driverSkill > 0)) ...[
+            const SizedBox(height: 18),
+            _driverSkillCard(),
+          ],
           if (_shows('notes')) ...[
             const SizedBox(height: 18),
-            TextField(
+            AutoDirectionTextField(
               controller: _notesController,
-              maxLines: 4,
+              minLines: 3,
+              maxLines: 10,
               decoration: InputDecoration(
                 labelText: LocaleService.instance.text('Notes about the match'),
                 hintMaxLines: 3,
@@ -1806,17 +1967,27 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         ),
       );
 
-  List<Widget> _activePhaseFields(TeleopPhaseV4 phase) => [
+  /// [wholeTeleop]: the questions are about the whole Teleop while the Hub
+  /// was active (V1.4.7), not about one shift.
+  List<Widget> _activePhaseFields(
+    TeleopPhaseV4 phase, {
+    bool wholeTeleop = false,
+  }) =>
+      [
         if (_shows('phase.scored')) ...[
           _yesNo(
-            'Did the robot score during this phase?',
+            wholeTeleop
+                ? 'Did the robot score while the Hub was active?'
+                : 'Did the robot score during this phase?',
             phase.scored,
             (value) => setState(() => phase.scored = value),
           ),
           if (phase.scored) ...[
             _gap,
             _ballsCounter(
-              'How many balls were shot?',
+              wholeTeleop
+                  ? 'How many balls were shot in Teleop?'
+                  : 'How many balls were shot?',
               phase.ballsShot,
               (v) => setState(() => phase.ballsShot = v),
             ),
@@ -1874,10 +2045,16 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         ],
       ];
 
-  List<Widget> _inactivePhaseFields(TeleopPhaseV4 phase) => [
+  List<Widget> _inactivePhaseFields(
+    TeleopPhaseV4 phase, {
+    bool wholeTeleop = false,
+  }) =>
+      [
         if (!_shows('inactive.actions'))
           Text(
-            'Nothing to fill in for this shift.',
+            wholeTeleop
+                ? 'Nothing to fill in here.'
+                : 'Nothing to fill in for this shift.',
             style: TextStyle(color: Elysium.mutedOf(context)),
           )
         else
@@ -1886,8 +2063,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'What did the robot do during this phase?',
+                Text(
+                  wholeTeleop
+                      ? 'What did the robot do while the Hub was inactive?'
+                      : 'What did the robot do during this phase?',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 4),
@@ -1917,7 +2096,9 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         if (phase.delivered) ...[
           _gap,
           _ballsCounter(
-            'How many balls were delivered?',
+            wholeTeleop
+                ? 'How many balls were delivered in Teleop?'
+                : 'How many balls were delivered?',
             phase.ballsDelivered,
             (v) => setState(() => phase.ballsDelivered = v),
           ),

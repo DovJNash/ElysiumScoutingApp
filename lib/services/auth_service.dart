@@ -11,6 +11,7 @@ import '../config/supabase_config.dart';
 import '../models/user_model.dart';
 import 'data_repository.dart';
 import 'local_db_service.dart';
+import 'network_gate.dart';
 import 'locale_service.dart';
 import 'pit_scouting_service.dart';
 
@@ -215,16 +216,8 @@ class AuthService extends ChangeNotifier {
   /// True only for "no connection" problems. A wrong password or a missing
   /// account must NOT fall back to the offline login.
   bool _isNetworkError(Object e) {
-    if (e is TimeoutException) return true;
     if (e is PostgrestException) return false;
-    final text = e.toString();
-    return text.contains('SocketException') ||
-        text.contains('ClientException') ||
-        text.contains('HandshakeException') ||
-        text.contains('Failed host lookup') ||
-        text.contains('XMLHttpRequest') ||
-        text.contains('Connection') ||
-        text.contains('Network is unreachable');
+    return NetworkGate.isNetworkError(e) || e.toString().contains('Connection');
   }
 
   String _friendly(Object e) {
@@ -259,10 +252,14 @@ class AuthService extends ChangeNotifier {
       throw Exception('Please enter both name and password.');
     }
     try {
-      final res = await _supabase.rpc(
-        'app_login',
-        params: {'p_name': name.trim(), 'p_password': password},
-      ).timeout(const Duration(seconds: 20));
+      // Tried even if a request failed a moment ago; without a network it
+      // falls back to the login saved on this device at once.
+      final res = await NetworkGate.tryNow(
+        () async => await _supabase.rpc(
+          'app_login',
+          params: {'p_name': name.trim(), 'p_password': password},
+        ).timeout(const Duration(seconds: 15)),
+      );
       final rows = List<Map<String, dynamic>>.from(res as List);
       if (rows.isEmpty) throw Exception('Invalid name or password.');
       final user = UserModel.fromRpc(rows.first);
@@ -298,7 +295,7 @@ class AuthService extends ChangeNotifier {
       throw Exception('Enter the access code your team Leader gave you.');
     }
     try {
-      final res = await _supabase.rpc(
+      final res = await NetworkGate.tryNow(() async => await _supabase.rpc(
         'app_signup',
         params: {
           'p_id': const Uuid().v4(),
@@ -309,7 +306,7 @@ class AuthService extends ChangeNotifier {
           'p_team_number': teamNumber,
           'p_team_name': teamName.trim(),
         },
-      ).timeout(const Duration(seconds: 20));
+      ).timeout(const Duration(seconds: 20)));
       final rows = List<Map<String, dynamic>>.from(res as List);
       if (rows.isEmpty) throw Exception('Sign up failed. Please try again.');
       final user = UserModel.fromRpc(rows.first);

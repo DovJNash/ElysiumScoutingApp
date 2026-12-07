@@ -209,6 +209,14 @@ class ScoutingV4Data {
   final String fouls;
   final String foulsNote;
 
+  /// V1.4.7: Teleop is one step instead of the Transition and four shifts.
+  /// [phases] then holds two phases: everything the robot did while its
+  /// Hub was active, then while it was inactive.
+  final bool combinedTeleop;
+
+  /// How well the robot was driven, 1..5 (0 = not rated, older forms).
+  final int driverSkill;
+
   const ScoutingV4Data({
     required this.startZone,
     required this.auto,
@@ -217,7 +225,44 @@ class ScoutingV4Data {
     required this.endgame,
     this.fouls = '',
     this.foulsNote = '',
+    this.combinedTeleop = false,
+    this.driverSkill = 0,
   });
+
+  /// A form with one Teleop step (V1.4.7): [active] and [inactive] hold what
+  /// the robot did while its Hub was active / inactive.
+  factory ScoutingV4Data.combined({
+    required String startZone,
+    required AutoV4 auto,
+    required TeleopPhaseV4 active,
+    required TeleopPhaseV4 inactive,
+    required EndgameV4 endgame,
+    int driverSkill = 0,
+  }) =>
+      ScoutingV4Data(
+        startZone: startZone,
+        auto: auto,
+        phases: [active, inactive],
+        endgame: endgame,
+        combinedTeleop: true,
+        driverSkill: driverSkill,
+      );
+
+  /// The driver skill on the 0..10 scale of the older `driverSkill` column
+  /// (0 = not rated).
+  int get driverSkillOutOf10 => driverSkill.clamp(0, 5) * 2;
+
+  /// Teleop while the Hub was active (combined forms only).
+  TeleopPhaseV4 get teleopActive => phases.firstWhere(
+        (p) => p.active,
+        orElse: () => TeleopPhaseV4(active: true),
+      );
+
+  /// Teleop while the Hub was inactive (combined forms only).
+  TeleopPhaseV4 get teleopInactive => phases.firstWhere(
+        (p) => !p.active,
+        orElse: () => TeleopPhaseV4(active: false),
+      );
 
   bool get committedFouls => fouls == 'Yes';
 
@@ -247,6 +292,8 @@ class ScoutingV4Data {
         'endgame': endgame.toJson(),
         'fouls': fouls,
         'foulsNote': committedFouls ? foulsNote.trim() : '',
+        if (combinedTeleop) 'teleop': 'combined',
+        if (driverSkill > 0) 'driverSkill': driverSkill,
       };
 
   String encode() => json.encode(toJson());
@@ -280,6 +327,8 @@ class ScoutingV4Data {
         ),
         fouls: (m['fouls'] ?? '').toString(),
         foulsNote: (m['foulsNote'] ?? '').toString(),
+        combinedTeleop: m['teleop'] == 'combined',
+        driverSkill: _int(m['driverSkill'], 0).clamp(0, 5),
       );
 
   // ---- values mirrored into the older numeric columns ----
@@ -348,7 +397,7 @@ class ScoutingV4Data {
       if (auto.climbed) rows['Auto: climb level'] = auto.climbLevel;
     }
     rows['Alliance won autonomous'] = yn(allianceWonAuto);
-    rows['Teleop order'] = sequenceLabel;
+    if (!combinedTeleop) rows['Teleop order'] = sequenceLabel;
 
     void activeRows(String head, TeleopPhaseV4 p) {
       rows['$head · Scored'] = yn(p.scored);
@@ -364,8 +413,20 @@ class ScoutingV4Data {
       }
     }
 
+    void inactiveRows(String head, TeleopPhaseV4 p) {
+      rows['$head · Action'] = list(p.actions);
+      if (p.playedDefense) {
+        rows['$head · Defense effectiveness'] = '${p.defenseEffectiveness}/5';
+      }
+      if (p.delivered) rows['$head · Balls delivered'] = '${p.ballsDelivered}';
+    }
+
+    if (combinedTeleop) {
+      activeRows('Teleop · Hub active', teleopActive);
+      inactiveRows('Teleop · Hub inactive', teleopInactive);
+    }
     if (transition != null) activeRows('Transition', transition!);
-    for (var i = 0; i < phases.length; i++) {
+    for (var i = 0; i < phases.length && !combinedTeleop; i++) {
       final p = phases[i];
       final head = 'Phase ${i + 1} · ${p.active ? 'Active' : 'Inactive'}';
       if (p.active) {
@@ -393,6 +454,10 @@ class ScoutingV4Data {
     }
     rows['Endgame · Climbed'] = yn(endgame.climbed);
     if (endgame.climbed) rows['Endgame · Climb level'] = endgame.climbLevel;
+    if (driverSkill > 0) {
+      rows['Driver skill'] =
+          '$driverSkill/5 · ${tr(ScoutingFormConfig.driverSkillDescriptions[driverSkill - 1])}';
+    }
     if (fouls.isNotEmpty) {
       rows['Fouls'] = fouls;
       if (committedFouls) {

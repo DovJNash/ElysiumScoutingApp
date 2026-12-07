@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/tba_config.dart';
 import '../models/match_title.dart';
+import 'offline_bundle.dart';
 
 class TbaTeam {
   final int number;
@@ -534,18 +535,34 @@ class TbaService {
     }
   }
 
-  Future<List<TbaEvent>> cachedIsraeliEvents({int year = 2027}) async =>
-      (await _readCache('israeli_events_$year'))
-          .map(TbaEvent.fromJson)
-          .toList();
+  // The cached* methods never ask a server: they return the copy saved on
+  // this device, or else the data bundled in the app (V1.4.7), so a phone
+  // that was never online still has the events, teams and schedules.
 
-  Future<List<TbaEvent>> cachedIsraeliDistrictEvents({int year = 2027}) async =>
-      (await _readCache('israeli_district_events_$year'))
-          .map(TbaEvent.fromJson)
-          .toList();
+  Future<List<TbaEvent>> cachedIsraeliEvents({int year = 2027}) async {
+    final saved = await _readCache('israeli_events_$year');
+    return (saved.isNotEmpty ? saved : await OfflineBundle.events(year))
+        .map(TbaEvent.fromJson)
+        .toList();
+  }
 
-  Future<List<TbaTeam>> cachedIsraeliTeams({int year = 2027}) async =>
-      (await _readCache('israeli_teams_$year')).map(TbaTeam.fromJson).toList();
+  Future<List<TbaEvent>> cachedIsraeliDistrictEvents({int year = 2027}) async {
+    final saved = await _readCache('israeli_district_events_$year');
+    return (saved.isNotEmpty
+            ? saved
+            : await OfflineBundle.events(year, districtOnly: true))
+        .map(TbaEvent.fromJson)
+        .toList();
+  }
+
+  Future<List<TbaTeam>> cachedIsraeliTeams({int year = 2027}) async {
+    final saved = await _readCache('israeli_teams_$year');
+    return (saved.isNotEmpty
+            ? saved
+            : await OfflineBundle.israeliTeams(year: year))
+        .map(TbaTeam.fromJson)
+        .toList();
+  }
 
   /// Practice matches from TBA's practice list, read as level 'pm', set 1
   /// (TBA sends set 0; Nexus practice matches and assignments use set 1).
@@ -623,15 +640,19 @@ class TbaService {
     }
   }
 
-  Future<List<TbaTeam>> cachedTeams(String eventKey) async =>
-      (await _readCache('teams_$eventKey'))
-          .map((e) => TbaTeam.fromJson(e))
-          .toList();
+  Future<List<TbaTeam>> cachedTeams(String eventKey) async {
+    final saved = await _readCache('teams_$eventKey');
+    return (saved.isNotEmpty ? saved : await OfflineBundle.teamsAt(eventKey))
+        .map((e) => TbaTeam.fromJson(e))
+        .toList();
+  }
 
-  Future<List<TbaMatch>> cachedMatches(String eventKey) async =>
-      (await _readCache('matches_$eventKey'))
-          .map((e) => TbaMatch.fromJson(e))
-          .toList();
+  Future<List<TbaMatch>> cachedMatches(String eventKey) async {
+    final saved = await _readCache('matches_$eventKey');
+    return (saved.isNotEmpty ? saved : await OfflineBundle.matchesAt(eventKey))
+        .map((e) => TbaMatch.fromJson(e))
+        .toList();
+  }
 
   /// Read-only TBA requests go through the server-side allowlisted proxy.
   Future<dynamic> _get(String path) async {
@@ -670,9 +691,16 @@ class TbaService {
   }
 
   Future<List<Map<String, dynamic>>> _readCache(String key) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('tba_$key');
-    if (raw == null || raw.isEmpty) return [];
-    return List<Map<String, dynamic>>.from(json.decode(raw) as List);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('tba_$key');
+      if (raw == null || raw.isEmpty) return [];
+      return [
+        for (final row in json.decode(raw) as List)
+          Map<String, dynamic>.from(row as Map),
+      ];
+    } catch (_) {
+      return []; // an unreadable copy is the same as none
+    }
   }
 }

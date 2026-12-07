@@ -201,3 +201,14 @@ Every account deletes only the forms it submitted itself; a Leader can also dele
 - The field image is `assets/images/start_position_field.png`. The tappable areas are listed in `ScoutingFormConfig.startZones` (pixel rectangles of that image); change them there if the image changes.
 - The old exit-path and driver-rating questions are no longer part of the match form. Super Scouting is unchanged.
 
+
+## V1.4.7: works without internet
+- **Offline first, for real.** Every server request goes through one client (`lib/services/network_gate.dart`). Without a connection it fails at once (instead of every screen waiting 20-25 s per request), and every screen shows the data saved on the device.
+- **Bundled data.** `assets/offline/tba_snapshot.json` holds the Israeli teams, events, event teams and match schedules. A phone that was never online still has them; a copy downloaded from the server always wins. Refresh the file before a new season.
+- **No font downloads.** Hebrew uses the bundled Rubik font (the `google_fonts` package is gone).
+- **Submit never waits.** A form is saved on the device and sent once, quickly; everything else syncs in the background.
+- **Website offline.** `web/offline_sw.js` keeps a copy of the website in the browser. Build the website with `flutter build web --release --no-web-resources-cdn` (as `tool/deploy_web.ps1` does) so CanvasKit is part of that copy.
+- **Match form:** Teleop is one step (Hub active / Hub inactive) instead of the Transition and four shifts; the timer runs Autonomous 0:20, Teleop 1:50, Endgame 0:30 and catches the form up as soon as Pre-match is complete. New driver skill rating (1-5, also stored as 2-10 in `driverSkill`).
+- **Super Scouting:** a General notes box at the end (also copied to the `DriverTechnique` text column).
+- **Pit Scouting:** text boxes follow the language typed in (English answers are no longer scrambled in Hebrew) and keep their text when follow-up questions appear.
+- No database change is needed for this version.

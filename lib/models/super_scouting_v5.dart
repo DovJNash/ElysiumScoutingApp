@@ -56,6 +56,10 @@ class SuperV5Data {
   String foulsNote = '';
   bool get committedFouls => fouls == 'Yes';
 
+  /// General notes about the robot and the match, at the end of the report
+  /// (V1.4.7).
+  String generalNotes = '';
+
   static const List<String> shooterTypes = ['Turret', 'Static shooter'];
 
   /// The match (heat) the robot was watched in. [matchNumber] 0 = no match
@@ -96,6 +100,7 @@ class SuperV5Data {
         'brokeNote': broke == true ? brokeNote.trim() : '',
         'fouls': fouls,
         'foulsNote': committedFouls ? foulsNote.trim() : '',
+        'generalNotes': generalNotes.trim(),
         if (hasMatch) ...{
           'matchLevel': matchLevel,
           'matchSet': matchSet,
@@ -151,6 +156,7 @@ class SuperV5Data {
       ..brokeNote = s('brokeNote')
       ..fouls = s('fouls')
       ..foulsNote = s('foulsNote')
+      ..generalNotes = s('generalNotes')
       ..matchLevel = m['matchLevel']?.toString() ?? 'qm'
       ..matchSet = (m['matchSet'] as num?)?.toInt() ?? 1
       ..matchNumber = (m['matchNumber'] as num?)?.toInt() ?? 0;
@@ -211,7 +217,9 @@ class SuperV5Data {
               ? _withNote('Fouls: Yes', foulsNote)
               : 'Fouls: $fouls',
       'bumpSpeed': '',
-      'DriverTechnique': '',
+      // The general notes also go in a text column, so exports and older
+      // app versions show them (V1.4.7).
+      'DriverTechnique': generalNotes.trim(),
       'defenceStyle': [
         if (defensiveRole != null)
           defensiveRole!
@@ -288,6 +296,7 @@ class SuperV5Data {
     if (broke == true) rows['Breakage details'] = note(brokeNote);
     rows['Fouls'] = fouls;
     if (committedFouls) rows['Fouls · Description'] = note(foulsNote);
+    rows['General notes'] = generalNotes.trim();
     return rows;
   }
 }

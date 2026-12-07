@@ -1359,6 +1359,38 @@ class LocaleService extends ChangeNotifier {
     'No scouting data yet': 'עוד אין נתונים',
     'Charts and tables appear here after the first match forms are submitted.':
         'הגרפים יופיעו פה אחרי הטפסים הראשונים.',
+    // V1.4.7
+    'While the Hub was active': 'כשה-Hub היה פעיל',
+    'While the Hub was inactive': 'כשה-Hub לא היה פעיל',
+    'The Transition and the shifts when this alliance could score.':
+        'הטראנזישן והשיפטים שבהם הברית הזו יכלה לצבור נקודות.',
+    'The shifts when only the other alliance could score.':
+        'השיפטים שבהם רק הברית השנייה יכלה לצבור נקודות.',
+    'Did the robot score while the Hub was active?':
+        'הרובוט ירה כשה-Hub היה פעיל?',
+    'How many balls were shot in Teleop?': 'כמה Fuel נורו בטלאופ?',
+    'What did the robot do while the Hub was inactive?':
+        'מה הרובוט עשה כשה-Hub לא היה פעיל?',
+    'How many balls were delivered in Teleop?': 'כמה Fuel הועברו בטלאופ?',
+    'Nothing to fill in here.': 'אין כאן מה למלא.',
+    'How well was the robot driven?': 'כמה טוב הרובוט נוהג?',
+    '1 = poor, 5 = excellent.': '1 = חלש, 5 = מצוין.',
+    'Poor: hard to control, often stuck, hits robots and field elements.':
+        'חלש: קשה לשליטה, נתקע הרבה, נתקל ברובוטים ובאלמנטים במגרש.',
+    'Below average: slow and hesitant, many wasted movements.':
+        'מתחת לממוצע: איטי ומהסס, הרבה תנועות מיותרות.',
+    'Average: gets the job done, some hesitation and missed lines.':
+        'ממוצע: עושה את העבודה, עם קצת היסוס ומסלולים לא מדויקים.',
+    'Good: smooth and confident, quick lines, avoids traffic and defense.':
+        'טוב: חלק ובטוח, מסלולים מהירים, מתחמק מעומס ומהגנה.',
+    'Excellent: precise and fast under pressure, always in the right place.':
+        'מצוין: מדויק ומהיר גם תחת לחץ, תמיד במקום הנכון.',
+    'General notes': 'הערות כלליות',
+    'Anything else about the robot or the match: strategy, strengths, weaknesses...':
+        'כל דבר נוסף על הרובוט או המשחק: אסטרטגיה, חוזקות, חולשות...',
+    'Hub active': 'Hub פעיל',
+    'Hub inactive': 'Hub לא פעיל',
+    'Close the app and open it again.': 'סגרו את האפליקציה ופתחו אותה שוב.',
   };
 
   String? _translateDynamic(String value) {
@@ -1553,6 +1585,11 @@ class LocaleService extends ChangeNotifier {
     }
     final signInAs = RegExp(r'^Sign in as (.+)$').firstMatch(value);
     if (signInAs != null) return 'התחברות בתור ${signInAs.group(1)}';
+    final teleopRow =
+        RegExp(r'^Teleop · (Hub active|Hub inactive) · (.+)$').firstMatch(value);
+    if (teleopRow != null) {
+      return 'טלאופ · ${_he[teleopRow.group(1)]} · ${text(teleopRow.group(2)!)}';
+    }
     final transitionRow = RegExp(r'^Transition · (.+)$').firstMatch(value);
     if (transitionRow != null) {
       return '${_he['Transition']} · ${text(transitionRow.group(1)!)}';

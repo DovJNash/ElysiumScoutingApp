@@ -18,15 +18,14 @@ void main() {
       Duration s(int v) => Duration(seconds: v);
       expect(MatchClock.stepAt(s(0)), 1); // Autonomous
       expect(MatchClock.stepAt(s(19)), 1);
-      expect(MatchClock.stepAt(s(20)), 2); // Transition
-      expect(MatchClock.stepAt(s(30)), 3); // Phase 1
-      expect(MatchClock.stepAt(s(55)), 4);
-      expect(MatchClock.stepAt(s(80)), 5);
-      expect(MatchClock.stepAt(s(105)), 6); // Phase 4
-      expect(MatchClock.stepAt(s(130)), 7); // Endgame
-      expect(MatchClock.stepAt(s(200)), 7);
+      // V1.4.7: Teleop (Transition + the four shifts) is one step.
+      expect(MatchClock.stepAt(s(20)), 2); // Teleop
+      expect(MatchClock.stepAt(s(129)), 2);
+      expect(MatchClock.stepAt(s(130)), 3); // Endgame
+      expect(MatchClock.stepAt(s(200)), 3);
       expect(MatchClock.format(MatchClock.remaining(s(0))), '2:40');
-      expect(MatchClock.format(MatchClock.periodRemaining(s(25))), '0:05');
+      expect(MatchClock.format(MatchClock.periodRemaining(s(15))), '0:05');
+      expect(MatchClock.format(MatchClock.periodRemaining(s(125))), '0:05');
       expect(MatchClock.isOver(s(160)), isTrue);
       expect(MatchClock.remaining(s(170)), Duration.zero);
     });

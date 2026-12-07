@@ -11,6 +11,7 @@ import '../services/form_settings_service.dart';
 import '../services/locale_service.dart';
 import '../services/pit_scouting_service.dart';
 import '../theme/elysium_theme.dart';
+import 'auto_direction_text_field.dart';
 import 'form_blocks.dart';
 import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
@@ -278,7 +279,11 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
               for (final field in PitScoutingV5Config.fields)
                 if (FormSettingsService.instance.showsPit(field) &&
                     PitScoutingEntry.isAsked(field, _answers()))
+                  // Keyed by question: when a follow-up question appears,
+                  // the text boxes below it keep their own text, cursor and
+                  // scroll position (V1.4.7).
                   Padding(
+                    key: ValueKey('pit-${field.key}'),
                     padding: const EdgeInsets.only(bottom: 14),
                     child: _fieldWidget(field),
                   ),
@@ -360,6 +365,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
                           // team removed later.
                           if (PitScoutingEntry.isAsked(field, answers))
                             Padding(
+                              key: ValueKey('pit-${field.key}'),
                               padding: const EdgeInsets.only(bottom: 14),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -436,6 +442,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
         );
       case PitFieldKind.number:
         return TextField(
+          textDirection: TextDirection.ltr,
           controller: _controllers[field.key],
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -444,9 +451,8 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
           ),
         );
       case PitFieldKind.text:
-        return TextField(
-          controller: _controllers[field.key],
-          textCapitalization: TextCapitalization.sentences,
+        return AutoDirectionTextField(
+          controller: _controllers[field.key]!,
           decoration: InputDecoration(
             labelText: _label(field),
             hintMaxLines: 3,
@@ -454,10 +460,11 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
           ),
         );
       case PitFieldKind.paragraph:
-        return TextField(
-          controller: _controllers[field.key],
-          maxLines: 4,
-          textCapitalization: TextCapitalization.sentences,
+        // Grows with the answer instead of scrolling inside a fixed box.
+        return AutoDirectionTextField(
+          controller: _controllers[field.key]!,
+          minLines: 3,
+          maxLines: 10,
           decoration: InputDecoration(
             labelText: LocaleService.instance.text(field.label),
             hintMaxLines: 3,

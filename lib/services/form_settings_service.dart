@@ -32,20 +32,20 @@ class FormCatalog {
         'Did the robot collect balls during the autonomous period?',
         'Autonomous'),
     FormItem('match.auto.climbed', 'Did the robot climb?', 'Autonomous'),
-    FormItem('match.phase.scored', 'Did the robot score during this phase?',
-        'Active shifts'),
+    FormItem('match.phase.scored',
+        'Did the robot score while the Hub was active?', 'Teleop'),
     FormItem('match.phase.collectSources',
-        'Where were the balls collected from?', 'Active shifts'),
+        'Where were the balls collected from?', 'Teleop'),
     FormItem('match.phase.defended',
-        'Did the robot play defense while the Hub was active?',
-        'Active shifts'),
+        'Did the robot play defense while the Hub was active?', 'Teleop'),
     FormItem('match.phase.facedDefense', 'Did the robot face defense?',
-        'Active shifts'),
+        'Teleop'),
     FormItem('match.inactive.actions',
-        'What did the robot do during this phase?', 'Inactive shifts'),
+        'What did the robot do while the Hub was inactive?', 'Teleop'),
     FormItem('match.endgame.actions',
         'What did the robot do during the Endgame?', 'Endgame'),
     FormItem('match.endgame.climbed', 'Did the robot climb?', 'Endgame'),
+    FormItem('match.driverSkill', 'How well was the robot driven?', 'Endgame'),
     FormItem('match.notes', 'Notes about the match', 'Endgame'),
   ];
 
@@ -68,6 +68,7 @@ class FormCatalog {
     FormItem('super.broke', 'Did the robot break?', 'Super Scouting'),
     FormItem('super.fouls', 'Did the robot commit any fouls?',
         'Super Scouting'),
+    FormItem('super.generalNotes', 'General notes', 'Super Scouting'),
   ];
 
   /// Pit questions (follow-up questions go with the question they follow).
