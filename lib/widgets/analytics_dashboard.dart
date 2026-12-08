@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart' hide Text;
 import '../models/scouting_entry.dart';
+import '../models/scouting_form_config.dart';
 import '../models/team_model.dart';
 import '../models/user_model.dart';
 import '../services/all_teams_data_service.dart';
@@ -372,18 +373,18 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   Widget _chart(List<TeamStandingSummary> standings) {
     final top = standings.where((t) => t.matchesScouted > 0).take(6).toList();
     final peak = top.fold<double>(
-        0, (m, t) => max(m, max(t.avgAutoShoot, t.avgTeleopShoot)));
+        0, (m, t) => max(m, max(t.avgAutoFuel, t.avgTeleopFuel)));
     return ElysiumCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionTitle('Auto vs Teleop Scoring (top teams)'),
+          const SectionTitle('Fuel scored: Autonomous vs Teleop (top teams)'),
           const SizedBox(height: 8),
           Row(children: [
-            _legend(Elysium.primary, 'Avg auto scored'),
+            _legend(Elysium.primary, 'Autonomous (average)'),
             const SizedBox(width: 16),
-            _legend(Elysium.accent, 'Avg teleop scored'),
+            _legend(Elysium.accent, 'Teleop + Endgame (average)'),
           ]),
           const SizedBox(height: 16),
           if (top.isEmpty)
@@ -402,12 +403,12 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                     final t = top[i];
                     return BarChartGroupData(x: i, barRods: [
                       BarChartRodData(
-                          toY: t.avgAutoShoot,
+                          toY: t.avgAutoFuel,
                           color: Elysium.primary,
                           width: 12,
                           borderRadius: BorderRadius.circular(4)),
                       BarChartRodData(
-                          toY: t.avgTeleopShoot,
+                          toY: t.avgTeleopFuel,
                           color: Elysium.accent,
                           width: 12,
                           borderRadius: BorderRadius.circular(4)),
@@ -429,8 +430,8 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionTitle('Overall Rating (top 10)',
-              subtitle: 'Scouting + super scouting combined'),
+          const SectionTitle('Estimated points per match (top 10)',
+              subtitle: 'Fuel scored and climbs, from the match forms'),
           const SizedBox(height: 16),
           if (top.isEmpty)
             _emptyChart()
@@ -479,7 +480,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
         children: [
           const SectionTitle('Overall Team Standing',
               subtitle:
-                  'Weighted index of auto, teleop, driver and defense from the match forms'),
+                  'Estimated points per match: fuel scored, Autonomous climb (15) and Endgame climb (L1 10, L2 20, L3 30)'),
           const SizedBox(height: 12),
           ...List.generate(standings.length, (i) {
             final t = standings[i];
@@ -511,7 +512,9 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                 ),
               ]),
               subtitle: Text(
-                  'Matches ${t.matchesScouted} • Driver ${t.avgDriverSkill.toStringAsFixed(1)}/10'),
+                  '${LocaleService.instance.text('Matches')} ${t.matchesScouted}'
+                  ' • ${LocaleService.instance.text('Climb')} ${_pct(t.climbRate)}'
+                  '${t.avgDriver > 0 ? ' • ${LocaleService.instance.text('Driver')} ${t.avgDriver.toStringAsFixed(1)}/5' : ''}'),
               trailing: Text('${t.compositeRating.toStringAsFixed(1)} pts',
                   style: const TextStyle(
                       fontWeight: FontWeight.w700,
@@ -544,57 +547,68 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
           ? Elysium.darkRaised
           : Elysium.surface2;
 
+  /// 0.42 -> "42%".
+  static String _pct(double share) => '${(share * 100).round()}%';
+
+  /// A 1..5 average ("-" when nobody rated it).
+  static String _of5(double v) => v <= 0 ? '-' : '${v.toStringAsFixed(1)}/5';
+
   Widget _telemetryTable(List<TeamStandingSummary> s) => _tableCard(
-        'Scoring & Alliance-Zone Fuel Telemetry (averages)',
+        'Scoring and climbing (averages per match)',
         DataTable(
           headingRowColor: WidgetStatePropertyAll(_tableHeaderColor(context)),
           columnSpacing: 18,
           columns: const [
             DataColumn(label: Text('Team')),
             DataColumn(label: Text('Matches')),
-            DataColumn(label: Text('Auto Shot Est.')),
-            DataColumn(label: Text('Auto Fuel Est.')),
-            DataColumn(label: Text('Tele Shot Est.')),
-            DataColumn(label: Text('Tele Fuel Est.')),
+            DataColumn(label: Text('Auto fuel')),
+            DataColumn(label: Text('Teleop fuel')),
+            DataColumn(label: Text('Delivered')),
+            DataColumn(label: Text('Auto climb')),
+            DataColumn(label: Text('Endgame climb')),
+            DataColumn(label: Text('Level')),
           ],
           rows: s
               .map((t) => DataRow(cells: [
                     DataCell(_b('${t.teamNum}')),
                     DataCell(Text('${t.matchesScouted}')),
-                    DataCell(Text(t.avgAutoShoot.toStringAsFixed(1))),
-                    DataCell(Text(t.avgAutoIntake.toStringAsFixed(1))),
-                    DataCell(Text(t.avgTeleopShoot.toStringAsFixed(1))),
-                    DataCell(Text(t.avgTeleopIntake.toStringAsFixed(1))),
+                    DataCell(Text(t.avgAutoFuel.toStringAsFixed(1))),
+                    DataCell(Text(t.avgTeleopFuel.toStringAsFixed(1))),
+                    DataCell(Text(t.avgDelivered.toStringAsFixed(1))),
+                    DataCell(Text(_pct(t.autoClimbRate))),
+                    DataCell(Text(_pct(t.climbRate))),
+                    DataCell(Text(
+                        t.commonClimbLevel.isEmpty ? '-' : t.commonClimbLevel)),
                   ]))
               .toList(),
         ),
       );
 
   Widget _zoneTable(List<TeamStandingSummary> s) => _tableCard(
-        'Zone Control (seconds) & Defense / Driver Ratings',
+        'Collecting, defense and driving',
         DataTable(
           headingRowColor: WidgetStatePropertyAll(_tableHeaderColor(context)),
           columnSpacing: 18,
-          columns: const [
-            DataColumn(label: Text('Team')),
-            DataColumn(label: Text('Alliance')),
-            DataColumn(label: Text('Neutral')),
-            DataColumn(label: Text('Opponent')),
-            DataColumn(label: Text('Doing Def')),
-            DataColumn(label: Text('Stand Def')),
-            DataColumn(label: Text('Driver')),
+          columns: [
+            const DataColumn(label: Text('Team')),
+            for (final source in ScoutingFormConfig.collectSources)
+              DataColumn(label: Text(source)),
+            const DataColumn(label: Text('Played defense')),
+            const DataColumn(label: Text('Defense')),
+            const DataColumn(label: Text('Faced defense')),
+            const DataColumn(label: Text('Handling')),
+            const DataColumn(label: Text('Driver')),
           ],
           rows: s
               .map((t) => DataRow(cells: [
                     DataCell(_b('${t.teamNum}')),
-                    DataCell(Text('${t.avgAllianceTime.toStringAsFixed(0)}s')),
-                    DataCell(Text('${t.avgNeutralTime.toStringAsFixed(0)}s')),
-                    DataCell(Text('${t.avgOpponentTime.toStringAsFixed(0)}s')),
-                    DataCell(
-                        Text('${t.avgDoingDefence.toStringAsFixed(1)}/10')),
-                    DataCell(
-                        Text('${t.avgStandDefence.toStringAsFixed(1)}/10')),
-                    DataCell(Text('${t.avgDriverSkill.toStringAsFixed(1)}/10')),
+                    for (final source in ScoutingFormConfig.collectSources)
+                      DataCell(Text(_pct(t.collectRates[source] ?? 0))),
+                    DataCell(Text(_pct(t.defenseRate))),
+                    DataCell(Text(_of5(t.avgDefense))),
+                    DataCell(Text(_pct(t.facedDefenseRate))),
+                    DataCell(Text(_of5(t.avgHandling))),
+                    DataCell(Text(_of5(t.avgDriver))),
                   ]))
               .toList(),
         ),

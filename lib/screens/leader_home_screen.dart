@@ -1,8 +1,10 @@
 import '../services/locale_service.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as material show Text;
 
 import 'dart:math';
 
+import '../models/match_title.dart';
 import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
 import '../models/team_model.dart';
@@ -371,10 +373,27 @@ class _OverallRankingsTabState extends State<_OverallRankingsTab> {
 }
 
 // ------------------------------------------------------------------- Forms
+/// One line about a match form (V1.4.7): fuel scored and the climb.
+String _matchSummary(ScoutingEntry s, String Function(String) t) {
+  final v = s.v4;
+  if (v == null) {
+    return '${t('Autonomous')} ${s.fuelValue(s.autoShoot)} · '
+        '${t('Teleop')} ${s.fuelValue(s.teleopShoot)}';
+  }
+  final climb = v.endgameClimbLevel;
+  return '${t('Autonomous')} ${v.autoBallsShot} · '
+      '${t('Teleop')} ${v.teleopBallsShot} · '
+      '${t('Climb')} ${climb.isEmpty ? t('No') : climb}';
+}
+
 class _Row {
   final DateTime time;
   final ScoutingEntry? scouting;
   final SuperScoutingEntry? superEntry;
+
+  String get scouterId => scouting?.scouterId ?? superEntry!.scouterId;
+  String get scouterName => scouting?.scouterName ?? superEntry!.scouterName;
+  int get teamNum => scouting?.teamNum ?? superEntry!.teamNum;
   _Row.s(ScoutingEntry e)
       : time = e.createdAtTime,
         scouting = e,
@@ -385,9 +404,104 @@ class _Row {
         superEntry = e;
 }
 
-class _FormsTab extends StatelessWidget {
+class _FormsTab extends StatefulWidget {
   final CompetitionInfo competition;
   const _FormsTab({required this.competition});
+
+  @override
+  State<_FormsTab> createState() => _FormsTabState();
+}
+
+/// Every form of the event, newest first. Two filters (V1.4.7): who
+/// submitted it and which team it is about.
+class _FormsTabState extends State<_FormsTab> {
+  CompetitionInfo get competition => widget.competition;
+
+  /// Scouter id to show (null: everyone).
+  String? _person;
+
+  /// Team to show (null: all teams).
+  int? _teamFilter;
+
+  @override
+  void didUpdateWidget(covariant _FormsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.competition.id != widget.competition.id) {
+      _person = null;
+      _teamFilter = null;
+    }
+  }
+
+  /// The two filters, over the forms of the event ([all]).
+  Widget _filters(List<_Row> all) {
+    final t = LocaleService.instance.text;
+    final people = <String, String>{
+      for (final r in all) r.scouterId: r.scouterName,
+    };
+    final names = people.entries.toList()
+      ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+    final teams = {for (final r in all) r.teamNum}.toList()..sort();
+    // A filter whose person / team has no forms left shows everything.
+    final person = people.containsKey(_person) ? _person : null;
+    final team = teams.contains(_teamFilter) ? _teamFilter : null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: DropdownButtonFormField<String?>(
+              key: ValueKey('person ${competition.id} $person'),
+              initialValue: person,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: t('Submitted by'),
+                isDense: true,
+              ),
+              items: [
+                DropdownMenuItem<String?>(
+                  value: null,
+                  child: material.Text(t('Everyone')),
+                ),
+                for (final p in names)
+                  DropdownMenuItem<String?>(
+                    value: p.key,
+                    child: material.Text(
+                      p.value,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _person = v),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: DropdownButtonFormField<int?>(
+              key: ValueKey('team ${competition.id} $team'),
+              initialValue: team,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: t('Team'),
+                isDense: true,
+              ),
+              items: [
+                DropdownMenuItem<int?>(
+                  value: null,
+                  child: material.Text(t('All teams')),
+                ),
+                for (final n in teams)
+                  DropdownMenuItem<int?>(
+                    value: n,
+                    child: material.Text('$n'),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _teamFilter = v),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   ({Color color, String label}) _accuracyFor(
     ScoutingEntry entry,
@@ -471,7 +585,7 @@ class _FormsTab extends StatelessWidget {
       listenable: DataRepository.instance,
       builder: (context, _) {
         final repo = DataRepository.instance;
-        final rows = <_Row>[
+        final all = <_Row>[
           ...repo.scouting
               .where((e) => e.competition == competition.id)
               .map(_Row.s),
@@ -479,6 +593,12 @@ class _FormsTab extends StatelessWidget {
               .where((e) => e.competition == competition.id)
               .map(_Row.sup),
         ]..sort((a, b) => b.time.compareTo(a.time));
+        final rows = all
+            .where((r) =>
+                (_person == null || r.scouterId == _person) &&
+                (_teamFilter == null || r.teamNum == _teamFilter))
+            .toList();
+        final t = LocaleService.instance.text;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -490,11 +610,14 @@ class _FormsTab extends StatelessWidget {
                 subtitle: 'Tap to inspect. Lead privilege: delete any form.',
               ),
             ),
+            if (all.isNotEmpty) _filters(all),
             Expanded(
               child: rows.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
-                        'No forms for this event.',
+                        all.isEmpty
+                            ? 'No forms for this event.'
+                            : 'No forms match these filters.',
                         style: TextStyle(color: Elysium.muted),
                       ),
                     )
@@ -506,11 +629,13 @@ class _FormsTab extends StatelessWidget {
                         final s = r.scouting;
                         final u = r.superEntry;
                         final title = s != null
-                            ? '[Match ${s.matchNum}] Team ${s.teamNum} — ${s.scouterName}'
-                            : '[Super] Team ${u!.teamNum} — ${u.scouterName}';
+                            ? '${t(fullMatchTitle(s.matchLevel, s.matchSet, s.matchNum))}'
+                                ' · ${t('Team')} ${s.teamNum} — ${s.scouterName}'
+                            : '${t('Super Scouting')} · '
+                                '${u!.v5?.hasMatch == true ? '${t(u.v5!.matchTitle)} · ' : ''}'
+                                '${t('Team')} ${u.teamNum} — ${u.scouterName}';
                         final sub = s != null
-                            ? 'Auto scored ${s.fuelValue(s.autoShoot)}; alliance fuels ${s.fuelValue(s.autoIntake)} | '
-                                'Teleop scored ${s.fuelValue(s.teleopShoot)}; alliance fuels ${s.fuelValue(s.teleopIntake)}'
+                            ? _matchSummary(s, t)
                             : 'BPS ${u!.bps.isEmpty ? '-' : u.bps} | Miss ${u.missPercent.isEmpty ? '-' : u.missPercent}';
                         final synced = s?.isSynced ?? u!.isSynced;
 
@@ -550,7 +675,7 @@ class _FormsTab extends StatelessWidget {
                               match: s,
                               superEntry: u,
                             ),
-                            title: Text(
+                            title: material.Text(
                               title,
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
@@ -560,9 +685,7 @@ class _FormsTab extends StatelessWidget {
                             subtitle: Row(
                               children: [
                                 Flexible(
-                                  child: Text(
-                                    sub,
-                                  ),
+                                  child: material.Text(sub),
                                 ),
                                 if (!synced) ...[
                                   const SizedBox(width: 6),

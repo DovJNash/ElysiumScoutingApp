@@ -248,6 +248,77 @@ class ScoutingV4Data {
         driverSkill: driverSkill,
       );
 
+  /// The same form with one Teleop step (V1.4.7), so forms from before it
+  /// open in the new layout: the Transition and the active shifts become
+  /// "Hub active", the inactive shifts "Hub inactive". Counts are added up,
+  /// picks are joined and ratings averaged, so every count stays the same.
+  ScoutingV4Data asCombined() {
+    if (combinedTeleop) return this;
+    int average(List<int> values, int fallback) => values.isEmpty
+        ? fallback
+        : (values.reduce((a, b) => a + b) / values.length).round();
+    List<String> union(Iterable<List<String>> lists, List<String> order) {
+      final all = {for (final l in lists) ...l};
+      return [
+        ...order.where(all.contains),
+        ...all.where((v) => !order.contains(v)),
+      ];
+    }
+
+    final actives = _allPhases.where((p) => p.active).toList();
+    final inactives = phases.where((p) => !p.active).toList();
+    final active = TeleopPhaseV4(active: true)
+      ..scored = actives.any((p) => p.scored)
+      ..ballsShot = actives
+          .where((p) => p.scored)
+          .fold<int>(0, (sum, p) => sum + p.ballsShot)
+      ..collectSources = union(
+        actives.map((p) => p.collectSources),
+        ScoutingFormConfig.collectSources,
+      )
+      ..facedDefense = actives.any((p) => p.facedDefense)
+      ..defenseHandling = average(
+        [for (final p in actives) if (p.facedDefense) p.defenseHandling],
+        3,
+      )
+      ..defendedWhileActive = actives.any((p) => p.defendedWhileActive)
+      ..defenseEffectiveness = average(
+        [
+          for (final p in actives)
+            if (p.defendedWhileActive) p.defenseEffectiveness,
+        ],
+        3,
+      );
+    var actions = union(
+      inactives.map((p) => p.actions),
+      ScoutingFormConfig.inactiveActions,
+    );
+    if (actions.length > 1) {
+      actions = actions
+          .where((a) => a != ScoutingFormConfig.inactiveNothing)
+          .toList();
+    }
+    final inactive = TeleopPhaseV4(active: false)
+      ..actions = actions
+      ..defenseEffectiveness = average(
+        [for (final p in inactives) if (p.playedDefense) p.defenseEffectiveness],
+        3,
+      )
+      ..ballsDelivered = inactives
+          .where((p) => p.delivered)
+          .fold<int>(0, (sum, p) => sum + p.ballsDelivered);
+    return ScoutingV4Data(
+      startZone: startZone,
+      auto: auto,
+      phases: [active, inactive],
+      endgame: endgame,
+      fouls: fouls,
+      foulsNote: foulsNote,
+      combinedTeleop: true,
+      driverSkill: driverSkill,
+    );
+  }
+
   /// The driver skill on the 0..10 scale of the older `driverSkill` column
   /// (0 = not rated).
   int get driverSkillOutOf10 => driverSkill.clamp(0, 5) * 2;

@@ -1386,6 +1386,36 @@ class LocaleService extends ChangeNotifier {
     'Excellent: precise and fast under pressure, always in the right place.':
         'מצוין: מדויק ומהיר גם תחת לחץ, תמיד במקום הנכון.',
     'General notes': 'הערות כלליות',
+    'Conclusions': 'מסקנות',
+    'Shift': 'משמרת',
+    'Submitted by': 'מי מילא',
+    'Save': 'שמירה',
+    'No forms match these filters.': 'אין טפסים שמתאימים לסינון.',
+    'Climb': 'טיפוס',
+    'Auto fuel': 'דלק באוטונומי',
+    'Teleop fuel': 'דלק בטלאופ',
+    'Delivered': 'הועבר',
+    'Auto climb': 'טיפוס באוטונומי',
+    'Endgame climb': 'טיפוס בסוף המשחק',
+    'Level': 'רמה',
+    'Handling': 'התמודדות',
+    'Scoring and climbing (averages per match)':
+        'קליעה וטיפוס (ממוצע למקצה)',
+    'Collecting, defense and driving': 'איסוף, הגנה ונהיגה',
+    'Autonomous (average)': 'אוטונומי (ממוצע)',
+    'Teleop + Endgame (average)': 'טלאופ וסוף המשחק (ממוצע)',
+    'Fuel scored: Autonomous vs Teleop (top teams)':
+        'דלק שנקלע: אוטונומי מול טלאופ (הקבוצות המובילות)',
+    'Estimated points per match (top 10)': 'הערכת נקודות למקצה (10 המובילות)',
+    'Fuel scored and climbs, from the match forms':
+        'דלק שנקלע וטיפוסים, מטופסי המקצים',
+    'Estimated points per match: fuel scored, Autonomous climb (15) and Endgame climb (L1 10, L2 20, L3 30)':
+        'הערכת נקודות למקצה: דלק שנקלע, טיפוס באוטונומי (15) וטיפוס בסוף המשחק (L1 10, L2 20, L3 30)',
+    'What do you conclude about this robot? For example: a good partner for..., watch out for...':
+        'מה המסקנות לגבי הרובוט הזה? למשל: שותף טוב ל..., כדאי להיזהר מ...',
+    'Opponent Alliance Zone': 'אזור הברית היריבה',
+    'Type the number': 'הקלדת המספר',
+    'Tap the number to type it': 'אפשר להקיש על המספר כדי להקליד אותו',
     'Anything else about the robot or the match: strategy, strengths, weaknesses...':
         'כל דבר נוסף על הרובוט או המשחק: אסטרטגיה, חוזקות, חולשות...',
     'Hub active': 'Hub פעיל',

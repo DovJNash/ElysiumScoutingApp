@@ -202,7 +202,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     _robotShowed = e.robotShowed;
     final notes = e.notes.trim();
     _notesController.text = notes == 'Robot did not show up.' ? '' : notes;
-    final v4 = e.v4;
+    // Forms from before V1.4.7 open in the one-step Teleop layout too.
+    final v4 = e.v4?.asCombined();
     if (v4 != null) {
       _startZone = v4.startZone;
       _auto = v4.auto;

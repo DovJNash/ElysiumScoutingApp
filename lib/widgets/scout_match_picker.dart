@@ -82,6 +82,10 @@ class ScoutMatchPicker extends StatefulWidget {
   /// Choose the team first, then one of its matches.
   final bool byTeam;
 
+  /// Picking for Super Scouting (V1.4.7): robots this account already wrote
+  /// a Super Scouting report for are marked.
+  final bool superScouting;
+
   const ScoutMatchPicker({
     super.key,
     required this.competition,
@@ -90,6 +94,7 @@ class ScoutMatchPicker extends StatefulWidget {
     this.onBack,
     this.header,
     this.byTeam = false,
+    this.superScouting = false,
   });
 
   @override
@@ -163,6 +168,19 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
   /// The robots of [match] this account already scouted.
   Set<int> _doneIn(TbaMatch match) {
     final me = AuthService.instance.currentUser?.id;
+    if (widget.superScouting) {
+      return {
+        for (final e in DataRepository.instance.superScouting)
+          if (e.scouterId == me &&
+              e.competition == widget.competition.id &&
+              e.isForMatch(
+                matchLevel: match.matchLevel,
+                matchSet: match.setNumber,
+                matchNumber: match.matchNumber,
+              ))
+            e.teamNum,
+      };
+    }
     return {
       for (final e in DataRepository.instance.scouting)
         if (e.scouterId == me &&

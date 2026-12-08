@@ -22,6 +22,8 @@ import 'auto_direction_text_field.dart';
 import 'localized_text.dart';
 import 'alliance_text.dart';
 import 'app_back.dart';
+import 'assigned_match_card.dart';
+import 'scout_match_picker.dart';
 import 'responsive_counter_pad.dart';
 import 'team_picker.dart';
 
@@ -73,6 +75,10 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
 
   List<TbaMatch> _matches = [];
   List<MatchAssignment> _assignments = [];
+
+  /// To-do list / by match / by team (null: the to-do list when there is
+  /// one).
+  ScoutPickMode? _mode;
   bool _loadingMatches = true;
   bool _submitting = false;
   SuperV5Data _form = SuperV5Data();
@@ -85,6 +91,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   final _defenseNotes = TextEditingController();
   final _drivingNotes = TextEditingController();
   final _generalNotes = TextEditingController();
+  final _conclusions = TextEditingController();
   final _foulsNote = TextEditingController();
 
   // Keeps what has been typed when the user switches to another tab.
@@ -120,6 +127,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     _defenseNotes.text = data.defenseNotes;
     _drivingNotes.text = data.drivingNotes;
     _generalNotes.text = data.generalNotes;
+    _conclusions.text = data.conclusions;
     _foulsNote.text = data.foulsNote;
     _loadingMatches = false;
   }
@@ -321,6 +329,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     _defenseNotes.dispose();
     _drivingNotes.dispose();
     _generalNotes.dispose();
+    _conclusions.dispose();
     _foulsNote.dispose();
     super.dispose();
   }
@@ -335,6 +344,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     _defenseNotes.clear();
     _drivingNotes.clear();
     _generalNotes.clear();
+    _conclusions.clear();
     _foulsNote.clear();
   }
 
@@ -388,10 +398,11 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
 
     _clearForm();
     if (!mounted) return;
-    // Back to the robots of the same match, ready for the next one.
+    // Back to the to-do list (or the match list), ready for the next one.
     setState(() {
       _submitting = false;
       _team = null;
+      _match = null;
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -452,6 +463,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       ..defenseNotes = _defenseNotes.text
       ..drivingNotes = _drivingNotes.text
       ..generalNotes = _generalNotes.text
+      ..conclusions = _conclusions.text
       ..foulsNote = _foulsNote.text
       ..matchLevel = match.matchLevel
       ..matchSet = match.setNumber
@@ -530,7 +542,12 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       message: 'The answers you entered for this match will be lost.',
       confirmLabel: 'Leave',
     );
-    if (leave && mounted) setState(() => _team = null);
+    if (leave && mounted) {
+      setState(() {
+        _team = null;
+        _match = null; // back to the list it was chosen from
+      });
+    }
   }
 
   Widget _page() {
@@ -676,112 +693,69 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     );
   }
 
-  /// Step 1: the matches (heats); this Super Scout's assigned ones first.
+  /// Step 1 (V1.4.7), like match scouting: the to-do list of assigned
+  /// matches (in shifts), or a match of the event, or a team and then one of
+  /// its matches.
   Widget _matchList() {
     if (_loadingMatches) {
       return const Center(child: CircularProgressIndicator());
     }
-    final assigned = _matches.where((m) => _assignmentFor(m) != null).toList();
-    return ListenableBuilder(
-      listenable: DataRepository.instance,
-      builder: (context, _) => RefreshIndicator(
-        onRefresh: _loadMatches,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            // The event is already in the bar above; only show a title when
-            // there is somewhere to go back to.
-            if (widget.onExit != null) ...[
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: LocaleService.instance.text('Back'),
-                    onPressed: widget.onExit,
-                    icon: const Icon(Icons.arrow_back_rounded),
-                  ),
-                  Expanded(
-                    child: SectionTitle(
-                      widget.competition.name,
-                      subtitle: 'Choose the match you are watching',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-            ],
-            if (_matches.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Text(
-                  'No match schedule is available for this competition yet.',
-                  style: TextStyle(color: Elysium.muted),
-                ),
-              )
-            else ...[
-              if (assigned.isNotEmpty) ...[
-                const Text(
-                  'Your assigned matches',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                for (final m in assigned) _matchTile(m),
-                const SizedBox(height: 12),
-                const Text(
-                  'All matches',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-              ],
-              for (final m in _matches) _matchTile(m),
-            ],
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: _enterMatchManually,
-              icon: const Icon(Icons.edit_rounded),
-              label: const Text('Match not listed? Enter its number'),
-            ),
-          ],
-        ),
-      ),
+    final hasTodo = _assignments.isNotEmpty;
+    var mode = _mode ??
+        (hasTodo ? ScoutPickMode.assigned : ScoutPickMode.byMatch);
+    if (!hasTodo && mode == ScoutPickMode.assigned) {
+      mode = ScoutPickMode.byMatch;
+    }
+    final header = ScoutModeSwitch(
+      mode: mode,
+      showAssigned: hasTodo,
+      onChanged: (m) => setState(() => _mode = m),
+    );
+    if (mode == ScoutPickMode.assigned) {
+      return AssignedMatchesPage(
+        competition: widget.competition,
+        assignments: _assignments,
+        superScouting: true,
+        header: header,
+        onBack: widget.onExit,
+        onSelfPick: () => setState(() => _mode = ScoutPickMode.byMatch),
+        onPick: _pickAssigned,
+      );
+    }
+    return ScoutMatchPicker(
+      key: ValueKey(mode),
+      competition: widget.competition,
+      byTeam: mode == ScoutPickMode.byTeam,
+      superScouting: true,
+      header: header,
+      onBack: widget.onExit,
+      onManual: _enterMatchManually,
+      onPick: (match, team) {
+        setState(() => _match = match);
+        _startForm(team);
+      },
     );
   }
 
-  Widget _matchTile(TbaMatch match) {
-    final assignment = _assignmentFor(match);
-    final done = _doneIn(match);
-    final total = match.allTeams.length;
-    return ElysiumCard(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: assignment == null
-            ? null
-            : const Icon(Icons.star_rounded, color: Elysium.warning),
-        title: Text(
-          match.title,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AllianceText(red: match.redTeams, blue: match.blueTeams),
-            if (assignment != null)
-              Text('Assigned robot: ${assignment.teamNumber}'),
-          ],
-        ),
-        trailing: done.isEmpty
-            ? const Icon(Icons.chevron_right_rounded)
-            : Text(
-                '${done.length}/$total',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color:
-                      done.length >= total ? Elysium.success : Elysium.primary,
-                ),
-              ),
-        onTap: () => setState(() => _match = match),
-      ),
+  /// A match of the to-do list: straight to its assigned robot.
+  void _pickAssigned(MatchAssignment assignment, TbaMatch? match) {
+    final level = assignment.matchLevel;
+    setState(
+      () => _match = match ??
+          TbaMatch(
+            key: '${widget.competition.id}_$level${assignment.matchNumber}',
+            competitionKey: widget.competition.id,
+            matchLevel: level,
+            matchNumber: assignment.matchNumber,
+            setNumber: assignment.setNumber,
+            redTeams: const [],
+            blueTeams: const [],
+            scheduledAt: null,
+            redScore: null,
+            blueScore: null,
+          ),
     );
+    if (assignment.hasTeam) _startForm(_teamInfo(assignment.teamNumber));
   }
 
   /// Step 2: the six robots of the chosen match.
@@ -1102,6 +1076,15 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
           _generalNotes,
           'General notes',
           'Anything else about the robot or the match: strategy, strengths, weaknesses...',
+          lines: 4,
+        ),
+      ],
+      if (shows('conclusions')) ...[
+        _gap,
+        _noteField(
+          _conclusions,
+          'Conclusions',
+          'What do you conclude about this robot? For example: a good partner for..., watch out for...',
           lines: 4,
         ),
       ],

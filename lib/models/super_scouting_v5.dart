@@ -60,6 +60,9 @@ class SuperV5Data {
   /// (V1.4.7).
   String generalNotes = '';
 
+  /// What the Super Scout concludes about the robot (V1.4.7), the last box.
+  String conclusions = '';
+
   static const List<String> shooterTypes = ['Turret', 'Static shooter'];
 
   /// The match (heat) the robot was watched in. [matchNumber] 0 = no match
@@ -101,6 +104,7 @@ class SuperV5Data {
         'fouls': fouls,
         'foulsNote': committedFouls ? foulsNote.trim() : '',
         'generalNotes': generalNotes.trim(),
+        'conclusions': conclusions.trim(),
         if (hasMatch) ...{
           'matchLevel': matchLevel,
           'matchSet': matchSet,
@@ -157,6 +161,7 @@ class SuperV5Data {
       ..fouls = s('fouls')
       ..foulsNote = s('foulsNote')
       ..generalNotes = s('generalNotes')
+      ..conclusions = s('conclusions')
       ..matchLevel = m['matchLevel']?.toString() ?? 'qm'
       ..matchSet = (m['matchSet'] as num?)?.toInt() ?? 1
       ..matchNumber = (m['matchNumber'] as num?)?.toInt() ?? 0;
@@ -219,7 +224,10 @@ class SuperV5Data {
       'bumpSpeed': '',
       // The general notes also go in a text column, so exports and older
       // app versions show them (V1.4.7).
-      'DriverTechnique': generalNotes.trim(),
+      'DriverTechnique': [
+        if (generalNotes.trim().isNotEmpty) generalNotes.trim(),
+        if (conclusions.trim().isNotEmpty) 'Conclusions: ${conclusions.trim()}',
+      ].join('\n'),
       'defenceStyle': [
         if (defensiveRole != null)
           defensiveRole!
@@ -297,6 +305,7 @@ class SuperV5Data {
     rows['Fouls'] = fouls;
     if (committedFouls) rows['Fouls · Description'] = note(foulsNote);
     rows['General notes'] = generalNotes.trim();
+    rows['Conclusions'] = conclusions.trim();
     return rows;
   }
 }

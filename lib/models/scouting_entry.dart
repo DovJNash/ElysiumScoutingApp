@@ -304,7 +304,7 @@ class ScoutingEntry {
       'Team': '$teamNum',
       'Scouter': scouterName,
       'Robot showed up': robotShowed ? 'Yes' : 'No',
-      ...v4Form.detailRows(LocaleService.instance.text),
+      ...v4Form.asCombined().detailRows(LocaleService.instance.text),
       'Notes': notes,
       'Synced': isSynced ? 'Yes' : 'Waiting for internet',
     };

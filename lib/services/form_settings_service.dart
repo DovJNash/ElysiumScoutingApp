@@ -69,6 +69,7 @@ class FormCatalog {
     FormItem('super.fouls', 'Did the robot commit any fouls?',
         'Super Scouting'),
     FormItem('super.generalNotes', 'General notes', 'Super Scouting'),
+    FormItem('super.conclusions', 'Conclusions', 'Super Scouting'),
   ];
 
   /// Pit questions (follow-up questions go with the question they follow).

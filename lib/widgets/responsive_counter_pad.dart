@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
+import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
 
 /// Counter with ±1 controls and optional extra deltas, clamped to 0..9999.
+/// Tapping the number lets the scout type it (V1.4.7).
 class ResponsiveCounterPad extends StatelessWidget {
   final String label;
   final int value;
@@ -23,6 +25,54 @@ class ResponsiveCounterPad extends StatelessWidget {
   void _applyDelta(int delta) {
     HapticFeedback.lightImpact();
     onChanged((value + delta).clamp(0, 9999));
+  }
+
+  /// The typed number, or null when [text] is not a whole number of 0 or
+  /// more (it is kept at 9999 at most).
+  static int? parseTyped(String text) {
+    final n = int.tryParse(text.trim());
+    if (n == null || n < 0) return null;
+    return n.clamp(0, 9999);
+  }
+
+  Future<void> _typeValue(BuildContext context) async {
+    final controller = TextEditingController(text: '$value')
+      ..selection = TextSelection(baseOffset: 0, extentOffset: '$value'.length);
+    final typed = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(label),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(4),
+          ],
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+          onSubmitted: (v) => Navigator.of(context).pop(parseTyped(v)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () =>
+                Navigator.of(context).pop(parseTyped(controller.text)),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (typed != null && typed != value) {
+      HapticFeedback.lightImpact();
+      onChanged(typed);
+    }
   }
 
   @override
@@ -60,24 +110,36 @@ class ResponsiveCounterPad extends StatelessWidget {
               Expanded(
                 flex: 3,
                 child: Center(
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: controlSurface,
-                      borderRadius: BorderRadius.circular(Elysium.radius),
-                      border: Border.all(color: accentColor.fade(0.6)),
+                  child: Tooltip(
+                    message: LocaleService.instance.text(
+                      'Tap the number to type it',
                     ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '$value',
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          color:
-                              dark ? theme.colorScheme.onSurface : accentColor,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(Elysium.radius),
+                      onTap: () => _typeValue(context),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: controlSurface,
+                          borderRadius: BorderRadius.circular(Elysium.radius),
+                          border: Border.all(color: accentColor.fade(0.6)),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '$value',
+                            style: TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w700,
+                              color: dark
+                                  ? theme.colorScheme.onSurface
+                                  : accentColor,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),

@@ -506,7 +506,8 @@ void main() {
       });
       expect(entry.isV4, isTrue);
       expect(entry.toSupabaseMap()['v4Data'], form.encode());
-      expect(entry.detailRows()['Phase 1 · Active · Scored'], 'Yes');
+      // V1.4.7: forms with shifts are shown with one Teleop step.
+      expect(entry.detailRows()['Teleop · Hub active · Scored'], 'Yes');
       expect(entry.detailRows()['Endgame · Climb level'], 'L3');
       expect(
         ScoutingEntry.fromMap({'ID': 'old', 'uniqueKey': 'k2'}).isV4,

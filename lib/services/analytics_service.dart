@@ -1,5 +1,6 @@
 import 'dart:math';
 import '../models/scouting_entry.dart';
+import '../models/scouting_form_config.dart';
 import '../models/super_scouting_entry.dart';
 import '../models/team_model.dart';
 
@@ -9,18 +10,35 @@ class TeamStandingSummary {
   final String logoUrl;
   final int matchesScouted;
   final int superReportsCount;
-  final double avgAutoShoot;
-  final double avgAutoIntake;
-  final double avgTeleopShoot;
-  final double avgTeleopIntake;
-  final double avgAllianceTime;
-  final double avgNeutralTime;
-  final double avgOpponentTime;
-  final double avgDoingDefence;
-  final double avgStandDefence;
-  final double avgDriverSkill;
+
+  /// Averages per match form (V1.4.7, from the form with one Teleop step).
+  final double avgAutoFuel;
+  final double avgTeleopFuel;
+  final double avgDelivered;
+
+  /// Share of the forms (0..1).
+  final double autoClimbRate;
+  final double climbRate;
+
+  /// The Endgame climb level seen most ('' when it never climbed).
+  final String commonClimbLevel;
+
+  /// 1..5 averages over the forms that rated it (0 = never rated).
+  final double avgDriver;
+  final double defenseRate;
+  final double avgDefense;
+  final double facedDefenseRate;
+  final double avgHandling;
+
+  /// Share of the forms in which it collected from each place
+  /// ([ScoutingFormConfig.collectSources]).
+  final Map<String, double> collectRates;
+
   final double estimatedBps;
   final double estimatedMissPercent;
+
+  /// Estimated points per match: fuel scored, an Autonomous climb (15) and
+  /// the Endgame climb (L1 10, L2 20, L3 30).
   final double compositeRating;
   final List<SuperScoutingEntry> superEntries;
 
@@ -30,21 +48,99 @@ class TeamStandingSummary {
     required this.logoUrl,
     required this.matchesScouted,
     required this.superReportsCount,
-    required this.avgAutoShoot,
-    required this.avgAutoIntake,
-    required this.avgTeleopShoot,
-    required this.avgTeleopIntake,
-    required this.avgAllianceTime,
-    required this.avgNeutralTime,
-    required this.avgOpponentTime,
-    required this.avgDoingDefence,
-    required this.avgStandDefence,
-    required this.avgDriverSkill,
+    required this.avgAutoFuel,
+    required this.avgTeleopFuel,
+    required this.avgDelivered,
+    required this.autoClimbRate,
+    required this.climbRate,
+    required this.commonClimbLevel,
+    required this.avgDriver,
+    required this.defenseRate,
+    required this.avgDefense,
+    required this.facedDefenseRate,
+    required this.avgHandling,
+    required this.collectRates,
     required this.estimatedBps,
     required this.estimatedMissPercent,
     required this.compositeRating,
     required this.superEntries,
   });
+}
+
+/// What one match form says, in the terms of the current form (V1.4.7).
+/// Forms from before the V4 form use their older number columns.
+class FormFacts {
+  final double autoFuel;
+  final double teleopFuel;
+  final double delivered;
+  final bool autoClimbed;
+  final String climbLevel; // '' = did not climb in the Endgame
+  final int driver; // 1..5, 0 = not rated
+  final bool playedDefense;
+  final int defense; // 1..5, 0 = no defense
+  final bool facedDefense;
+  final int handling; // 1..5, 0 = did not face defense
+  final Set<String> collectedFrom;
+
+  const FormFacts({
+    required this.autoFuel,
+    required this.teleopFuel,
+    required this.delivered,
+    required this.autoClimbed,
+    required this.climbLevel,
+    required this.driver,
+    required this.playedDefense,
+    required this.defense,
+    required this.facedDefense,
+    required this.handling,
+    required this.collectedFrom,
+  });
+
+  static const Map<String, int> climbPoints = {'L1': 10, 'L2': 20, 'L3': 30};
+  static const int autoClimbPoints = 15;
+
+  double get points =>
+      autoFuel +
+      teleopFuel +
+      (autoClimbed ? autoClimbPoints : 0) +
+      (climbPoints[climbLevel] ?? 0);
+
+  factory FormFacts.of(ScoutingEntry e) {
+    final v = e.v4?.asCombined();
+    if (v == null) {
+      final driver = (e.driverSkill / 2).round().clamp(0, 5);
+      return FormFacts(
+        autoFuel: e.estimatedFuelValue(e.autoShoot),
+        teleopFuel: e.estimatedFuelValue(e.teleopShoot),
+        delivered: 0,
+        autoClimbed: false,
+        climbLevel: '',
+        driver: driver,
+        playedDefense: e.doingDefence > 0,
+        defense: e.doingDefence > 0 ? (e.doingDefence / 2).round().clamp(1, 5) : 0,
+        facedDefense: false,
+        handling: 0,
+        collectedFrom: const {},
+      );
+    }
+    final active = v.teleopActive;
+    return FormFacts(
+      autoFuel: v.autoBallsShot.toDouble(),
+      teleopFuel: v.teleopBallsShot.toDouble(),
+      delivered: v.teleopBallsDelivered.toDouble(),
+      autoClimbed: v.auto.moved && v.auto.climbed,
+      climbLevel: v.endgameClimbLevel,
+      driver: v.driverSkill,
+      playedDefense: v.playedDefense,
+      defense: v.defenseRating,
+      facedDefense: v.facedDefense,
+      handling: v.defenseResilience,
+      collectedFrom: {
+        if (v.auto.moved && v.auto.collected) ...v.auto.collectSources,
+        ...active.collectSources,
+      },
+    );
+  }
 }
 
 class ScoutPerformanceSummary {
@@ -99,17 +195,34 @@ class AnalyticsService {
       final rows = compScouting.where((e) => e.teamNum == teamNum).toList();
       final supers = compSuper.where((e) => e.teamNum == teamNum).toList();
 
-      double avg(num Function(ScoutingEntry) f) => rows.isEmpty
+      final facts = rows.map(FormFacts.of).toList();
+      double avg(num Function(FormFacts) f) => facts.isEmpty
           ? 0.0
-          : rows.map(f).reduce((a, b) => a + b) / rows.length;
+          : facts.map(f).reduce((a, b) => a + b) / facts.length;
+      double rate(bool Function(FormFacts) f) =>
+          facts.isEmpty ? 0.0 : facts.where(f).length / facts.length;
+      // A 1..5 rating, averaged over the forms that gave one.
+      double rated(int Function(FormFacts) f) {
+        final values = facts.map(f).where((v) => v > 0).toList();
+        return values.isEmpty
+            ? 0.0
+            : values.reduce((a, b) => a + b) / values.length;
+      }
 
-      final autoShoot = avg((e) => e.estimatedFuelValue(e.autoShoot));
-      final autoIntake = avg((e) => e.estimatedFuelValue(e.autoIntake));
-      final teleShoot = avg((e) => e.estimatedFuelValue(e.teleopShoot));
-      final teleIntake = avg((e) => e.estimatedFuelValue(e.teleopIntake));
-      final doingDef = avg((e) => e.doingDefence);
-      final standDef = avg((e) => e.standDefence);
-      final driver = avg((e) => e.driverSkill);
+      final levels = <String, int>{};
+      for (final f in facts) {
+        if (f.climbLevel.isNotEmpty) {
+          levels[f.climbLevel] = (levels[f.climbLevel] ?? 0) + 1;
+        }
+      }
+      final commonLevel = levels.isEmpty
+          ? ''
+          : (levels.entries.toList()
+                ..sort((a, b) => b.value != a.value
+                    ? b.value.compareTo(a.value)
+                    : b.key.compareTo(a.key)))
+              .first
+              .key;
 
       double meanOf(List<double> v) =>
           v.isEmpty ? 0.0 : v.reduce((a, b) => a + b) / v.length;
@@ -122,33 +235,30 @@ class AnalyticsService {
           .whereType<double>()
           .toList());
 
-      final composite = (autoShoot * 3.0) +
-          (autoIntake * 1.2) +
-          (teleShoot * 2.0) +
-          (teleIntake * 0.8) +
-          (driver * 2.5) +
-          (doingDef * 1.2) +
-          (standDef * 1.0);
-
       summaries.add(TeamStandingSummary(
         teamNum: teamNum,
         teamName: info.name,
         logoUrl: info.logoUrl,
         matchesScouted: rows.length,
         superReportsCount: supers.length,
-        avgAutoShoot: autoShoot,
-        avgAutoIntake: autoIntake,
-        avgTeleopShoot: teleShoot,
-        avgTeleopIntake: teleIntake,
-        avgAllianceTime: avg((e) => e.allianceCount),
-        avgNeutralTime: avg((e) => e.neutralCount),
-        avgOpponentTime: avg((e) => e.opponentCount),
-        avgDoingDefence: doingDef,
-        avgStandDefence: standDef,
-        avgDriverSkill: driver,
+        avgAutoFuel: avg((f) => f.autoFuel),
+        avgTeleopFuel: avg((f) => f.teleopFuel),
+        avgDelivered: avg((f) => f.delivered),
+        autoClimbRate: rate((f) => f.autoClimbed),
+        climbRate: rate((f) => f.climbLevel.isNotEmpty),
+        commonClimbLevel: commonLevel,
+        avgDriver: rated((f) => f.driver),
+        defenseRate: rate((f) => f.playedDefense),
+        avgDefense: rated((f) => f.defense),
+        facedDefenseRate: rate((f) => f.facedDefense),
+        avgHandling: rated((f) => f.handling),
+        collectRates: {
+          for (final source in ScoutingFormConfig.collectSources)
+            source: rate((f) => f.collectedFrom.contains(source)),
+        },
         estimatedBps: estBps,
         estimatedMissPercent: estMiss,
-        compositeRating: max(0.0, composite),
+        compositeRating: max(0.0, avg((f) => f.points)),
         superEntries: supers, // already newest-first
       ));
     }

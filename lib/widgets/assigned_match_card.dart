@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as material show Text;
 
+import '../models/match_title.dart';
 import '../models/team_model.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
@@ -270,6 +272,10 @@ class AssignedMatchesPage extends StatefulWidget {
   /// Shown above the list (the Assigned / By match / By team switch).
   final Widget? header;
 
+  /// Super Scouting assignments (V1.4.7): "done" means a Super Scouting
+  /// report was sent, and the matches are grouped into shifts.
+  final bool superScouting;
+
   const AssignedMatchesPage({
     super.key,
     required this.competition,
@@ -279,10 +285,27 @@ class AssignedMatchesPage extends StatefulWidget {
     this.onSelfPick,
     this.emptyExtra,
     this.header,
+    this.superScouting = false,
   });
 
   @override
   State<AssignedMatchesPage> createState() => _AssignedMatchesPageState();
+
+  /// Shift number (1, 2, ...) of each position in [orders], the schedule
+  /// positions of a person's matches in order: matches right after each
+  /// other are one shift, a gap of one match or more starts the next.
+  static List<int> shiftNumbers(List<int> orders) {
+    final shifts = <int>[];
+    for (var i = 0; i < orders.length; i++) {
+      if (i == 0) {
+        shifts.add(1);
+      } else {
+        final next = orders[i] - orders[i - 1] > 1;
+        shifts.add(shifts.last + (next ? 1 : 0));
+      }
+    }
+    return shifts;
+  }
 }
 
 class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
@@ -414,6 +437,19 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
   /// (for its robot, or any robot of the match when none was assigned).
   bool _submitted(MatchAssignment assignment) {
     final me = AuthService.instance.currentUser?.id;
+    if (widget.superScouting) {
+      return DataRepository.instance.superScouting.any(
+        (e) =>
+            e.scouterId == me &&
+            e.competition == widget.competition.id &&
+            e.isForMatch(
+              matchLevel: assignment.matchLevel,
+              matchSet: assignment.setNumber,
+              matchNumber: assignment.matchNumber,
+            ) &&
+            (!assignment.hasTeam || e.teamNum == assignment.teamNumber),
+      );
+    }
     return DataRepository.instance.scouting.any(
       (e) =>
           e.scouterId == me &&
@@ -442,6 +478,58 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
           competition: widget.competition,
           onTap: () => _pick(assignment, _matchOf(assignment)),
         );
+
+    // Super Scouting: the matches in shifts, each with its first and last
+    // match ("Shift 2 · Qualification 9-14"), so the breaks are clear.
+    final grouped = widget.superScouting && _matches.isNotEmpty;
+    final shiftOf = <MatchAssignment, int>{};
+    final shiftRange = <int, String>{};
+    if (grouped) {
+      final numbers =
+          AssignedMatchesPage.shiftNumbers(sorted.map(_order).toList());
+      final t = LocaleService.instance.text;
+      String title(MatchAssignment a) =>
+          t(fullMatchTitle(a.matchLevel, a.setNumber, a.matchNumber));
+      for (var i = 0; i < sorted.length; i++) {
+        shiftOf[sorted[i]] = numbers[i];
+      }
+      for (final shift in numbers.toSet()) {
+        final inShift = [
+          for (var i = 0; i < sorted.length; i++)
+            if (numbers[i] == shift) sorted[i],
+        ];
+        final first = inShift.first;
+        final last = inShift.last;
+        final simple = first.matchLevel == last.matchLevel &&
+            (first.matchLevel == 'qm' || first.matchLevel == 'pm');
+        shiftRange[shift] = identical(first, last)
+            ? title(first)
+            : simple
+                ? '${t(first.matchLevel == 'pm' ? 'Practice' : 'Qualification')} '
+                    '\u2066${first.matchNumber}\u2013${last.matchNumber}\u2069'
+                : '${title(first)} \u2013 ${title(last)}';
+      }
+    }
+    List<Widget> todoCards() {
+      final out = <Widget>[];
+      int? shown;
+      for (final a in todo) {
+        final shift = shiftOf[a];
+        if (grouped && shift != shown) {
+          shown = shift;
+          out.add(Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 6),
+            child: material.Text(
+              '${LocaleService.instance.text('Shift')} $shift · '
+              '${shiftRange[shift]}',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ));
+        }
+        out.add(card(a));
+      }
+      return out;
+    }
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -525,7 +613,7 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
                 ),
               ),
             ),
-          for (final assignment in todo) card(assignment),
+          ...todoCards(),
           if (done.isNotEmpty)
             Theme(
               data:

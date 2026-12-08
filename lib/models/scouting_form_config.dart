@@ -24,6 +24,8 @@ class ScoutingFormConfig {
   static const List<String> collectSources = [
     'Alliance Zone',
     'Neutral Zone',
+    // The other alliance's zone (V1.4.7).
+    'Opponent Alliance Zone',
     'Outpost',
     'Depot',
   ];
