@@ -54,6 +54,10 @@ see every team's scouts there, with a filter by team.
 **Schedule.** The event's matches from The Blue Alliance, with live queue times from
 Nexus and match13 predictions.
 
+**Own competitions.** Leaders can create a competition (practice days, off-season
+events) from a checklist of the Israeli teams, or take the teams of any event on The
+Blue Alliance, also from outside Israel. The app then makes a qualification schedule.
+
 **Data.** Per team: fuel scored in Autonomous and Teleop, fuel delivered, climb rate and
 level, where the robot collects fuel, defense and driving. Teams are ranked by estimated
 points per match. Forms can be filtered by who submitted them and by team, and opened
@@ -73,7 +77,7 @@ a copy of itself in the browser, so it opens without internet too.
   `supabase_setup.sql`).
 - **Server functions** (`supabase/functions/`) hold the API keys, so they are never in
   the app:
-  - `tba-proxy`: The Blue Alliance (events, teams, schedules), Israeli events only.
+  - `tba-proxy`: The Blue Alliance (events, teams, schedules, rankings), seasons 2015-2029.
   - `nexus-proxy`: Nexus (live queue times, pit map and pit addresses).
   - `match13-proxy`: match13 predictions and team ratings, with a shared cache.
 

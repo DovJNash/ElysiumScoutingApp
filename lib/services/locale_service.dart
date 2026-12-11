@@ -1426,6 +1426,17 @@ class LocaleService extends ChangeNotifier {
     'Hub inactive': 'Hub לא פעיל',
     'Close the app and open it again.': 'סגרו את האפליקציה ופתחו אותה שוב.',
     // V1.5
+    // V1.5.1: competitions with the teams of a TBA event.
+    'Teams from a TBA event': 'קבוצות מתחרות ב-TBA',
+    'Search event name, city or key': 'חיפוש לפי שם תחרות, עיר או קוד',
+    'Could not load the events. Check the internet connection and try again.':
+        'לא ניתן לטעון את התחרויות. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.',
+    'No event found.': 'לא נמצאה תחרות.',
+    'Choose other teams': 'בחירת קבוצות אחרות',
+    'This event has no teams on The Blue Alliance yet.':
+        'לתחרות הזו עדיין אין קבוצות ב-The Blue Alliance.',
+    'Could not load the teams of this event.':
+        'לא ניתן לטעון את הקבוצות של התחרות הזו.',
     'Pit map': 'מפת פיטים',
     'Team list': 'רשימת קבוצות',
     'Tap a team to fill in its pit form. Green: already done.':

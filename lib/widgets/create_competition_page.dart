@@ -6,6 +6,7 @@ import '../services/quals_generator.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
+import 'tba_event_picker.dart';
 import 'team_picker.dart';
 
 /// What the Leader entered when creating a competition.
@@ -21,7 +22,9 @@ class NewCompetition {
 }
 
 /// "Create competition": ID, name and a checklist of every Israeli district
-/// team (ISR 2027) instead of typing team numbers.
+/// team (ISR 2027) instead of typing team numbers. "Teams from a TBA event"
+/// (V1.5.1) adds and selects the teams of any TBA event, also from outside
+/// Israel.
 /// Pops with a [NewCompetition], or null when cancelled.
 ///
 /// With [initial] it edits that competition instead (the ID can't change).
@@ -45,7 +48,28 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
   final _search = TextEditingController();
   final _manual = TextEditingController();
 
-  List<TeamInfo> _teams = [];
+  /// The Israeli district teams.
+  List<TeamInfo> _israeli = [];
+
+  /// Teams from outside the Israeli list: those of the TBA event picked, or
+  /// of the competition being edited. Never more than one event's teams
+  /// (V1.5.1), so the list does not pile up.
+  final List<TeamInfo> _extra = [];
+
+  /// The Israeli teams plus [_extra], by number.
+  List<TeamInfo> get _teams {
+    final numbers = {for (final t in _israeli) t.number};
+    return [
+      ..._israeli,
+      for (final t in _extra)
+        if (!numbers.contains(t.number)) t,
+    ]..sort((a, b) => a.number.compareTo(b.number));
+  }
+
+  /// The TBA event the teams were taken from: then only its teams are
+  /// listed, until "Choose other teams".
+  TbaEvent? _event;
+  Set<int> _eventTeams = const {};
   bool _loading = true;
   final Set<int> _selected = {};
 
@@ -59,6 +83,7 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
       _id.text = initial.id;
       _name.text = initial.name;
       _selected.addAll(initial.teams.map((t) => t.number));
+      _extra.addAll(initial.teams);
     }
     _loadTeams();
   }
@@ -81,7 +106,7 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
     }
     if (!mounted) return;
     setState(() {
-      _teams = teams
+      _israeli = teams
           .map((team) => TeamInfo.fromTba(
                 number: team.number,
                 name: team.name,
@@ -92,10 +117,66 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
     });
   }
 
+  /// "Teams from a TBA event": the event's teams become the choice, in place
+  /// of whatever was chosen before.
+  Future<void> _fromTbaEvent() async {
+    final picked = await Navigator.of(context).push<TbaEventTeams>(
+      MaterialPageRoute(builder: (_) => const TbaEventPickerPage()),
+    );
+    if (picked == null || !mounted) return;
+    final israeli = {for (final t in _israeli) t.number};
+    setState(() {
+      _extra
+        ..clear()
+        ..addAll([
+          for (final team in picked.teams)
+            if (!israeli.contains(team.number))
+              TeamInfo.fromTba(
+                number: team.number,
+                name: team.name.isEmpty ? 'Team ${team.number}' : team.name,
+                logoUrl: team.logoUrl,
+              ),
+        ]);
+      _event = picked.event;
+      _eventTeams = {for (final t in picked.teams) t.number};
+      _selected
+        ..clear()
+        ..addAll(_eventTeams);
+      _manual.clear();
+      _search.clear();
+      if (_name.text.trim().isEmpty) _name.text = picked.event.name;
+    });
+    final count = picked.teams.length;
+    final name = picked.event.name;
+    _warn(LocaleService.instance.isHebrew
+        ? 'נבחרו $count קבוצות מ\u2068$name\u2069.'
+        : '$count teams from $name selected.');
+  }
+
+  /// "Choose other teams": back to the Israeli list with nothing chosen;
+  /// the event's teams leave the list.
+  void _dropEvent() {
+    final event = _event;
+    setState(() {
+      _event = null;
+      _eventTeams = const {};
+      _extra.clear();
+      _selected.clear();
+      _search.clear();
+      if (event != null && _name.text.trim() == event.name) _name.clear();
+    });
+  }
+
+  /// The teams in the list: the chosen event's, or all.
+  List<TeamInfo> get _listed => _event == null
+      ? _teams
+      : [for (final t in _teams) if (_eventTeams.contains(t.number)) t];
+
   List<TeamInfo> get _shown {
     final query = _search.text.trim().toLowerCase();
-    if (query.isEmpty) return _teams;
-    return _teams
+    final listed = _listed;
+    if (query.isEmpty) return listed;
+    return listed
         .where((team) =>
             '${team.number}'.contains(query) ||
             team.name.toLowerCase().contains(query))
@@ -234,6 +315,8 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _tbaButton(),
+          const SizedBox(height: 16),
           const Text(
             'Could not load the Israeli teams. Type the team numbers instead.',
             style: TextStyle(color: Elysium.warning),
@@ -261,8 +344,31 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
         ],
       );
     }
+    final event = _event;
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: event == null
+              ? _tbaButton()
+              : Row(
+                  children: [
+                    Expanded(
+                      child: material.Text(
+                        LocaleService.instance.isHebrew
+                            ? 'הקבוצות של \u2068${event.name}\u2069'
+                            : 'Teams of ${event.name}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: _dropEvent,
+                      child: const Text('Choose other teams'),
+                    ),
+                  ],
+                ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
           child: TextField(
@@ -282,7 +388,7 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
             children: [
               Expanded(
                 child: Text(
-                  '${_selected.length} of ${_teams.length} teams selected',
+                  '${_selected.length} of ${_listed.length} teams selected',
                   style: const TextStyle(
                       fontWeight: FontWeight.w600, color: Elysium.muted),
                 ),
@@ -334,4 +440,13 @@ class _CreateCompetitionPageState extends State<CreateCompetitionPage> {
       ],
     );
   }
+
+  Widget _tbaButton() => SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: _fromTbaEvent,
+          icon: const Icon(Icons.public_rounded),
+          label: const Text('Teams from a TBA event'),
+        ),
+      );
 }

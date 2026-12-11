@@ -2122,3 +2122,139 @@ end;
 $$;
 revoke all on function public.team_assignment_overview(text, text, text) from public;
 grant execute on function public.team_assignment_overview(text, text, text) to anon, authenticated;
+
+-- V1.5.1: competitions with the teams of any TBA event, also from outside
+-- Israel. The names of the teams are saved with the competition
+-- ({"254": "The Cheesy Poofs"}), so every phone shows them, also offline.
+alter table public.competitions
+  add column if not exists team_names jsonb not null default '{}'::jsonb;
+
+-- Only names of the competition's teams, at most 100 characters each.
+create or replace function public.competition_team_names(
+  p_names jsonb,
+  p_teams integer[]
+)
+returns jsonb
+language sql
+immutable
+set search_path = public
+as $$
+  select coalesce(jsonb_object_agg(e.key, left(trim(e.value), 100)), '{}'::jsonb)
+  from jsonb_each_text(
+    case when jsonb_typeof(p_names) = 'object' then p_names else '{}'::jsonb end
+  ) e
+  where e.key ~ '^[1-9][0-9]{0,5}$'
+    and e.key::integer = any(p_teams)
+    and trim(e.value) <> '';
+$$;
+revoke all on function public.competition_team_names(jsonb, integer[]) from public;
+
+drop function if exists public.create_competition(text, text, text, text, integer[]);
+create function public.create_competition(
+  p_requester_id text,
+  p_password text,
+  p_id text,
+  p_name text,
+  p_team_numbers integer[],
+  p_team_names jsonb default null
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users%rowtype;
+  v_teams integer[];
+begin
+  select * into v_user
+  from public.app_users
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can create a competition';
+  end if;
+  v_teams := array(
+    select distinct n from unnest(coalesce(p_team_numbers, '{}')) n order by n
+  );
+  if trim(coalesce(p_id, '')) = ''
+     or trim(coalesce(p_name, '')) = ''
+     or exists (select 1 from unnest(v_teams) n where n <= 0) then
+    raise exception 'Enter a competition ID, name, and valid team numbers';
+  end if;
+  -- Quals: every competition needs at least 12 teams.
+  if coalesce(array_length(v_teams, 1), 0) < 12 then
+    raise exception 'A competition needs at least 12 teams';
+  end if;
+  insert into public.competitions(id, name, team_numbers, created_by, team_names)
+  values (trim(p_id), trim(p_name), v_teams, p_requester_id,
+          public.competition_team_names(p_team_names, v_teams));
+  return true;
+end;
+$$;
+revoke all on function public.create_competition(text, text, text, text, integer[], jsonb) from public;
+grant execute on function public.create_competition(text, text, text, text, integer[], jsonb) to anon, authenticated;
+
+drop function if exists public.leader_update_competition(text, text, text, text, integer[]);
+create function public.leader_update_competition(
+  p_requester_id text,
+  p_password text,
+  p_id text,
+  p_name text,
+  p_team_numbers integer[],
+  p_team_names jsonb default null
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users%rowtype;
+  v_comp public.competitions%rowtype;
+  v_teams integer[];
+begin
+  select * into v_user
+  from public.app_users
+  where id = p_requester_id and public.app_secret_ok(id, p_password);
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again' using errcode = '28000';
+  end if;
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can change a competition';
+  end if;
+  select * into v_comp from public.competitions where id = p_id;
+  if not found then
+    raise exception 'Competition not found';
+  end if;
+  if coalesce(v_comp.created_by, '') = '' or not exists (
+    select 1 from public.app_users c
+    where c.id = v_comp.created_by and c.team_number = v_user.team_number
+  ) then
+    raise exception 'Only a Leader of the team that created this competition can change it';
+  end if;
+  v_teams := array(
+    select distinct n from unnest(coalesce(p_team_numbers, '{}')) n order by n
+  );
+  if trim(coalesce(p_name, '')) = ''
+     or exists (select 1 from unnest(v_teams) n where n <= 0) then
+    raise exception 'Enter a competition name and valid team numbers';
+  end if;
+  if coalesce(array_length(v_teams, 1), 0) < 12 then
+    raise exception 'A competition needs at least 12 teams';
+  end if;
+  -- Older apps send no names: keep the saved ones (of teams still in it).
+  update public.competitions
+  set name = trim(p_name),
+      team_numbers = v_teams,
+      team_names = public.competition_team_names(
+        coalesce(v_comp.team_names, '{}'::jsonb) || coalesce(p_team_names, '{}'::jsonb),
+        v_teams)
+  where id = p_id;
+  return true;
+end;
+$$;
+revoke all on function public.leader_update_competition(text, text, text, text, integer[], jsonb) from public;
+grant execute on function public.leader_update_competition(text, text, text, text, integer[], jsonb) to anon, authenticated;

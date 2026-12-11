@@ -535,6 +535,34 @@ class TbaService {
     }
   }
 
+  /// Every TBA event of [year], anywhere in the world (V1.5.1: a competition
+  /// can take its teams from one), by start date. The last copy is kept for
+  /// offline use.
+  Future<List<TbaEvent>> eventsOfYear(int year) async {
+    final saved = await _readCache('events_$year');
+    try {
+      final result = await _get('/events/$year/simple');
+      final events = (result as List)
+          .map((row) => TbaEvent.fromJson(row as Map<String, dynamic>))
+          .where((event) => event.key.isNotEmpty)
+          .toList()
+        ..sort((a, b) {
+          final date = a.startDate.compareTo(b.startDate);
+          return date != 0 ? date : a.name.compareTo(b.name);
+        });
+      if (events.isNotEmpty) {
+        await _cache(
+          'events_$year',
+          events.map((event) => event.toJson()).toList(),
+        );
+      }
+      return events;
+    } catch (_) {
+      if (saved.isNotEmpty) return saved.map(TbaEvent.fromJson).toList();
+      rethrow;
+    }
+  }
+
   // The cached* methods never ask a server: they return the copy saved on
   // this device, or else the data bundled in the app (V1.4.7), so a phone
   // that was never online still has the events, teams and schedules.

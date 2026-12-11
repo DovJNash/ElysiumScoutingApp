@@ -126,16 +126,13 @@ class CompetitionRepository {
     required String requesterPassword,
     required CompetitionInfo competition,
   }) async {
-    await Supabase.instance.client.rpc(
-      'create_competition',
-      params: {
-        'p_requester_id': requesterId,
-        'p_password': requesterPassword,
-        'p_id': competition.id,
-        'p_name': competition.name,
-        'p_team_numbers': competition.teams.map((t) => t.number).toList(),
-      },
-    ).timeout(const Duration(seconds: 20));
+    await _rpcWithNames('create_competition', {
+      'p_requester_id': requesterId,
+      'p_password': requesterPassword,
+      'p_id': competition.id,
+      'p_name': competition.name,
+      'p_team_numbers': competition.teams.map((t) => t.number).toList(),
+    }, competition.teams);
     addCompetition(
       CompetitionInfo(
         id: competition.id,
@@ -154,8 +151,39 @@ class CompetitionRepository {
             'name': item.name,
             'team_numbers': item.teams.map((t) => t.number).toList(),
             'created_by': item.createdBy,
+            'team_names': teamNamesOf(item.teams),
           },
       ]);
+
+  /// The real names of [teams] by number ("Team 254" placeholders left
+  /// out), saved with a competition (V1.5.1) so teams from outside Israel
+  /// keep their names on every phone.
+  static Map<String, String> teamNamesOf(List<TeamInfo> teams) => {
+        for (final t in teams)
+          if (t.name.trim().isNotEmpty && t.name != 'Team ${t.number}')
+            '${t.number}': t.name.trim(),
+      };
+
+  /// [name] with the teams' names. A server from before V1.5.1 does not
+  /// know p_team_names: then without them.
+  static Future<void> _rpcWithNames(
+    String name,
+    Map<String, dynamic> params,
+    List<TeamInfo> teams,
+  ) async {
+    final client = Supabase.instance.client;
+    try {
+      await client.rpc(name, params: {
+        ...params,
+        'p_team_names': teamNamesOf(teams),
+      }).timeout(const Duration(seconds: 20));
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202') rethrow;
+      await client
+          .rpc(name, params: params)
+          .timeout(const Duration(seconds: 20));
+    }
+  }
 
   /// Renames a competition your team created and/or changes its teams.
   static Future<void> updateCompetition({
@@ -163,16 +191,13 @@ class CompetitionRepository {
     required String requesterPassword,
     required CompetitionInfo competition,
   }) async {
-    await Supabase.instance.client.rpc(
-      'leader_update_competition',
-      params: {
-        'p_requester_id': requesterId,
-        'p_password': requesterPassword,
-        'p_id': competition.id,
-        'p_name': competition.name,
-        'p_team_numbers': competition.teams.map((t) => t.number).toList(),
-      },
-    ).timeout(const Duration(seconds: 20));
+    await _rpcWithNames('leader_update_competition', {
+      'p_requester_id': requesterId,
+      'p_password': requesterPassword,
+      'p_id': competition.id,
+      'p_name': competition.name,
+      'p_team_numbers': competition.teams.map((t) => t.number).toList(),
+    }, competition.teams);
     final createdBy =
         _custom.where((c) => c.id == competition.id).firstOrNull?.createdBy ??
             requesterId;
@@ -235,10 +260,19 @@ class CompetitionRepository {
     List<Map<String, dynamic>> rows;
     var fromServer = false;
     try {
-      final result = await Supabase.instance.client
-          .from('competitions')
-          .select('id, name, team_numbers, created_by')
-          .timeout(const Duration(seconds: 15));
+      List result;
+      try {
+        result = await Supabase.instance.client
+            .from('competitions')
+            .select('id, name, team_numbers, created_by, team_names')
+            .timeout(const Duration(seconds: 15));
+      } on PostgrestException {
+        // A server from before V1.5.1 has no team_names.
+        result = await Supabase.instance.client
+            .from('competitions')
+            .select('id, name, team_numbers, created_by')
+            .timeout(const Duration(seconds: 15));
+      }
       rows = List<Map<String, dynamic>>.from(result)
           // rows without created_by are not Leader-made competitions
           .where((row) => (row['created_by'] ?? '').toString().isNotEmpty)
@@ -252,6 +286,7 @@ class CompetitionRepository {
                 'name': row['name'],
                 'team_numbers': row['team_numbers'],
                 'created_by': row['created_by'],
+                'team_names': row['team_names'] ?? const {},
               },
             )
             .toList(),
@@ -273,6 +308,9 @@ class CompetitionRepository {
       final numbers = ((row['team_numbers'] as List?) ?? const [])
           .map((n) => (n as num).toInt())
           .toList();
+      final names = row['team_names'] is Map
+          ? Map<String, dynamic>.from(row['team_names'] as Map)
+          : const <String, dynamic>{};
       loaded.add(
         CompetitionInfo(
           id: row['id'].toString(),
@@ -280,13 +318,19 @@ class CompetitionRepository {
           createdBy: (row['created_by'] ?? '').toString(),
           teams: [
             for (final number in numbers)
-              known[number] == null
-                  ? TeamInfo.unlisted(number)
-                  : TeamInfo.fromTba(
+              known[number] != null
+                  ? TeamInfo.fromTba(
                       number: number,
                       name: known[number]!.name,
                       logoUrl: known[number]!.logoUrl,
-                    ),
+                    )
+                  : '${names['$number'] ?? ''}'.trim().isNotEmpty
+                      ? TeamInfo(
+                          number: number,
+                          name: '${names['$number']}'.trim(),
+                          logoUrl: SupabaseConfig.avatarUrl(number),
+                        )
+                      : TeamInfo.unlisted(number),
           ],
         ),
       );
