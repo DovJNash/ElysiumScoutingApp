@@ -12,6 +12,7 @@ import '../services/analytics_service.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
 import '../services/sync_service.dart';
+import '../widgets/assignments_overview.dart';
 import '../widgets/form_blocks.dart';
 import '../theme/elysium_theme.dart';
 import '../widgets/analytics_dashboard.dart';
@@ -70,7 +71,7 @@ class LeaderHomeScreen extends StatelessWidget {
             label: 'Schedule',
             builder: (_) => WithCurrentEvent(
               builder: (_, competition) =>
-                  MatchSchedulePage(competition: competition),
+                  ScheduleSection(competition: competition),
             ),
           ),
         ],

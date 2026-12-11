@@ -305,6 +305,12 @@ class PitScoutingV5Config {
   /// The option that excludes every other one in a multiple choice question.
   static const String none = 'Nothing';
 
+  /// V1.5 pit visit after "Send to Pit Scouting": the match it was about
+  /// and the answer to "What malfunctioned on the robot during it?".
+  static const String visitMatchKey = 'visitMatch';
+  static const String malfunctionKey = 'malfunction';
+  static const List<String> visitKeys = [visitMatchKey, malfunctionKey];
+
   static const List<PitScoutingFieldSchema> fields = [
     PitScoutingFieldSchema(
       'driveType',

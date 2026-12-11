@@ -479,57 +479,9 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
           onTap: () => _pick(assignment, _matchOf(assignment)),
         );
 
-    // Super Scouting: the matches in shifts, each with its first and last
-    // match ("Shift 2 · Qualification 9-14"), so the breaks are clear.
-    final grouped = widget.superScouting && _matches.isNotEmpty;
-    final shiftOf = <MatchAssignment, int>{};
-    final shiftRange = <int, String>{};
-    if (grouped) {
-      final numbers =
-          AssignedMatchesPage.shiftNumbers(sorted.map(_order).toList());
-      final t = LocaleService.instance.text;
-      String title(MatchAssignment a) =>
-          t(fullMatchTitle(a.matchLevel, a.setNumber, a.matchNumber));
-      for (var i = 0; i < sorted.length; i++) {
-        shiftOf[sorted[i]] = numbers[i];
-      }
-      for (final shift in numbers.toSet()) {
-        final inShift = [
-          for (var i = 0; i < sorted.length; i++)
-            if (numbers[i] == shift) sorted[i],
-        ];
-        final first = inShift.first;
-        final last = inShift.last;
-        final simple = first.matchLevel == last.matchLevel &&
-            (first.matchLevel == 'qm' || first.matchLevel == 'pm');
-        shiftRange[shift] = identical(first, last)
-            ? title(first)
-            : simple
-                ? '${t(first.matchLevel == 'pm' ? 'Practice' : 'Qualification')} '
-                    '\u2066${first.matchNumber}\u2013${last.matchNumber}\u2069'
-                : '${title(first)} \u2013 ${title(last)}';
-      }
-    }
-    List<Widget> todoCards() {
-      final out = <Widget>[];
-      int? shown;
-      for (final a in todo) {
-        final shift = shiftOf[a];
-        if (grouped && shift != shown) {
-          shown = shift;
-          out.add(Padding(
-            padding: const EdgeInsets.only(top: 6, bottom: 6),
-            child: material.Text(
-              '${LocaleService.instance.text('Shift')} $shift · '
-              '${shiftRange[shift]}',
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ));
-        }
-        out.add(card(a));
-      }
-      return out;
-    }
+    // V1.5: one plain list, like match scouting (shifts are on the
+    // Schedule > Assignments overview).
+    List<Widget> todoCards() => [for (final a in todo) card(a)];
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(

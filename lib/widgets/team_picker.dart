@@ -60,6 +60,16 @@ class TeamLogo extends StatelessWidget {
       );
     } else if (_urls.isEmpty) {
       content = fallback;
+    } else if (team.logoUrl.contains('thebluealliance.com/avatar/')) {
+      // V1.5: Israeli teams' avatars are bundled in the app, so they show
+      // without internet (and on the website offline); the others load
+      // from The Blue Alliance.
+      content = Image.asset(
+        'assets/offline/avatars/${team.number}.png',
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) =>
+            _NetworkAvatar(urls: _urls, fallback: fallback),
+      );
     } else {
       content = _NetworkAvatar(urls: _urls, fallback: fallback);
     }

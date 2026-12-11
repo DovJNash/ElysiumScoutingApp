@@ -17,10 +17,13 @@ import 'services/network_gate.dart';
 import 'services/sync_service.dart';
 import 'services/locale_service.dart';
 import 'services/app_settings_service.dart';
+import 'services/pit_alert_demo.dart';
+import 'services/pit_alert_service.dart';
 import 'services/pit_scouting_service.dart';
 import 'theme/elysium_theme.dart';
 
 import 'widgets/localized_text.dart';
+import 'widgets/pit_alert_overlay.dart';
 import 'widgets/quick_sign_in_offer.dart';
 
 Future<void> main() async {
@@ -60,8 +63,18 @@ Future<void> main() async {
   await step(PitScoutingService.instance.initialize);
   await step(CurrentEvent.instance.initialize);
 
+  // V1.5: Strategy members and Leaders get "Send to Pit Scouting" alerts.
+  void followAlerts() =>
+      PitAlertService.instance.follow(AuthService.instance.currentUser);
+  AuthService.instance.addListener(followAlerts);
+  followAlerts();
+  startPitAlertDemo(); // preview builds only (PIT_ALERT_DEMO)
+
   runApp(const FrcScoutingApp());
 }
+
+final _navigatorKey = GlobalKey<NavigatorState>();
+final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class FrcScoutingApp extends StatelessWidget {
   const FrcScoutingApp({super.key});
@@ -76,6 +89,8 @@ class FrcScoutingApp extends StatelessWidget {
       builder: (context, _) {
         final locale = LocaleService.instance.locale;
         return MaterialApp(
+          navigatorKey: _navigatorKey,
+          scaffoldMessengerKey: _messengerKey,
           title: 'Elysium 1937 Scouting App',
           locale: locale,
           supportedLocales: const [Locale('en'), Locale('he')],
@@ -93,7 +108,11 @@ class FrcScoutingApp extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-              child: child ?? const SizedBox.shrink(),
+              child: PitAlertOverlay(
+                navigatorKey: _navigatorKey,
+                messengerKey: _messengerKey,
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
           debugShowCheckedModeBanner: false,

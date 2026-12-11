@@ -237,7 +237,7 @@ class LocaleService extends ChangeNotifier {
     'Data': 'נתונים',
     'Overall': 'דירוג כללי',
     'Schedule': 'לוח משחקים',
-    'Pit': 'סקאוטינג פיט',
+    'Pit': 'פיט סקאוטינג',
     'Super Scouting': 'סופר סקאוטינג',
     'Match Scouting': 'סקאוטינג משחק',
     'My Submissions': 'הטפסים שלי',
@@ -246,7 +246,7 @@ class LocaleService extends ChangeNotifier {
     'Competition': 'תחרות',
     'Select Competition': 'בחירת תחרות',
     'Select Competition for Super Scouting': 'בחירת תחרות לסופר סקאוטינג',
-    'Select Competition for Pit Scouting': 'בחירת תחרות לסקאוטינג פיט',
+    'Select Competition for Pit Scouting': 'בחירת תחרות לפיט סקאוטינג',
     'Search team number or name': 'חיפוש לפי מספר קבוצה או שם',
     'Competitions': 'תחרויות',
     'Next': 'הבא',
@@ -376,14 +376,14 @@ class LocaleService extends ChangeNotifier {
     'Penalties': 'עבירות',
     'Load': 'טעינה',
     'No schedule loaded': 'לוח המשחקים לא נטען',
-    'Pit Scouting': 'סקאוטינג פיט',
+    'Pit Scouting': 'פיט סקאוטינג',
     'Autonomous types': 'סוגי אוטונומי',
     'What the team does well': 'החוזקות של הקבוצה',
     'What is difficult for the team': 'האתגרים של הקבוצה',
     'How the team plays defense': 'סגנון ההגנה של הקבוצה',
     'How is the team different': 'במה הקבוצה מיוחדת',
     'Other notes': 'הערות נוספות',
-    'Submit Pit Scouting': 'שליחת סקאוטינג פיט',
+    'Submit Pit Scouting': 'שליחת פיט סקאוטינג',
     'Submit Super Scouting': 'שליחת סופר סקאוטינג',
     'Select another team': 'בחירת קבוצה אחרת',
     'Replace': 'החלפה',
@@ -413,7 +413,7 @@ class LocaleService extends ChangeNotifier {
     'Save on this device. It will upload when internet returns.':
         'נשמר במכשיר ויסונכרן כשהחיבור יחזור.',
     'Language': 'שפה',
-    'Pit scouting data': 'נתוני סקאוטינג פיט',
+    'Pit scouting data': 'נתוני פיט סקאוטינג',
     'Match data': 'נתוני משחקים',
     'Pit data': 'נתוני פיט',
     'Only teams with forms': 'רק קבוצות עם טפסים',
@@ -931,7 +931,7 @@ class LocaleService extends ChangeNotifier {
     'Saved on this device. It will upload when internet returns.':
         'נשמר בטלפון ויעלה כשיהיה אינטרנט',
     'Pit scouting saved locally and synced when available':
-        'סקאוטינג הפיט נשמר במכשיר ויסונכרן כשיהיה חיבור',
+        'הפיט סקאוטינג נשמר במכשיר ויסונכרן כשיהיה חיבור',
     'All done!': 'הכול הושלם!',
     'done': 'הושלמו',
     'Tap a match to scout the outlined robot.':
@@ -1399,6 +1399,10 @@ class LocaleService extends ChangeNotifier {
     'Endgame climb': 'טיפוס בסוף המשחק',
     'Level': 'רמה',
     'Handling': 'התמודדות',
+    'Fuel scored, from the match forms': 'דלק שנקלע, מטופסי המקצים',
+    'Scoring (averages per match)': 'קליעה (ממוצע למקצה)',
+    'Estimated points per match: fuel scored':
+        'הערכת נקודות למקצה: דלק שנקלע',
     'Scoring and climbing (averages per match)':
         'קליעה וטיפוס (ממוצע למקצה)',
     'Collecting, defense and driving': 'איסוף, הגנה ונהיגה',
@@ -1421,6 +1425,34 @@ class LocaleService extends ChangeNotifier {
     'Hub active': 'Hub פעיל',
     'Hub inactive': 'Hub לא פעיל',
     'Close the app and open it again.': 'סגרו את האפליקציה ופתחו אותה שוב.',
+    // V1.5
+    'Pit map': 'מפת פיטים',
+    'Team list': 'רשימת קבוצות',
+    'Tap a team to fill in its pit form. Green: already done.':
+        'הקישו על קבוצה כדי למלא את טופס הפיט שלה. ירוק: כבר בוצע.',
+    'Pit visit needed': 'צריך לבקר בפיט',
+    'Please wait...': 'רגע...',
+    'Perform Pit Scouting': 'ביצוע פיט סקאוטינג',
+    'Could not reach the server. Try again.':
+        'אין חיבור לשרת. נסו שוב.',
+    'Send to Pit Scouting': 'שליחה לפיט סקאוטינג',
+    'Sent to Pit Scouting': 'נשלח לפיט סקאוטינג',
+    'Send to Pit Scouting?': 'לשלוח לפיט סקאוטינג?',
+    'Send': 'שליחה',
+    'Could not send. Check the internet connection and try again.':
+        'השליחה נכשלה. בדקו את החיבור לאינטרנט ונסו שוב.',
+    'Pit visit after': 'ביקור בפיט אחרי',
+    'What malfunctioned': 'מה התקלקל',
+    'By person': 'לפי אדם',
+    'Nobody is assigned at this event yet.':
+        'עדיין אף אחד לא שובץ בתחרות הזו.',
+    'Nobody': 'אף אחד',
+    'No internet: showing the copy saved on this device.':
+        'אין אינטרנט: מוצג העותק שנשמר במכשיר.',
+    'No internet: it will be sent as soon as there is a connection.':
+        'אין אינטרנט: זה יישלח ברגע שיהיה חיבור.',
+    'Could not load the assignments. Check the internet connection and try again.':
+        'לא הצלחנו לטעון את השיבוצים. בדקו את החיבור לאינטרנט ונסו שוב.',
   };
 
   String? _translateDynamic(String value) {
@@ -1522,7 +1554,7 @@ class LocaleService extends ChangeNotifier {
       return 'לא ניתן ליצור את התחרות: ${createFailed.group(1)}';
     }
     final pit = RegExp(r'^Pit Scouting • Team (\d+)$').firstMatch(value);
-    if (pit != null) return 'סקאוטינג פיט • קבוצה ${pit.group(1)}';
+    if (pit != null) return 'פיט סקאוטינג • קבוצה ${pit.group(1)}';
     final practice = RegExp(r'^Practice (\d+)$').firstMatch(value);
     if (practice != null) return 'אימון ${practice.group(1)}';
     final qualification = RegExp(r'^Qualification (\d+)$').firstMatch(value);
@@ -1683,8 +1715,8 @@ class LocaleService extends ChangeNotifier {
       'Super Scouting': 'סופר סקאוטינג',
       'Super scouting': 'סופר סקאוטינג',
       'Match scouting': 'סקאוטינג משחק',
-      'Pit scouting': 'סקאוטינג פיט',
-      'Pit Scouting': 'סקאוטינג פיט',
+      'Pit scouting': 'פיט סקאוטינג',
+      'Pit Scouting': 'פיט סקאוטינג',
     };
     final kindTeam = m(
       r'^(Super Scouting|Super scouting|Match scouting|Pit scouting|'

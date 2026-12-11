@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 
+import '../widgets/assignments_overview.dart';
 import '../widgets/analytics_dashboard.dart';
 import '../widgets/event_bar.dart';
 import '../widgets/match_schedule_page.dart';
@@ -37,7 +38,7 @@ class StrategyHomeScreen extends StatelessWidget {
             label: 'Schedule',
             builder: (_) => WithCurrentEvent(
               builder: (_, competition) =>
-                  MatchSchedulePage(competition: competition),
+                  ScheduleSection(competition: competition),
             ),
           ),
         ],

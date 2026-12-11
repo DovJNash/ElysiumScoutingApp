@@ -1909,3 +1909,216 @@ grant execute on function public.team_super_scouting_since(text, text, timestamp
 grant execute on function public.team_deleted_forms_since(text, text, timestamptz) to anon, authenticated;
 revoke all on function public.form_touch_updated_at() from public, anon, authenticated;
 revoke all on function public.form_record_deletion() from public, anon, authenticated;
+
+-- V1.5: "Send to Pit Scouting". A scout who saw something unusual about a
+-- robot during a match asks the team's Strategy members and Leaders to visit
+-- that robot's pit. The first one who takes it claims the alert, and the
+-- other devices close it.
+create table if not exists public.pit_alerts (
+  id uuid primary key default gen_random_uuid(),
+  team_number integer not null,
+  team_name text not null default '',
+  competition_id text not null,
+  match_level text not null default 'qm',
+  set_number integer not null default 1,
+  match_number integer not null,
+  reported_team integer not null,
+  reporter_id text not null,
+  reporter_name text not null,
+  created_at timestamptz not null default now(),
+  claimed_by text,
+  claimed_by_name text,
+  claimed_at timestamptz
+);
+create index if not exists pit_alerts_team_time_idx
+  on public.pit_alerts(team_number, created_at);
+alter table public.pit_alerts enable row level security;
+revoke all on public.pit_alerts from anon, authenticated;
+
+create or replace function public.send_pit_alert(
+  p_user_id text,
+  p_password text,
+  p_competition_id text,
+  p_match_level text,
+  p_set_number integer,
+  p_match_number integer,
+  p_reported_team integer
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_id uuid;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if trim(coalesce(p_competition_id, '')) = ''
+     or coalesce(p_match_number, 0) <= 0
+     or coalesce(p_set_number, 0) <= 0
+     or coalesce(p_reported_team, 0) <= 0
+     or p_match_level not in ('pm', 'qm', 'ef', 'qf', 'sf', 'f') then
+    raise exception 'Invalid pit alert';
+  end if;
+  -- Alerts older than two days are no longer needed.
+  delete from public.pit_alerts where created_at < now() - interval '2 days';
+  -- Two scouts reporting the same robot in the same match: one alert.
+  select a.id into v_id
+  from public.pit_alerts a
+  where a.team_number = v_user.team_number
+    and a.competition_id = p_competition_id
+    and a.match_level = p_match_level
+    and a.set_number = p_set_number
+    and a.match_number = p_match_number
+    and a.reported_team = p_reported_team
+    and a.created_at > now() - interval '3 hours';
+  if found then
+    return v_id;
+  end if;
+  insert into public.pit_alerts(
+    team_number, team_name, competition_id, match_level, set_number,
+    match_number, reported_team, reporter_id, reporter_name
+  ) values (
+    v_user.team_number, v_user.team_name, p_competition_id, p_match_level,
+    p_set_number, p_match_number, p_reported_team, v_user.id, v_user.name
+  )
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- The team's alerts of the last 3 hours, for Strategy members and Leaders
+-- (other accounts get none).
+create or replace function public.team_pit_alerts(
+  p_user_id text,
+  p_password text
+)
+returns table(
+  id uuid,
+  team_number integer,
+  team_name text,
+  competition_id text,
+  match_level text,
+  set_number integer,
+  match_number integer,
+  reported_team integer,
+  reporter_id text,
+  reporter_name text,
+  created_at timestamptz,
+  claimed_by text,
+  claimed_by_name text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role not in ('Strategy', 'Leader') then
+    return;
+  end if;
+  return query
+  select a.id, a.team_number, a.team_name, a.competition_id, a.match_level,
+         a.set_number, a.match_number, a.reported_team, a.reporter_id,
+         a.reporter_name, a.created_at, a.claimed_by, a.claimed_by_name
+  from public.pit_alerts a
+  where a.team_number = v_user.team_number
+    and a.created_at > now() - interval '3 hours'
+  order by a.created_at;
+end;
+$$;
+
+-- Takes an alert. Returns who has it: true when it is now this account's
+-- (or already was), false with the name of the person who took it first.
+create or replace function public.claim_pit_alert(
+  p_user_id text,
+  p_password text,
+  p_alert_id uuid
+)
+returns table(claimed boolean, claimed_by_name text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_by text;
+  v_by_name text;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role not in ('Strategy', 'Leader') then
+    raise exception 'Only Strategy members and Leaders do pit visits';
+  end if;
+  update public.pit_alerts a
+  set claimed_by = v_user.id,
+      claimed_by_name = v_user.name,
+      claimed_at = now()
+  where a.id = p_alert_id
+    and a.team_number = v_user.team_number
+    and a.claimed_by is null;
+  if found then
+    return query select true, v_user.name;
+    return;
+  end if;
+  select a.claimed_by, a.claimed_by_name into v_by, v_by_name
+  from public.pit_alerts a
+  where a.id = p_alert_id and a.team_number = v_user.team_number;
+  if not found then
+    raise exception 'This alert is no longer available';
+  end if;
+  return query select v_by = v_user.id, v_by_name;
+end;
+$$;
+
+revoke all on function public.send_pit_alert(text, text, text, text, integer, integer, integer) from public;
+revoke all on function public.team_pit_alerts(text, text) from public;
+revoke all on function public.claim_pit_alert(text, text, uuid) from public;
+grant execute on function public.send_pit_alert(text, text, text, text, integer, integer, integer) to anon, authenticated;
+grant execute on function public.team_pit_alerts(text, text) to anon, authenticated;
+grant execute on function public.claim_pit_alert(text, text, uuid) to anon, authenticated;
+
+-- V1.5: the assignments overview. Everyone in a team sees who of the team
+-- scouts which robot in each match of an event (match scouting or Super
+-- Scouting), with names, to see the shifts. Team 1937's Leaders see the
+-- assignments of every team's scouts (scout_team: the scout's team).
+drop function if exists public.team_assignment_overview(text, text, text);
+create function public.team_assignment_overview(
+  p_user_id text,
+  p_password text,
+  p_competition_id text
+)
+returns table(
+  assigned_to text,
+  user_name text,
+  scout_team integer,
+  match_level text,
+  set_number integer,
+  match_number integer,
+  team_number integer,
+  kind text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_all boolean;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  v_all := v_user.team_number = 1937 and v_user.role = 'Leader';
+  return query
+  select a.assigned_to, u.name, u.team_number, a.match_level, a.set_number,
+         a.match_number, a.team_number, a.kind
+  from public.match_assignments a
+  join public.app_users u on u.id = a.assigned_to
+  where a.competition_id = p_competition_id
+    and (v_all or u.team_number = v_user.team_number)
+  order by a.match_level, a.set_number, a.match_number, u.team_number, u.name;
+end;
+$$;
+revoke all on function public.team_assignment_overview(text, text, text) from public;
+grant execute on function public.team_assignment_overview(text, text, text) to anon, authenticated;

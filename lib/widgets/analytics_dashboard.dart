@@ -430,8 +430,10 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionTitle('Estimated points per match (top 10)',
-              subtitle: 'Fuel scored and climbs, from the match forms'),
+          SectionTitle('Estimated points per match (top 10)',
+              subtitle: _anyClimb(standings)
+                  ? 'Fuel scored and climbs, from the match forms'
+                  : 'Fuel scored, from the match forms'),
           const SizedBox(height: 16),
           if (top.isEmpty)
             _emptyChart()
@@ -472,15 +474,21 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             style: TextStyle(fontSize: 12, color: Elysium.mutedOf(context))),
       ]);
 
+  /// V1.5: climbing is left out while no team climbed at all.
+  static bool _anyClimb(List<TeamStandingSummary> s) =>
+      s.any((t) => t.climbRate > 0 || t.autoClimbRate > 0);
+
   Widget _ranking(List<TeamStandingSummary> standings) {
+    final climbs = _anyClimb(standings);
     return ElysiumCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionTitle('Overall Team Standing',
-              subtitle:
-                  'Estimated points per match: fuel scored, Autonomous climb (15) and Endgame climb (L1 10, L2 20, L3 30)'),
+          SectionTitle('Overall Team Standing',
+              subtitle: climbs
+                  ? 'Estimated points per match: fuel scored, Autonomous climb (15) and Endgame climb (L1 10, L2 20, L3 30)'
+                  : 'Estimated points per match: fuel scored'),
           const SizedBox(height: 12),
           ...List.generate(standings.length, (i) {
             final t = standings[i];
@@ -513,7 +521,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
               ]),
               subtitle: Text(
                   '${LocaleService.instance.text('Matches')} ${t.matchesScouted}'
-                  ' • ${LocaleService.instance.text('Climb')} ${_pct(t.climbRate)}'
+                  '${climbs ? ' • ${LocaleService.instance.text('Climb')} ${_pct(t.climbRate)}' : ''}'
                   '${t.avgDriver > 0 ? ' • ${LocaleService.instance.text('Driver')} ${t.avgDriver.toStringAsFixed(1)}/5' : ''}'),
               trailing: Text('${t.compositeRating.toStringAsFixed(1)} pts',
                   style: const TextStyle(
@@ -553,36 +561,45 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   /// A 1..5 average ("-" when nobody rated it).
   static String _of5(double v) => v <= 0 ? '-' : '${v.toStringAsFixed(1)}/5';
 
-  Widget _telemetryTable(List<TeamStandingSummary> s) => _tableCard(
-        'Scoring and climbing (averages per match)',
-        DataTable(
-          headingRowColor: WidgetStatePropertyAll(_tableHeaderColor(context)),
-          columnSpacing: 18,
-          columns: const [
-            DataColumn(label: Text('Team')),
-            DataColumn(label: Text('Matches')),
-            DataColumn(label: Text('Auto fuel')),
-            DataColumn(label: Text('Teleop fuel')),
-            DataColumn(label: Text('Delivered')),
+  Widget _telemetryTable(List<TeamStandingSummary> s) {
+    final climbs = _anyClimb(s);
+    return _tableCard(
+      climbs
+          ? 'Scoring and climbing (averages per match)'
+          : 'Scoring (averages per match)',
+      DataTable(
+        headingRowColor: WidgetStatePropertyAll(_tableHeaderColor(context)),
+        columnSpacing: 18,
+        columns: [
+          const DataColumn(label: Text('Team')),
+          const DataColumn(label: Text('Matches')),
+          const DataColumn(label: Text('Auto fuel')),
+          const DataColumn(label: Text('Teleop fuel')),
+          const DataColumn(label: Text('Delivered')),
+          if (climbs) ...const [
             DataColumn(label: Text('Auto climb')),
             DataColumn(label: Text('Endgame climb')),
             DataColumn(label: Text('Level')),
           ],
-          rows: s
-              .map((t) => DataRow(cells: [
-                    DataCell(_b('${t.teamNum}')),
-                    DataCell(Text('${t.matchesScouted}')),
-                    DataCell(Text(t.avgAutoFuel.toStringAsFixed(1))),
-                    DataCell(Text(t.avgTeleopFuel.toStringAsFixed(1))),
-                    DataCell(Text(t.avgDelivered.toStringAsFixed(1))),
+        ],
+        rows: s
+            .map((t) => DataRow(cells: [
+                  DataCell(_b('${t.teamNum}')),
+                  DataCell(Text('${t.matchesScouted}')),
+                  DataCell(Text(t.avgAutoFuel.toStringAsFixed(1))),
+                  DataCell(Text(t.avgTeleopFuel.toStringAsFixed(1))),
+                  DataCell(Text(t.avgDelivered.toStringAsFixed(1))),
+                  if (climbs) ...[
                     DataCell(Text(_pct(t.autoClimbRate))),
                     DataCell(Text(_pct(t.climbRate))),
                     DataCell(Text(
                         t.commonClimbLevel.isEmpty ? '-' : t.commonClimbLevel)),
-                  ]))
-              .toList(),
-        ),
-      );
+                  ],
+                ]))
+            .toList(),
+      ),
+    );
+  }
 
   Widget _zoneTable(List<TeamStandingSummary> s) => _tableCard(
         'Collecting, defense and driving',

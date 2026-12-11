@@ -40,12 +40,16 @@ class PitScoutingEntry {
     this.isSynced = true,
   });
 
+  /// [visit]: a pit visit after a match (V1.5, e.g. 'qm12') is a form of
+  /// its own and never replaces the team's pit form.
   static String buildUniqueKey({
     required String competition,
     required int teamNum,
     required String scouterId,
+    String visit = '',
   }) =>
-      'PIT_${competition.trim()}_${teamNum}_${scouterId.trim()}';
+      'PIT_${competition.trim()}_${teamNum}_${scouterId.trim()}'
+      '${visit.isEmpty ? '' : '_$visit'}';
 
   Map<String, dynamic> toSupabaseMap() => {
         'id': id,
@@ -100,6 +104,8 @@ class PitScoutingEntry {
           ...PitScoutingV5Config.legacyFields,
         ])
           field.key: (decoded[field.key] ?? '').toString(),
+        for (final key in PitScoutingV5Config.visitKeys)
+          if (decoded[key] != null) key: decoded[key].toString(),
       };
     } catch (_) {
       return null;
@@ -121,6 +127,10 @@ class PitScoutingEntry {
         for (final field in PitScoutingV5Config.fields)
           field.key:
               isAsked(field, answers) ? (answers[field.key] ?? '').trim() : '',
+        // V1.5 pit visit: the match and what malfunctioned in it.
+        for (final key in PitScoutingV5Config.visitKeys)
+          if ((answers[key] ?? '').trim().isNotEmpty)
+            key: answers[key]!.trim(),
       });
 
   Map<String, String> detailRows() {
@@ -135,6 +145,10 @@ class PitScoutingEntry {
             field.label: (v5[field.key] ?? '').isEmpty ? '-' : v5[field.key]!,
         for (final field in PitScoutingV5Config.legacyFields)
           if ((v5[field.key] ?? '').isNotEmpty) field.label: v5[field.key]!,
+        if ((v5[PitScoutingV5Config.visitMatchKey] ?? '').isNotEmpty) ...{
+          'Pit visit after': v5[PitScoutingV5Config.visitMatchKey]!,
+          'What malfunctioned': v5[PitScoutingV5Config.malfunctionKey] ?? '-',
+        },
         'Synced': isSynced ? 'Yes' : 'Waiting for internet',
       };
     }

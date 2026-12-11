@@ -1,6 +1,8 @@
 // Live match schedule from Nexus (https://frc.nexus): queue and start times
-// of the event's matches. The Nexus API key stays on the server
-// (secret NEXUS_API_KEY); the app only sends the event key.
+// of the event's matches, and (V1.5) the event's pit map and pit addresses.
+// The Nexus API key stays on the server (secret NEXUS_API_KEY); the app only
+// sends the event key and what it wants: "status" (default), "map" or
+// "pits".
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,8 +15,18 @@ const corsHeaders = {
 const allowedEventKey = /^(?:2026|2027)[a-z0-9]{2,16}$/;
 
 // Many phones ask for the same event at once: answer them from one Nexus
-// request every 15 seconds.
-const cacheMs = 15_000;
+// request every 15 seconds (the pit map and addresses rarely change: every
+// 5 minutes).
+const cacheMs: Record<string, number> = {
+  status: 15_000,
+  map: 300_000,
+  pits: 300_000,
+};
+const nexusPath: Record<string, string> = {
+  status: "",
+  map: "/map",
+  pits: "/pits",
+};
 const cache = new Map<string, { at: number; status: number; body: string }>();
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -35,17 +47,23 @@ Deno.serve(async (request: Request) => {
   }
 
   let eventKey: unknown;
+  let kind: unknown;
   try {
-    ({ eventKey } = await request.json());
+    ({ eventKey, kind } = await request.json());
   } catch {
     return jsonResponse({ error: "Request body must be valid JSON" }, 400);
   }
   if (typeof eventKey !== "string" || !allowedEventKey.test(eventKey)) {
     return jsonResponse({ error: "Unsupported event key" }, 400);
   }
+  kind = kind ?? "status";
+  if (typeof kind !== "string" || !Object.hasOwn(nexusPath, kind)) {
+    return jsonResponse({ error: "Unsupported request" }, 400);
+  }
 
-  const cached = cache.get(eventKey);
-  if (cached && Date.now() - cached.at < cacheMs) {
+  const cacheKey = `${kind}:${eventKey}`;
+  const cached = cache.get(cacheKey);
+  if (cached && Date.now() - cached.at < cacheMs[kind]) {
     return new Response(cached.body, {
       status: cached.status,
       headers: corsHeaders,
@@ -54,11 +72,11 @@ Deno.serve(async (request: Request) => {
 
   try {
     const response = await fetch(
-      `https://frc.nexus/api/v1/event/${eventKey}`,
+      `https://frc.nexus/api/v1/event/${eventKey}${nexusPath[kind]}`,
       { headers: { "Nexus-Api-Key": apiKey } },
     );
     const body = await response.text();
-    cache.set(eventKey, { at: Date.now(), status: response.status, body });
+    cache.set(cacheKey, { at: Date.now(), status: response.status, body });
     return new Response(body, { status: response.status, headers: corsHeaders });
   } catch {
     return jsonResponse({ error: "Nexus request failed" }, 502);

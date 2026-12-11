@@ -15,6 +15,7 @@ import '../services/auth_service.dart';
 import '../services/current_event.dart';
 import '../services/data_repository.dart';
 import '../services/sync_service.dart';
+import '../widgets/assignments_overview.dart';
 import '../widgets/form_blocks.dart';
 import '../theme/elysium_theme.dart';
 import '../widgets/entry_detail_dialog.dart';
@@ -42,6 +43,7 @@ import '../services/match_assignment_service.dart';
 import '../services/match_clock.dart';
 import '../services/form_settings_service.dart';
 import '../services/nexus_service.dart';
+import '../services/pit_alert_service.dart';
 import '../services/form_edit_service.dart';
 import '../services/tba_service.dart';
 
@@ -258,12 +260,11 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   }
 
   /// The 2:40 match clock, started by the scouter when the match begins.
-  /// When a game period ends the form moves to the next step.
+  /// It shows the time and period only; the page changes only with Next.
   DateTime? _clockStart;
   Timer? _clockTicker;
 
-  /// The step the clock moved to last (it moves only at period ends, so the
-  /// scouter can still go back to fix an answer).
+  /// The period the clock showed last (a new one vibrates once).
   int _clockStep = 0;
 
   /// Nexus times for the match being scouted, for the "Starts in about"
@@ -331,8 +332,13 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       ? Duration.zero
       : DateTime.now().difference(_clockStart!);
 
+  /// The scout stopped the clock: the Autonomous page does not start it
+  /// again by itself (the start button still does).
+  bool _clockStoppedByUser = false;
+
   void _startClock() {
     _clockTicker?.cancel();
+    _clockStoppedByUser = false;
     setState(() {
       _clockStart = DateTime.now();
       _clockStep = MatchClock.firstStep;
@@ -357,22 +363,12 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     }
     final elapsed = _clockElapsed;
     final target = MatchClock.stepAt(elapsed);
+    // V1.5: the timer only shows the time and the period. It never changes
+    // the page: the scout moves on with Next. A new period vibrates once.
     setState(() {
-      if (_step == 0 && _preMatchReady) {
-        // The timer was started before Pre-match was complete: as soon as
-        // it is, the form catches up with the match (V1.4.7).
+      if (target != _clockStep) {
+        _clockStep = target;
         HapticFeedback.mediumImpact();
-        _clockStep = target;
-        _step = target.clamp(0, _lastStep);
-        if (_step > _maxStep) _maxStep = _step;
-        _warnIfAlreadySubmitted();
-      } else if (target != _clockStep && _step > 0) {
-        _clockStep = target;
-        if (target > _step) {
-          HapticFeedback.mediumImpact();
-          _step = target.clamp(0, _lastStep);
-          if (_step > _maxStep) _maxStep = _step;
-        }
       }
     });
     if (MatchClock.isOver(elapsed)) {
@@ -565,6 +561,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
 
   void _resetForm() {
     _stopClock();
+    _clockStoppedByUser = false;
     _teleActive = TeleopPhaseV4(active: true);
     _teleInactive = TeleopPhaseV4(active: false);
     _driverSkill = 0;
@@ -692,17 +689,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     return true;
   }
 
-  /// Pre-match is complete (checked quietly, for the match timer).
-  bool get _preMatchReady {
-    final number = _matchNum;
-    if (number == null || number <= 0) return false;
-    if (_limitedToAssignments &&
-        (_selectedAssignment == null ||
-            _selectedAssignment!.competitionId != _competition?.id)) {
-      return false;
-    }
-    return _robotShowed && _startZone.isNotEmpty;
-  }
 
   /// Step bar: jump to a step already reached.
   void _jumpTo(int step) {
@@ -819,6 +805,44 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       ],
       endgame: _endgame,
       driverSkill: _driverSkill,
+    );
+  }
+
+  /// "Send to Pit Scouting" was sent for this form.
+  bool _pitSent = false;
+
+  /// Asks the team's Strategy members and Leaders to visit this robot's pit
+  /// after something unusual in this match (V1.5).
+  Future<void> _sendToPit() async {
+    final matchNum = _matchNum;
+    final team = _team;
+    final comp = _competition;
+    if (matchNum == null || matchNum <= 0 || team == null || comp == null) {
+      _warn('Enter a valid match number first.');
+      return;
+    }
+    final t = LocaleService.instance.text;
+    final send = await confirmDialog(
+      context,
+      title: 'Send to Pit Scouting?',
+      message: LocaleService.instance.isHebrew
+          ? 'חשבונות האסטרטגיה והמנהלים של הקבוצה יתבקשו לבקר בפיט של קבוצה \u2066${team.number}\u2069.'
+          : 'Strategy members and Leaders will be asked to visit the pit of '
+              'Team ${team.number}.',
+      confirmLabel: 'Send',
+    );
+    if (!send || !mounted) return;
+    final result = await PitAlertService.instance.send(
+      competition: comp.id,
+      matchLevel: _matchLevel,
+      setNumber: _matchSet,
+      matchNumber: matchNum,
+      reportedTeam: team.number,
+    );
+    if (!mounted) return;
+    if (result.ok) setState(() => _pitSent = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: m.Text(t(result.message))),
     );
   }
 
@@ -1356,7 +1380,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           IconButton(
             tooltip: LocaleService.instance.text('Stop the timer'),
             visualDensity: VisualDensity.compact,
-            onPressed: () => setState(_stopClock),
+            onPressed: () => setState(() {
+              _stopClock();
+              _clockStoppedByUser = true;
+            }),
             icon: const Icon(Icons.stop_rounded),
           ),
         ],
@@ -1370,6 +1397,23 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     final last = _step == _lastStep || (_step == 0 && !_robotShowed);
     final theme = Theme.of(context);
     final match = _matchNum;
+    // V1.5: the Autonomous page starts the match clock as soon as it shows
+    // (if it was not started already).
+    if (_step == MatchClock.firstStep &&
+        _clockStart == null &&
+        !_clockStoppedByUser &&
+        _robotShowed &&
+        !_reviewing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _step == MatchClock.firstStep &&
+            _clockStart == null &&
+            !_clockStoppedByUser &&
+            !_reviewing) {
+          _startClock();
+        }
+      });
+    }
     return Column(
       children: [
         Container(
@@ -1481,7 +1525,31 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           ),
           child: SafeArea(
             top: false,
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // V1.5: ask Strategy / Leaders to visit this robot's pit.
+                if (last && _step == _lastStep && !_reviewing) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: OutlinedButton.icon(
+                      onPressed: _pitSent ? null : _sendToPit,
+                      icon: Icon(
+                        _pitSent
+                            ? Icons.check_rounded
+                            : Icons.build_circle_outlined,
+                      ),
+                      label: Text(
+                        _pitSent
+                            ? 'Sent to Pit Scouting'
+                            : 'Send to Pit Scouting',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                Row(
               children: [
                 Expanded(
                   child: SizedBox(
@@ -1545,6 +1613,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
                       ),
                     ),
                   ),
+                ),
+              ],
                 ),
               ],
             ),
@@ -2319,7 +2389,7 @@ class ScouterShell extends StatelessWidget {
             label: 'Schedule',
             builder: (_) => WithCurrentEvent(
               builder: (_, competition) =>
-                  schedule.MatchSchedulePage(competition: competition),
+                  ScheduleSection(competition: competition),
             ),
           ),
           ShellDestination(

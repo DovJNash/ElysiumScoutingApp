@@ -18,8 +18,8 @@ void main() {
     expect(he('All Submitted Forms (12)'), 'כל הטפסים שנשלחו (12)');
     expect(he('Match 4 • Team 1937'), 'משחק 4 • קבוצה 1937');
     expect(he('Super Scouting • Team 1690'), 'סופר סקאוטינג • קבוצה 1690');
-    expect(he('Pit scouting • Team 1574'), 'סקאוטינג פיט • קבוצה 1574');
-    expect(he('Pit Scouting • Team 1574'), 'סקאוטינג פיט • קבוצה 1574');
+    expect(he('Pit scouting • Team 1574'), 'פיט סקאוטינג • קבוצה 1574');
+    expect(he('Pit Scouting • Team 1574'), 'פיט סקאוטינג • קבוצה 1574');
     expect(he('Team 1937 • latest report'), 'קבוצה 1937 • הדוח האחרון');
   });
 

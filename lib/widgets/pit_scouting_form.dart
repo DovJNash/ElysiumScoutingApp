@@ -34,6 +34,12 @@ class PitScoutingForm extends StatefulWidget {
   final PitScoutingEntry? review;
   final bool canEdit;
 
+  /// V1.5 pit visit after "Send to Pit Scouting": the match it is about
+  /// (e.g. 'Qualification 12') and a short tag for it ('qm1-12'). The form
+  /// then also asks what malfunctioned on the robot in that match.
+  final String? visitMatch;
+  final String visitTag;
+
   const PitScoutingForm({
     super.key,
     required this.competition,
@@ -42,6 +48,8 @@ class PitScoutingForm extends StatefulWidget {
     required this.onSubmitted,
     this.review,
     this.canEdit = false,
+    this.visitMatch,
+    this.visitTag = '',
   });
 
   /// Opens [entry] in the pit form layout.
@@ -82,7 +90,12 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
           field.kind == PitFieldKind.paragraph ||
           field.kind == PitFieldKind.number)
         field.key: TextEditingController(),
+    PitScoutingV5Config.malfunctionKey: TextEditingController(),
   };
+
+  /// The match of a pit visit ('' for a regular pit form).
+  String get _visitMatch =>
+      widget.visitMatch ?? _choices[PitScoutingV5Config.visitMatchKey] ?? '';
 
   /// Choice and toggle questions (a choice is its name, several choices are
   /// joined with ", ", a toggle is Yes / No).
@@ -164,7 +177,25 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
         // Every question is optional: one that was skipped stays empty.
         ..._choices,
         for (final entry in _controllers.entries) entry.key: entry.value.text,
+        if (_visitMatch.isNotEmpty)
+          PitScoutingV5Config.visitMatchKey: _visitMatch,
       };
+
+  /// "What malfunctioned on the robot during Qualification 12?"
+  Widget _malfunctionField() {
+    final match = LocaleService.instance.text(_visitMatch);
+    return AutoDirectionTextField(
+      controller: _controllers[PitScoutingV5Config.malfunctionKey]!,
+      minLines: 3,
+      maxLines: 10,
+      decoration: InputDecoration(
+        labelText: LocaleService.instance.isHebrew
+            ? 'מה התקלקל ברובוט ב$match?'
+            : 'What malfunctioned on the robot during $match?',
+        alignLabelWithHint: true,
+      ),
+    );
+  }
 
   List<String> _picked(String key) {
     final value = _choices[key] ?? '';
@@ -215,6 +246,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
         competition: widget.competition.id,
         teamNum: widget.team.number,
         scouterId: user.id,
+        visit: widget.visitTag,
       ),
       competition: widget.competition.id,
       scouterId: user.id,
@@ -276,6 +308,12 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (_visitMatch.isNotEmpty)
+                Padding(
+                  key: const ValueKey('pit-malfunction'),
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: _malfunctionField(),
+                ),
               for (final field in PitScoutingV5Config.fields)
                 if (FormSettingsService.instance.showsPit(field) &&
                     PitScoutingEntry.isAsked(field, _answers()))
@@ -360,6 +398,12 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_visitMatch.isNotEmpty)
+                          Padding(
+                            key: const ValueKey('pit-malfunction'),
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: _malfunctionField(),
+                          ),
                         for (final field in PitScoutingV5Config.fields)
                           // Everything that was asked, even a question the
                           // team removed later.

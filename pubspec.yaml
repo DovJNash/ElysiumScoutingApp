@@ -1,7 +1,7 @@
 name: frc_scouting_app
 description: Offline-first FRC scouting, strategy and lead analytics for Elysium 1937.
 publish_to: 'none'
-version: 1.4.7+16
+version: 1.5.0+17
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -35,6 +35,7 @@ flutter:
   assets:
     - assets/competitions.json
     - assets/offline/
+    - assets/offline/avatars/
     - assets/images/
 
   # Rubik (SIL Open Font License, assets/fonts/rubik/OFL.txt): Hebrew + Latin.
