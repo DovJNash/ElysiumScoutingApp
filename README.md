@@ -81,7 +81,19 @@ or FTC.
   saved in `assets/ftc_israel_teams.json`. A team that is not listed types its number;
   the app looks it up on The Orange Alliance and signs up with the number anyway.
 - **Roles:** Scouter and Leader. Both need their team's code (`ftc_team_codes`).
-- **Home:** coming soon. Match scouting, pit scouting and Super Scouting are on their way.
+- **Home (V2.1):** the same tabs as FRC. Leader: Data, Scout, Forms, Scout Ratings,
+  Schedule. Scouter: Scout, Schedule, My forms. The tabs built on the forms say
+  "Coming soon" until the FTC forms (match, pit and Super Scouting) are ready.
+- **Events and schedule:** the Israeli FTC events, their teams, matches and rankings,
+  from The Orange Alliance through `toa-proxy`. TOA's playoff matches list scores
+  only, not the teams.
+- **Leader tools:** the Scouter and Leader codes, team members, assignments,
+  auto-assign and clearing assignments, like FRC (FTC's own copies of the functions,
+  `ftc_leader_*`, and the `ftc_match_assignments` table).
+- **Offline:** like FRC. Everything loaded is kept on the device, and
+  `assets/offline/toa_snapshot.json` has every Israeli FTC event of both seasons
+  (teams, matches, rankings) and the uploaded team logos, for a phone that was never
+  online. Build it again before a release: `python -I tool/ftc_offline_snapshot.py`.
 - **Team logos:** FTC has no team logos online, so a Leader uploads one (account
   menu > Team logo). Teams without one show their number.
 
@@ -202,6 +214,7 @@ The app checks `version.json` on the website. When a newer version is published 
 1. Change `version:` in `pubspec.yaml` and `Elysium.version` in
    `lib/theme/elysium_theme.dart`.
 2. If `supabase_setup.sql` changed, run the new part on the database first.
+   Update the FTC offline data: `python -I tool/ftc_offline_snapshot.py`.
 3. `flutter test`, then build Android, Windows and the website.
 4. Create a GitHub release with the APK, the Windows zip and the website zip.
 5. Deploy the website (`tool/deploy_web.ps1`).

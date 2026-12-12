@@ -1348,7 +1348,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: theme.brightness == Brightness.dark
-            ? Elysium.darkRaised
+            ? Elysium.darkRaisedNow
             : Elysium.surface2,
         borderRadius: BorderRadius.circular(Elysium.radius),
       ),
@@ -1648,7 +1648,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           label: Text(o),
           selected: selected,
           selectedColor: theme.colorScheme.primary,
-          backgroundColor: dark ? Elysium.darkRaised : Elysium.surface2,
+          backgroundColor: dark ? Elysium.darkRaisedNow : Elysium.surface2,
           showCheckmark: false,
           side: BorderSide(
             color: selected

@@ -46,6 +46,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
   String _kind = MatchAssignment.scouting;
   int _year = CurrentEvent.instance.year;
   bool _savingCodes = false;
+  bool _showPassword = false;
   bool _loadingMembers = true;
   bool _loadingEvents = false;
   bool _loadingMatches = false;
@@ -326,14 +327,17 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
     }
   }
 
+  /// FTC (V2.1): no Strategy role, and no forms to customize yet.
+  bool get _ftc => AuthService.instance.currentUser?.isFtc ?? false;
+
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 3,
+        length: _ftc ? 2 : 3,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Leader tools'),
             actions: const [HomeButton()],
-            bottom: const TabBar(
+            bottom: TabBar(
               // The selected tab stays readable on the blue bar.
               labelColor: Colors.white,
               unselectedLabelColor: Colors.white70,
@@ -341,22 +345,26 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
               labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               unselectedLabelStyle: TextStyle(fontSize: 12),
               tabs: [
-                Tab(icon: Icon(Icons.key_rounded), child: Text('Access codes')),
-                Tab(
+                const Tab(
+                  icon: Icon(Icons.key_rounded),
+                  child: Text('Access codes'),
+                ),
+                const Tab(
                   icon: Icon(Icons.assignment_ind_rounded),
                   child: Text('Assignments'),
                 ),
-                Tab(
-                  icon: Icon(Icons.tune_rounded),
-                  child: Text('Form Customization'),
-                ),
+                if (!_ftc)
+                  const Tab(
+                    icon: Icon(Icons.tune_rounded),
+                    child: Text('Form Customization'),
+                  ),
               ],
             ),
           ),
           body: TabBarView(children: [
             _accessCodes(),
             _assignments(),
-            const FormCustomizationView(),
+            if (!_ftc) const FormCustomizationView(),
           ]),
         ),
       );
@@ -371,43 +379,61 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Update ${leader.teamName} (${leader.teamNumber}) role codes.',
+              material.Text(
+                '${LocaleService.instance.text('Access codes of team')} '
+                '\u2068${leader.teamNumber} ${leader.teamName}\u2069',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _password,
-                obscureText: true,
+                obscureText: !_showPassword,
                 decoration: InputDecoration(
                   labelText: LocaleService.instance.text('Current password'),
+                  suffixIcon: IconButton(
+                    tooltip: LocaleService.instance.text(
+                      _showPassword ? 'Hide password' : 'Show password',
+                    ),
+                    onPressed: () =>
+                        setState(() => _showPassword = !_showPassword),
+                    icon: Icon(
+                      _showPassword
+                          ? Icons.visibility_off_rounded
+                          : Icons.visibility_rounded,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'Leave a code empty to keep it. Scouters can only sign up once the Scouter code is set.',
-                style: TextStyle(color: Elysium.muted),
+                style: TextStyle(color: Elysium.mutedOf(context)),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _scouterCode,
-                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
                 decoration: InputDecoration(
                   labelText: LocaleService.instance.text('New Scouter code'),
                 ),
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _strategyCode,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: LocaleService.instance.text('New Strategy code'),
+              if (!_ftc) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _strategyCode,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: InputDecoration(
+                    labelText: LocaleService.instance.text('New Strategy code'),
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 10),
               TextField(
                 controller: _leaderCode,
-                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
                 decoration: InputDecoration(
                     labelText: LocaleService.instance.text('New Leader code')),
               ),
@@ -448,7 +474,10 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
                 .map(
                   (member) => DropdownMenuItem(
                     value: member,
-                    child: Text('${member.name} • ${member.role}'),
+                    child: material.Text(
+                      '${member.name} • '
+                      '${LocaleService.instance.text(member.role)}',
+                    ),
                   ),
                 )
                 .toList(),
@@ -460,14 +489,17 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
         const SizedBox(height: 10),
         Row(
           children: [
-            const Text('Year'),
+            Text(_ftc ? 'Season' : 'Year'),
             const SizedBox(width: 12),
             DropdownButton<int>(
               value: _year,
               items: CompetitionRepository.seasons
                   .map(
-                    (year) =>
-                        DropdownMenuItem(value: year, child: Text('$year')),
+                    (year) => DropdownMenuItem(
+                      value: year,
+                      // FTC seasons span two years: 2027 is "2026/27".
+                      child: Text(_ftc ? '${year - 1}/${year % 100}' : '$year'),
+                    ),
                   )
                   .toList(),
               onChanged: (year) {
@@ -510,7 +542,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
         else if (_event == null)
           const Padding(
             padding: EdgeInsets.all(16),
-            child: Text('No Israeli TBA events are available for this year.'),
+            child: Text('No events are available for this season yet.'),
           )
         else if (_matches.isEmpty)
           const Padding(
@@ -664,7 +696,8 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
   /// "1937 · 2+1": the robot and how many people (all teams) scout it in
   /// [match]: match scouts + Super Scouts.
   String _chipLabel(TbaMatch match, int team) {
-    final key = '${MatchAssignment.matchKeyOf(match.matchLevel, match.setNumber, match.matchNumber)}_$team';
+    final key =
+        '${MatchAssignment.matchKeyOf(match.matchLevel, match.setNumber, match.matchNumber)}_$team';
     final (scouts, supers) = _robotCounts[key] ?? (0, 0);
     if (scouts == 0 && supers == 0) return '$team';
     return supers == 0

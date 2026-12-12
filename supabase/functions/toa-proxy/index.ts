@@ -1,5 +1,6 @@
-// The Orange Alliance (FTC data, https://theorangealliance.org) for V2.0:
-// Israeli FTC teams and events for FTC sign-up. The TOA key stays on the
+// The Orange Alliance (FTC data, https://theorangealliance.org):
+// Israeli FTC teams and events (V2.0), and since V2.1 an event's teams,
+// matches and rankings for the schedule. The TOA key stays on the
 // server (secret TOA_API_KEY); the app only sends which list it wants.
 
 const corsHeaders = {
@@ -15,9 +16,18 @@ const corsHeaders = {
 //   team:   one team by number                 -> /team/13452
 //   events: a region's events of a season      -> /event?season_key=2627&region_key=ISR
 //   seasons: the list of seasons               -> /seasons
+//   event_teams:    an event's teams           -> /event/2627-ISR-CMP/teams
+//   event_matches:  an event's matches         -> /event/2627-ISR-CMP/matches
+//   event_rankings: an event's rankings        -> /event/2627-ISR-CMP/rankings
 const region = /^[A-Z]{2,6}$/;
 const season = /^\d{4}$/;
 const teamNumber = /^[1-9]\d{0,5}$/;
+const eventKey = /^\d{4}-[A-Z]{2,6}-[A-Z0-9]{1,12}$/;
+const eventParts: Record<string, string> = {
+  event_teams: "teams",
+  event_matches: "matches",
+  event_rankings: "rankings",
+};
 
 function toaPath(body: Record<string, unknown>): string | null {
   switch (body.kind) {
@@ -38,13 +48,21 @@ function toaPath(body: Record<string, unknown>): string | null {
     }
     case "seasons":
       return "/seasons";
+    case "event_teams":
+    case "event_matches":
+    case "event_rankings": {
+      const e = String(body.event ?? "");
+      return eventKey.test(e) ? `/event/${e}/${eventParts[String(body.kind)]}` : null;
+    }
     default:
       return null;
   }
 }
 
 // Team and event lists change rarely: one TOA request per 10 minutes.
+// Matches and rankings change during an event: once a minute.
 const cacheMs = 600_000;
+const liveCacheMs = 60_000;
 const cache = new Map<string, { at: number; status: number; body: string }>();
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -76,7 +94,8 @@ Deno.serve(async (request: Request) => {
   }
 
   const cached = cache.get(path);
-  if (cached && Date.now() - cached.at < cacheMs) {
+  const maxAge = /\/(matches|rankings)$/.test(path) ? liveCacheMs : cacheMs;
+  if (cached && Date.now() - cached.at < maxAge) {
     return new Response(cached.body, {
       status: cached.status,
       headers: corsHeaders,
@@ -84,15 +103,26 @@ Deno.serve(async (request: Request) => {
   }
 
   try {
-    const response = await fetch(`https://theorangealliance.org/api${path}`, {
-      headers: {
-        "X-TOA-Key": apiKey,
-        "X-Application-Origin": "elysium1937.scouting.app",
-        "Content-Type": "application/json",
-      },
-    });
+    const ask = () =>
+      fetch(`https://theorangealliance.org/api${path}`, {
+        headers: {
+          "X-TOA-Key": apiKey,
+          "X-Application-Origin": "elysium1937.scouting.app",
+          "Content-Type": "application/json",
+        },
+      });
+    let response = await ask();
+    // TOA limits how fast it may be asked: wait a moment and try once more.
+    if (response.status === 429) {
+      await response.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      response = await ask();
+    }
     const text = await response.text();
-    cache.set(path, { at: Date.now(), status: response.status, body: text });
+    // Only answers are kept, never a refusal or an error.
+    if (response.ok) {
+      cache.set(path, { at: Date.now(), status: response.status, body: text });
+    }
     return new Response(text, { status: response.status, headers: corsHeaders });
   } catch {
     return jsonResponse({ error: "TOA request failed" }, 502);

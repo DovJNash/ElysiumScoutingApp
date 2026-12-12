@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
+import '../services/auth_service.dart';
 import '../services/tba_service.dart';
 
 class TeamInfo {
@@ -102,11 +103,12 @@ class CompetitionRepository {
 
   /// Whether [id] is a Leader-made competition (not a TBA event). Only
   /// knows the competitions loaded so far; see [customCompetitions].
-  static bool isCustom(String id) => _custom.any((c) => c.id == id);
+  static bool isCustom(String id) => !_ftc && _custom.any((c) => c.id == id);
 
   /// The Leader-made competitions (refreshed from Supabase at most every few
   /// minutes, or read from the device cache when offline).
   static Future<List<CompetitionInfo>> customCompetitions() async {
+    if (_ftc) return const [];
     try {
       await _refreshCustom();
     } catch (_) {}
@@ -373,8 +375,8 @@ class CompetitionRepository {
         );
       }),
     );
-    _baseCache[year] = competitions;
-    _fetchedAt[year] = DateTime.now();
+    _baseCache[_cacheKey(year)] = competitions;
+    _fetchedAt[_cacheKey(year)] = DateTime.now();
     return competitions;
   }
 
@@ -383,6 +385,8 @@ class CompetitionRepository {
     int year = 2027,
   }) async {
     final base = await _loadBase(year: year);
+    // V2.1: FTC has the TOA events only (Leader-made competitions are FRC's).
+    if (_ftc) return base;
     try {
       await _refreshCustom();
     } catch (_) {}
@@ -391,8 +395,8 @@ class CompetitionRepository {
   }
 
   static Future<List<CompetitionInfo>> _loadBase({int year = 2027}) async {
-    final fetchedAt = _fetchedAt[year];
-    final cached = _baseCache[year];
+    final fetchedAt = _fetchedAt[_cacheKey(year)];
+    final cached = _baseCache[_cacheKey(year)];
     if (fetchedAt != null &&
         cached != null &&
         cached.isNotEmpty &&
@@ -408,14 +412,19 @@ class CompetitionRepository {
 
     if (events.isNotEmpty) return _fromTbaEvents(events, year: year);
     if (cached != null && cached.isNotEmpty) return cached;
-    if (year != 2027) return [];
+    if (year != 2027 || _ftc) return [];
     final jsonString = await rootBundle.loadString('assets/competitions.json');
     final decoded = json.decode(jsonString) as Map<String, dynamic>;
     final list = decoded['competitions'] as List<dynamic>;
     final fallback = list
         .map((c) => CompetitionInfo.fromJson(c as Map<String, dynamic>))
         .toList();
-    _baseCache[year] = fallback;
+    _baseCache[_cacheKey(year)] = fallback;
     return fallback;
   }
+
+  static bool get _ftc => AuthService.instance.currentUser?.isFtc ?? false;
+
+  /// FRC and FTC lists of a season are kept apart (FTC under -year).
+  static int _cacheKey(int year) => _ftc ? -year : year;
 }

@@ -6,17 +6,20 @@ import 'dart:async';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/user_model.dart';
-import '../services/ftc_logo_service.dart';
-import '../services/app_settings_service.dart';
 import '../services/auth_service.dart';
+import '../services/ftc_logo_service.dart';
 import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
+import '../widgets/assignments_overview.dart';
+import '../widgets/event_bar.dart';
 import '../widgets/ftc_team_badge.dart';
 import '../widgets/localized_text.dart';
-import '../widgets/profile_page.dart';
+import '../widgets/role_shell.dart';
 
-/// FTC home (V2.0): FTC scouting is coming soon. Shows the account and the
-/// forms that are on their way.
+/// FTC home (V2.1): the same shell and tabs as FRC's Leader and Scouter
+/// screens. The schedule, events, assignments and Leader tools work like
+/// FRC's; the tabs built on the scouting forms say "Coming soon" until the
+/// FTC forms are ready.
 class FtcHomeScreen extends StatefulWidget {
   const FtcHomeScreen({super.key});
 
@@ -39,6 +42,92 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final leader = AuthService.instance.currentUser?.role == UserRole.leader;
+    return RoleShell(
+      destinations: leader ? _leaderTabs : _scouterTabs,
+    );
+  }
+
+  static Widget _schedule(BuildContext _) => WithCurrentEvent(
+        builder: (_, competition) => ScheduleSection(competition: competition),
+      );
+
+  // The same tabs, in the same order, as FRC's Leader screen.
+  static final _leaderTabs = [
+    ShellDestination(
+      icon: Icons.bar_chart_outlined,
+      selectedIcon: Icons.bar_chart_rounded,
+      label: 'Data',
+      builder: (_) => const FtcComingSoonPage(
+        message: 'The data from your team\'s forms will show here.',
+      ),
+    ),
+    ShellDestination(
+      icon: Icons.sports_score_outlined,
+      selectedIcon: Icons.sports_score_rounded,
+      label: 'Scout',
+      builder: (_) => const FtcComingSoonPage(showForms: true),
+    ),
+    ShellDestination(
+      icon: Icons.folder_open_outlined,
+      selectedIcon: Icons.folder_open_rounded,
+      label: 'Forms',
+      builder: (_) => const FtcComingSoonPage(
+        message: 'Your team\'s submitted forms will show here.',
+      ),
+    ),
+    ShellDestination(
+      icon: Icons.leaderboard_outlined,
+      selectedIcon: Icons.leaderboard_rounded,
+      label: 'Scout Ratings',
+      builder: (_) => const FtcComingSoonPage(
+        message: 'Scouter ratings are worked out from the forms, so they '
+            'will show here once the forms are ready.',
+      ),
+    ),
+    const ShellDestination(
+      icon: Icons.calendar_month_outlined,
+      selectedIcon: Icons.calendar_month_rounded,
+      label: 'Schedule',
+      builder: _schedule,
+    ),
+  ];
+
+  // The same tabs as FRC's Scouter screen.
+  static final _scouterTabs = [
+    ShellDestination(
+      icon: Icons.sports_score_outlined,
+      selectedIcon: Icons.sports_score_rounded,
+      label: 'Scout',
+      builder: (_) => const FtcComingSoonPage(showForms: true),
+    ),
+    const ShellDestination(
+      icon: Icons.calendar_month_outlined,
+      selectedIcon: Icons.calendar_month_rounded,
+      label: 'Schedule',
+      builder: _schedule,
+    ),
+    ShellDestination(
+      icon: Icons.history_outlined,
+      selectedIcon: Icons.history_rounded,
+      label: 'My forms',
+      eventBar: false,
+      builder: (_) => const FtcComingSoonPage(
+        message: 'The forms you send will show here.',
+      ),
+    ),
+  ];
+}
+
+/// A tab whose FTC version waits for the FTC forms: "Coming soon", what will
+/// be here, and (on the Scout tab) the account and the forms on their way.
+class FtcComingSoonPage extends StatelessWidget {
+  final String? message;
+  final bool showForms;
+  const FtcComingSoonPage({super.key, this.message, this.showForms = false});
+
+  @override
+  Widget build(BuildContext context) {
     final user = AuthService.instance.currentUser;
     if (user == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
@@ -49,31 +138,27 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
         : (dark ? Elysium.ftcDarkPrimary : Elysium.ftcOrange);
     final t = LocaleService.instance.text;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const FtcLogo(size: 28, onDark: true),
-        actions: const [_AccountButton(), SizedBox(width: 4)],
-      ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-            children: [
-              Text(
-                'Coming soon',
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                ),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+          children: [
+            Text(
+              'Coming soon',
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
               ),
-              const SizedBox(height: 8),
-              Text(
-                'FTC scouting is on its way.',
-                style: TextStyle(fontSize: 15, color: muted),
-              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message ?? 'FTC scouting is on its way.',
+              style: TextStyle(fontSize: 15, color: muted),
+            ),
+            if (showForms) ...[
               const SizedBox(height: 14),
               Row(
                 children: [
@@ -93,8 +178,8 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
                             ),
                           ),
                           TextSpan(
-                            text: ', ${t('team')} ⁨${user.teamNumber} '
-                                '${user.teamName}⁩',
+                            text: ', ${t('team')} \u2068${user.teamNumber} '
+                                '${user.teamName}\u2069',
                           ),
                         ],
                       ),
@@ -105,9 +190,10 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
               const SizedBox(height: 12),
               Text(
                 user.role == UserRole.leader
-                    ? 'When the forms are ready, Leaders will run the '
-                        "team's scouting from here."
-                    : 'When the forms are ready, they will be filled in here.',
+                    ? 'Until then, the event, its schedule and the '
+                        "assignments already work. Members and access codes "
+                        'are in Leader tools (account menu).'
+                    : 'Until then, the event and its schedule already work.',
                 style: TextStyle(fontSize: 15, color: muted),
               ),
               const SizedBox(height: 26),
@@ -137,7 +223,7 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
                 const SizedBox(height: 8),
               ],
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -189,139 +275,8 @@ class ComingSoonTag extends StatelessWidget {
   }
 }
 
-class _AccountButton extends StatelessWidget {
-  const _AccountButton();
-
-  @override
-  Widget build(BuildContext context) {
-    final user = AuthService.instance.currentUser;
-    final name = user?.name.trim() ?? '';
-    return IconButton(
-      tooltip: LocaleService.instance.text('Account and settings'),
-      onPressed: () => _showAccountSheet(context),
-      icon: CircleAvatar(
-        radius: 15,
-        backgroundColor: Colors.white,
-        child: material.Text(
-          name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-          style: const TextStyle(
-            color: Elysium.ftcOrange,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The FTC account menu: profile (name, password, delete, Google), theme,
-/// language and log out.
-Future<void> _showAccountSheet(BuildContext context) {
-  final user = AuthService.instance.currentUser;
-  if (user == null) return Future.value();
-  return showModalBottomSheet(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (sheet) => ListenableBuilder(
-      listenable: Listenable.merge([
-        AppSettingsService.instance,
-        LocaleService.instance,
-      ]),
-      builder: (sheet, _) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ListTile(
-              title: material.Text(
-                user.name,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              subtitle: material.Text(
-                '${LocaleService.instance.text(user.role)} · FTC '
-                '⁨${user.teamNumber} ${user.teamName}⁩',
-              ),
-            ),
-            const Divider(),
-            ListTile(
-              title: const Text('Change name or password'),
-              subtitle: const Text('Also: Google sign-in, delete account'),
-              onTap: () {
-                Navigator.of(sheet).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const ProfilePage()),
-                );
-              },
-            ),
-            if (user.role == UserRole.leader) ...[
-              ListTile(
-                leading: FtcTeamBadge(teamNumber: user.teamNumber, size: 36),
-                title: const Text('Team logo'),
-                subtitle: const Text('Shown for your team in the FTC app'),
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  unawaited(_changeTeamLogo(context));
-                },
-              ),
-            ],
-            const Divider(),
-            SwitchListTile(
-              title: const Text('Dark mode'),
-              value: AppSettingsService.instance.isDarkMode,
-              onChanged: AppSettingsService.instance.setDarkMode,
-            ),
-            ListTile(
-              title: const Text('Language'),
-              trailing: SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 'he', label: material.Text('עברית')),
-                  ButtonSegment(value: 'en', label: material.Text('English')),
-                ],
-                selected: {LocaleService.instance.locale.languageCode},
-                onSelectionChanged: (s) =>
-                    LocaleService.instance.setLocale(Locale(s.first)),
-              ),
-            ),
-            const Divider(),
-            ListTile(
-              title: const Text(
-                'Log out',
-                style: TextStyle(color: Elysium.danger),
-              ),
-              onTap: () async {
-                Navigator.of(sheet).pop();
-                await AuthService.instance.logout();
-              },
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: material.Text(
-                '${LocaleService.instance.text('Version')} '
-                '⁦${Elysium.version}⁩',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Elysium.mutedOf(sheet),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 /// Leader: pick an image for the team logo, or remove the logo.
-Future<void> _changeTeamLogo(BuildContext context) async {
+Future<void> changeFtcTeamLogo(BuildContext context) async {
   final user = AuthService.instance.currentUser;
   if (user == null) return;
   final messenger = ScaffoldMessenger.of(context);

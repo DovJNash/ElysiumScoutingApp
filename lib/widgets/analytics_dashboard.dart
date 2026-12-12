@@ -552,7 +552,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
 
   Color _tableHeaderColor(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? Elysium.darkRaised
+          ? Elysium.darkRaisedNow
           : Elysium.surface2;
 
   /// 0.42 -> "42%".

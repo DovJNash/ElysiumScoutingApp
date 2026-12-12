@@ -27,7 +27,7 @@ class PitMapView extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final colors = _MapColors(
-      pit: dark ? Elysium.darkRaised : Colors.white,
+      pit: dark ? Elysium.darkRaisedNow : Colors.white,
       pitBorder: Elysium.mutedOf(context),
       done: Elysium.success.withValues(alpha: dark ? 0.45 : 0.25),
       text: theme.colorScheme.onSurface,

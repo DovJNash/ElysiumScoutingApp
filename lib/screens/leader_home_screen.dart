@@ -227,7 +227,7 @@ class _RankingsTab extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
-                                  color: dark ? Elysium.darkText : Elysium.text,
+                                  color: dark ? Elysium.darkTextNow : Elysium.text,
                                   fontFeatures: const [
                                     FontFeature.tabularFigures(),
                                   ],
@@ -354,7 +354,7 @@ class _OverallRankingsTabState extends State<_OverallRankingsTab> {
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: dark ? Elysium.darkText : Elysium.text,
+                              color: dark ? Elysium.darkTextNow : Elysium.text,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],

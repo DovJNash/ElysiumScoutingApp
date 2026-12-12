@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_service.dart';
+import 'toa_service.dart' show FtcOfflineBundle;
 
 /// FTC team logos (V2.0). TOA has no logos, so a team's Leader uploads one.
 /// They are kept on the device too, so they show offline.
@@ -32,8 +33,12 @@ class FtcLogoService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_prefsKey);
-      if (raw == null) return;
-      _logos = decodeAll(Map<String, dynamic>.from(json.decode(raw) as Map));
+      // Never online on this device yet: the logos bundled in the app (V2.1).
+      final encoded = raw == null
+          ? await FtcOfflineBundle.logos()
+          : Map<String, dynamic>.from(json.decode(raw) as Map);
+      if (encoded.isEmpty) return;
+      _logos = decodeAll(encoded);
       notifyListeners();
     } catch (_) {}
   }

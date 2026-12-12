@@ -3,9 +3,11 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:cached_network_image/cached_network_image.dart';
 
 import '../models/team_model.dart';
+import '../services/auth_service.dart';
 import '../services/tba_service.dart';
 import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
+import 'ftc_team_badge.dart';
 import 'localized_text.dart';
 
 class TeamLogo extends StatelessWidget {
@@ -36,6 +38,10 @@ class TeamLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // FTC (V2.1): the logo the team's Leader uploaded, or the number.
+    if (AuthService.instance.currentUser?.isFtc ?? false) {
+      return FtcTeamBadge(teamNumber: team.number, size: size);
+    }
     final dark = Theme.of(context).brightness == Brightness.dark;
     final fallback = Center(
       child: Text(
@@ -80,9 +86,9 @@ class TeamLogo extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: dark ? Elysium.darkRaised : Elysium.surface2,
+          color: dark ? Elysium.darkRaisedNow : Elysium.surface2,
           border: Border.all(
-            color: dark ? Elysium.darkBorder : Elysium.border,
+            color: dark ? Elysium.darkBorderNow : Elysium.border,
           ),
           borderRadius: BorderRadius.circular(4),
         ),
@@ -190,10 +196,9 @@ class _TeamPickerState extends State<TeamPicker> {
   }
 
   Future<void> _loadDistrict() async {
-    final year =
-        int.tryParse(RegExp(r'^\d{4}').stringMatch(widget.competition.id) ??
-                '') ??
-            CompetitionRepository.seasons.last;
+    final year = int.tryParse(
+            RegExp(r'^\d{4}').stringMatch(widget.competition.id) ?? '') ??
+        CompetitionRepository.seasons.last;
     // This season's district teams, and next season's (new teams already
     // play at off-season events).
     final teams = <TbaTeam>[];

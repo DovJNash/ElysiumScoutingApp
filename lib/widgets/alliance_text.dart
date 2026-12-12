@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
 
 /// "1937 2 3  vs  4 5 6" with the red and blue alliances in their colors.
@@ -26,6 +27,14 @@ class AllianceText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    // No robots known (e.g. FTC playoffs, where TOA lists only the scores):
+    // say so instead of a lone "vs".
+    if (red.isEmpty && blue.isEmpty) {
+      return Text(
+        LocaleService.instance.text('Teams not listed'),
+        style: TextStyle(fontSize: 13, color: Elysium.mutedOf(context)),
+      );
+    }
     List<InlineSpan> side(List<int> teams, Color color) => [
           for (var i = 0; i < teams.length; i++) ...[
             if (i > 0) const TextSpan(text: '  '),

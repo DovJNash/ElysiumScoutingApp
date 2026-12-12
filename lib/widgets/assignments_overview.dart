@@ -150,7 +150,7 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview> {
         .toList()
       ..sort(_compare);
     try {
-      final account = await AuthService.instance.credentials();
+      final account = await AuthService.instance.teamCredentials();
       if (account == null) {
         throw StateError('Your sign-in has expired. Log out and log in again.');
       }
@@ -204,7 +204,9 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview> {
   ) async {
     try {
       return await Supabase.instance.client.rpc(
-        'team_assignment_overview',
+        (AuthService.instance.currentUser?.isFtc ?? false)
+            ? 'ftc_team_assignment_overview'
+            : 'team_assignment_overview',
         params: {
           'p_user_id': account.userId,
           'p_password': account.password,
@@ -246,7 +248,8 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview> {
       const ['pm', 'qm', 'ef', 'qf', 'sf', 'f'].indexOf(level);
 
   static int _compare(TbaMatch a, TbaMatch b) {
-    final level = _levelOrder(a.matchLevel).compareTo(_levelOrder(b.matchLevel));
+    final level =
+        _levelOrder(a.matchLevel).compareTo(_levelOrder(b.matchLevel));
     if (level != 0) return level;
     final set = a.setNumber.compareTo(b.setNumber);
     return set != 0 ? set : a.matchNumber.compareTo(b.matchNumber);
@@ -338,7 +341,10 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview> {
   /// The rows of the chosen team (all of them: every team).
   List<OverviewRow> get _shown => _teamFilter == 0
       ? _rows
-      : [for (final r in _rows) if (r.scoutTeam == _teamFilter) r];
+      : [
+          for (final r in _rows)
+            if (r.scoutTeam == _teamFilter) r
+        ];
 
   Widget _personView(List<TbaMatch> matches, List<OverviewRow> rows) {
     final people = <String, OverviewRow>{};
@@ -359,7 +365,8 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview> {
             : a.personName.toLowerCase().compareTo(b.personName.toLowerCase());
       });
     final members = [
-      for (final r in sorted) TeamMember(id: r.personId, name: _name(r), role: ''),
+      for (final r in sorted)
+        TeamMember(id: r.personId, name: _name(r), role: ''),
     ];
     return ElysiumCard(
       padding: const EdgeInsets.all(14),
@@ -418,7 +425,8 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            fullMatchTitle(match.matchLevel, match.setNumber, match.matchNumber),
+            fullMatchTitle(
+                match.matchLevel, match.setNumber, match.matchNumber),
             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
           ),
           const SizedBox(height: 6),

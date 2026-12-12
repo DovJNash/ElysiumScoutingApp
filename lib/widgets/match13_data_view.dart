@@ -136,7 +136,7 @@ class _Match13DataViewState extends State<Match13DataView> {
                 dataRowMinHeight: 40,
                 dataRowMaxHeight: 44,
                 headingRowColor: WidgetStatePropertyAll(
-                  dark ? Elysium.darkRaised : Elysium.surface2,
+                  dark ? Elysium.darkRaisedNow : Elysium.surface2,
                 ),
                 columns: [
                   column('#'),

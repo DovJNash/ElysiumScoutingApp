@@ -146,6 +146,7 @@ class _EventPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = AuthService.instance.currentUser;
     final isLeader = user?.role == UserRole.leader;
+    final ftc = user?.isFtc ?? false;
     final theme = Theme.of(context);
     return ListenableBuilder(
       listenable: CurrentEvent.instance,
@@ -164,7 +165,11 @@ class _EventPicker extends StatelessWidget {
             SegmentedButton<int>(
               segments: [
                 for (final year in CompetitionRepository.seasons)
-                  ButtonSegment(value: year, label: Text('$year')),
+                  ButtonSegment(
+                    value: year,
+                    // FTC seasons span two years: 2027 is "2026/27".
+                    label: Text(ftc ? '${year - 1}/${year % 100}' : '$year'),
+                  ),
               ],
               selected: {events.year},
               showSelectedIcon: false,
@@ -209,9 +214,12 @@ class _EventPicker extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                       subtitle: Text(
-                        '${competition.teams.length} '
-                        '${LocaleService.instance.text('teams')}'
-                        '${CompetitionRepository.isCustom(competition.id) ? ' · ${LocaleService.instance.text('Made in the app')}' : ''}',
+                        competition.teams.isEmpty
+                            ? LocaleService.instance
+                                .text('Teams not published yet')
+                            : '${competition.teams.length} '
+                                '${LocaleService.instance.text('teams')}'
+                                '${CompetitionRepository.isCustom(competition.id) ? ' · ${LocaleService.instance.text('Made in the app')}' : ''}',
                       ),
                       trailing: isLeader &&
                               user != null &&
@@ -261,7 +269,8 @@ class _EventPicker extends StatelessWidget {
                     ),
                   ),
                 ),
-            if (isLeader) ...[
+            // Leader-made competitions are FRC's (FTC events come from TOA).
+            if (isLeader && !ftc) ...[
               const SizedBox(height: 8),
               TextButton.icon(
                 onPressed: () {

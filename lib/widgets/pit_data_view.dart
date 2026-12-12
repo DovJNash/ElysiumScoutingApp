@@ -275,7 +275,7 @@ class _PitDataViewState extends State<PitDataView> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: theme.brightness == Brightness.dark
-            ? Elysium.darkRaised
+            ? Elysium.darkRaisedNow
             : Elysium.surface2,
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: theme.dividerColor),

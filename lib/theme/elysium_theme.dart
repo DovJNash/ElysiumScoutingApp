@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
+import '../services/program_theme.dart';
 import '../widgets/localized_text.dart';
 
 extension ColorAlpha on Color {
@@ -41,6 +42,15 @@ class Elysium {
   static const Color darkText = Color(0xFFEAF2FF);
   static const Color darkMuted = Color(0xFFA6C0E6);
 
+  /// The dark-mode colours of the program in use (V2.1): FRC's navy, or
+  /// BTJ black for FTC. For widgets that pick a dark colour themselves.
+  static bool get _ftcNow => ProgramTheme.instance.isFtc;
+  static Color get darkSurfaceNow => _ftcNow ? ftcDarkSurface : darkSurface;
+  static Color get darkRaisedNow => _ftcNow ? ftcDarkRaised : darkRaised;
+  static Color get darkBorderNow => _ftcNow ? ftcDarkBorder : darkBorder;
+  static Color get darkTextNow => _ftcNow ? ftcDarkText : darkText;
+  static Color get darkMutedNow => _ftcNow ? ftcDarkMuted : darkMuted;
+
   /// The top bar in dark mode: the Elysium logo blue, as in light mode.
   static const Color darkBar = primary;
   static const Color darkPrimary = Color(0xFF4C9EFF);
@@ -75,7 +85,7 @@ class Elysium {
   static const double radius = 4;
 
   /// Shown in the account menu and on the welcome screen.
-  static const String version = '2.0.0';
+  static const String version = '2.1.0';
 
   static const String iconAsset = 'assets/images/elysium_icon.png';
   static const String iconWhiteAsset = 'assets/images/elysium_icon_white.png';
@@ -688,12 +698,12 @@ class ElysiumCard extends StatelessWidget {
       margin: margin,
       elevation: 0,
       clipBehavior: Clip.antiAlias,
-      color: color ?? (dark ? Elysium.darkSurface : Elysium.surface),
+      color: color ?? (dark ? Elysium.darkSurfaceNow : Elysium.surface),
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Elysium.radius),
         side: BorderSide(
-          color: borderColor ?? (dark ? Elysium.darkBorder : Elysium.border),
+          color: borderColor ?? (dark ? Elysium.darkBorderNow : Elysium.border),
         ),
       ),
       child: padding == null ? child : Padding(padding: padding!, child: child),
@@ -719,7 +729,7 @@ class SectionTitle extends StatelessWidget {
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w700,
-            color: dark ? Elysium.darkText : Elysium.text,
+            color: dark ? Elysium.darkTextNow : Elysium.text,
           ),
         ),
         if (subtitle != null) ...[
@@ -728,7 +738,7 @@ class SectionTitle extends StatelessWidget {
             subtitle!,
             style: TextStyle(
               fontSize: 12.5,
-              color: dark ? Elysium.darkMuted : Elysium.muted,
+              color: dark ? Elysium.darkMutedNow : Elysium.muted,
             ),
           ),
         ],

@@ -79,7 +79,7 @@ class ResponsiveCounterPad extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final controlSurface = dark ? Elysium.darkRaised : Elysium.surface2;
+    final controlSurface = dark ? Elysium.darkRaisedNow : Elysium.surface2;
     return ElysiumCard(
       padding: const EdgeInsets.all(14),
       child: Column(

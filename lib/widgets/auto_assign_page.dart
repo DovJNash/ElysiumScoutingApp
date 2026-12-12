@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
+import '../services/auth_service.dart';
 import '../services/auto_assign.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
@@ -29,6 +30,9 @@ class AutoAssignPage extends StatefulWidget {
 }
 
 class _AutoAssignPageState extends State<AutoAssignPage> {
+  /// FTC (V2.1): 4 robots a match, and Super Scouting only for Leaders.
+  bool get _ftc => AuthService.instance.currentUser?.isFtc ?? false;
+
   late int _from;
   late int _to;
   late final Set<String> _present = {for (final m in widget.members) m.id};
@@ -81,8 +85,7 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
       _plan = AutoAssign.plan(
         competitionId: widget.event.key,
         matches: widget.matches.sublist(_from, _to + 1),
-        members:
-            widget.members.where((m) => _present.contains(m.id)).toList(),
+        members: widget.members.where((m) => _present.contains(m.id)).toList(),
         existing: existing,
         shiftLength: _shifts ? _shiftLength : null,
         breakLength: _breakLength,
@@ -180,7 +183,8 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
     final t = LocaleService.instance.text;
     DropdownMenuItem<int> item(int i) => DropdownMenuItem(
           value: i,
-          child: material.Text(t(matches[i].title), overflow: TextOverflow.ellipsis),
+          child: material.Text(t(matches[i].title),
+              overflow: TextOverflow.ellipsis),
         );
     final plan = _plan;
     return Scaffold(
@@ -193,7 +197,9 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Super Scouting goes to Strategy members and Leaders. They can also be match scouts.',
+            _ftc
+                ? 'Super Scouting goes to Leaders. They can also be match scouts.'
+                : 'Super Scouting goes to Strategy members and Leaders. They can also be match scouts.',
             style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13),
           ),
           const SizedBox(height: 16),
@@ -249,7 +255,8 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
                 Expanded(
                   child: DropdownButtonFormField<int>(
                     initialValue: _shiftLength,
-                    decoration: InputDecoration(labelText: t('Matches in a row')),
+                    decoration:
+                        InputDecoration(labelText: t('Matches in a row')),
                     items: [
                       for (final n in [3, 4, 5, 6])
                         DropdownMenuItem(value: n, child: material.Text('$n')),
@@ -303,12 +310,14 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(_error!, style: const TextStyle(color: Elysium.danger)),
+              child:
+                  Text(_error!, style: const TextStyle(color: Elysium.danger)),
             ),
           const SizedBox(height: 12),
           if (plan == null)
             FilledButton(
-              onPressed: _existing == null || _present.isEmpty ? null : _preview,
+              onPressed:
+                  _existing == null || _present.isEmpty ? null : _preview,
               child: Text(_existing == null ? 'Loading...' : 'Preview'),
             )
           else ...[
@@ -351,7 +360,9 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
                     ),
                   if (plan.matchesBelowMinimum > 0)
                     Text(
-                      'Not enough people for 1 + 1 on all 6 robots (12 people, 6 of them Strategy or Leaders). Here: $_presentCount people, $_presentSupers of them Strategy or Leaders.',
+                      _ftc
+                          ? 'Not enough people for 1 + 1 on all 4 robots (8 people, 4 of them Leaders). Here: $_presentCount people, $_presentSupers of them Leaders.'
+                          : 'Not enough people for 1 + 1 on all 6 robots (12 people, 6 of them Strategy or Leaders). Here: $_presentCount people, $_presentSupers of them Strategy or Leaders.',
                       style: TextStyle(
                         color: Elysium.mutedOf(context),
                         fontSize: 13,

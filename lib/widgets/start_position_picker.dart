@@ -98,7 +98,7 @@ class StartPositionPicker extends StatelessWidget {
                                     'Field image could not be loaded.',
                                     style: TextStyle(
                                       color: dark
-                                          ? Elysium.darkMuted
+                                          ? Elysium.darkMutedNow
                                           : Elysium.muted,
                                     ),
                                   ),
@@ -146,7 +146,7 @@ class StartPositionPicker extends StatelessWidget {
           Text(
             'Tap the area where the robot started the match.',
             style: TextStyle(
-              color: dark ? Elysium.darkMuted : Elysium.muted,
+              color: dark ? Elysium.darkMutedNow : Elysium.muted,
               fontSize: 12,
             ),
           ),

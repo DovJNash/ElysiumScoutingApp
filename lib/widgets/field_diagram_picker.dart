@@ -92,7 +92,7 @@ class FieldDiagramPicker extends StatelessWidget {
                   : 'Tap the robot starting location in the blue alliance zone.',
             ),
             style: TextStyle(
-              color: dark ? Elysium.darkMuted : Elysium.muted,
+              color: dark ? Elysium.darkMutedNow : Elysium.muted,
               fontSize: 12,
             ),
           ),

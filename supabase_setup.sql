@@ -2651,3 +2651,375 @@ revoke all on function public.ftc_set_team_logo(text, text, text) from public;
 revoke all on function public.ftc_team_logos() from public;
 grant execute on function public.ftc_set_team_logo(text, text, text) to anon, authenticated;
 grant execute on function public.ftc_team_logos() to anon, authenticated;
+-- ===================== V2.1 (FTC like FRC) =====================
+-- FTC's own copies of FRC's team members, codes and assignments functions:
+-- the same inputs and outputs, over FTC accounts only (Scouter and Leader).
+
+create table if not exists public.ftc_match_assignments (
+  id bigint generated always as identity primary key,
+  assigned_to text not null references public.ftc_users(id) on delete cascade,
+  competition_id text not null,
+  match_level text not null default 'qm',
+  set_number integer not null default 1,
+  match_number integer not null,
+  assigned_by text not null,
+  assigned_at timestamptz not null default now(),
+  team_number integer not null default 0,
+  kind text not null default 'scouting',
+  unique (assigned_to, competition_id, match_level, set_number, match_number)
+);
+create index if not exists ftc_match_assignments_competition
+  on public.ftc_match_assignments (competition_id);
+alter table public.ftc_match_assignments enable row level security;
+revoke all on public.ftc_match_assignments from anon, authenticated;
+
+create or replace function public.ftc_verified_user(p_user_id text, p_password text)
+returns public.ftc_users
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users%rowtype;
+begin
+  select * into v_user from public.ftc_users
+  where id = p_user_id and public.ftc_secret_ok(id, p_password);
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again'
+      using errcode = '28000';
+  end if;
+  return v_user;
+end;
+$$;
+
+create or replace function public.ftc_verified_leader(p_user_id text, p_password text, p_action text)
+returns public.ftc_users
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can %', p_action;
+  end if;
+  return v_user;
+end;
+$$;
+
+create or replace function public.ftc_leader_team_members(p_requester_id text, p_password text)
+returns table(user_id text, user_name text, user_role text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+begin
+  v_user := public.ftc_verified_leader(p_requester_id, p_password, 'view team members');
+  return query
+  select u.id, u.name, u.role from public.ftc_users u
+  where u.team_number = v_user.team_number
+  order by u.name;
+end;
+$$;
+
+-- Same inputs as FRC's; FTC has no Strategy code (p_strategy_code is ignored).
+create or replace function public.ftc_leader_update_team_role_codes(
+  p_requester_id text,
+  p_password text,
+  p_strategy_code text,
+  p_leader_code text,
+  p_scouter_code text default ''
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+  v_codes public.ftc_team_codes%rowtype;
+  v_leader text := nullif(trim(coalesce(p_leader_code, '')), '');
+  v_scouter text := nullif(trim(coalesce(p_scouter_code, '')), '');
+begin
+  v_user := public.ftc_verified_leader(p_requester_id, p_password, 'change team access codes');
+  if v_leader is null and v_scouter is null then
+    raise exception 'Enter at least one new access code';
+  end if;
+  select * into v_codes from public.ftc_team_codes
+  where team_number = v_user.team_number;
+  if not found then
+    raise exception 'This team has not configured role access codes';
+  end if;
+  v_leader := coalesce(v_leader, v_codes.leader_code);
+  v_scouter := coalesce(v_scouter, v_codes.scouter_code);
+  if v_scouter = v_leader then
+    raise exception 'The Scouter and Leader codes must be different';
+  end if;
+  update public.ftc_team_codes
+  set leader_code = v_leader, scouter_code = v_scouter
+  where team_number = v_user.team_number;
+  return true;
+end;
+$$;
+
+create or replace function public.ftc_my_match_assignments(p_user_id text, p_password text)
+returns table(competition_id text, match_level text, set_number integer,
+              match_number integer, team_number integer, kind text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  perform public.ftc_verified_user(p_user_id, p_password);
+  return query
+  select a.competition_id, a.match_level, a.set_number, a.match_number,
+         a.team_number, a.kind
+  from public.ftc_match_assignments a
+  where a.assigned_to = p_user_id
+  order by a.competition_id, a.match_level, a.set_number, a.match_number;
+end;
+$$;
+
+create or replace function public.ftc_leader_member_match_assignments(
+  p_requester_id text, p_password text, p_assigned_to text)
+returns table(competition_id text, match_level text, set_number integer,
+              match_number integer, team_number integer, kind text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_leader public.ftc_users;
+begin
+  v_leader := public.ftc_verified_leader(p_requester_id, p_password, 'view team assignments');
+  if not exists (select 1 from public.ftc_users u
+                 where u.id = p_assigned_to and u.team_number = v_leader.team_number) then
+    raise exception 'The selected user is not a member of your team';
+  end if;
+  return query
+  select a.competition_id, a.match_level, a.set_number, a.match_number,
+         a.team_number, a.kind
+  from public.ftc_match_assignments a
+  where a.assigned_to = p_assigned_to
+  order by a.competition_id, a.match_level, a.set_number, a.match_number;
+end;
+$$;
+
+create or replace function public.ftc_leader_event_assignments(
+  p_requester_id text, p_password text, p_competition_id text)
+returns table(assigned_to text, own_team boolean, match_level text,
+              set_number integer, match_number integer, team_number integer, kind text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_leader public.ftc_users;
+begin
+  v_leader := public.ftc_verified_leader(p_requester_id, p_password, 'view team assignments');
+  return query
+  select case when u.team_number = v_leader.team_number then a.assigned_to end,
+         u.team_number = v_leader.team_number,
+         a.match_level, a.set_number, a.match_number, a.team_number, a.kind
+  from public.ftc_match_assignments a
+  join public.ftc_users u on u.id = a.assigned_to
+  where a.competition_id = p_competition_id;
+end;
+$$;
+
+create or replace function public.ftc_leader_set_match_assignments(
+  p_requester_id text, p_password text, p_competition_id text, p_rows jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_leader public.ftc_users;
+  v_row jsonb;
+  v_role text;
+  v_kind text;
+  v_level text;
+  v_set integer;
+  v_match integer;
+  v_team integer;
+  v_count integer := 0;
+begin
+  v_leader := public.ftc_verified_leader(p_requester_id, p_password, 'assign matches');
+  if trim(coalesce(p_competition_id, '')) = ''
+     or jsonb_typeof(p_rows) <> 'array'
+     or jsonb_array_length(p_rows) > 3000 then
+    raise exception 'Invalid match assignment';
+  end if;
+  for v_row in select * from jsonb_array_elements(p_rows) loop
+    v_role := null;
+    select u.role into v_role from public.ftc_users u
+    where u.id = v_row->>'assigned_to' and u.team_number = v_leader.team_number;
+    if v_role is null then
+      raise exception 'Choose someone from your team';
+    end if;
+    v_kind := coalesce(v_row->>'kind', 'scouting');
+    v_level := coalesce(v_row->>'match_level', 'qm');
+    v_set := coalesce((v_row->>'set_number')::integer, 1);
+    v_match := coalesce((v_row->>'match_number')::integer, 0);
+    v_team := coalesce((v_row->>'team_number')::integer, 0);
+    if v_match <= 0 or v_set <= 0 or v_team < 0
+       or v_kind not in ('scouting', 'super')
+       or v_level not in ('pm', 'qm', 'ef', 'qf', 'sf', 'f') then
+      raise exception 'Invalid match assignment';
+    end if;
+    if v_kind = 'super' and (v_role <> 'Leader' or v_team <= 0) then
+      raise exception 'Super Scouting is assigned to a Leader, for one robot';
+    end if;
+    insert into public.ftc_match_assignments(
+      assigned_to, competition_id, match_level, set_number, match_number,
+      assigned_by, team_number, kind
+    ) values (
+      v_row->>'assigned_to', p_competition_id, v_level, v_set, v_match,
+      p_requester_id, v_team, v_kind
+    )
+    on conflict (assigned_to, competition_id, match_level, set_number, match_number)
+    do update set assigned_by = excluded.assigned_by,
+                  team_number = excluded.team_number,
+                  kind = excluded.kind,
+                  assigned_at = now();
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+create or replace function public.ftc_leader_clear_match_assignments(
+  p_requester_id text, p_password text, p_competition_id text,
+  p_matches jsonb, p_member_ids text[] default null)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_leader public.ftc_users;
+  v_count integer;
+begin
+  v_leader := public.ftc_verified_leader(p_requester_id, p_password, 'assign matches');
+  if trim(coalesce(p_competition_id, '')) = ''
+     or jsonb_typeof(coalesce(p_matches, 'null'::jsonb)) <> 'array' then
+    raise exception 'Invalid match assignment';
+  end if;
+  delete from public.ftc_match_assignments a
+  using jsonb_array_elements(p_matches) m
+  where a.competition_id = p_competition_id
+    and a.match_level = m->>'match_level'
+    and a.set_number = (m->>'set_number')::integer
+    and a.match_number = (m->>'match_number')::integer
+    and (p_member_ids is null or a.assigned_to = any(p_member_ids))
+    and exists (select 1 from public.ftc_users u
+                where u.id = a.assigned_to and u.team_number = v_leader.team_number);
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+create or replace function public.ftc_leader_set_match_assignment(
+  p_requester_id text, p_password text, p_assigned_to text, p_competition_id text,
+  p_match_level text, p_set_number integer, p_match_number integer,
+  p_assigned boolean, p_team_number integer default 0, p_kind text default 'scouting')
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_leader public.ftc_users;
+  v_assignee public.ftc_users%rowtype;
+begin
+  v_leader := public.ftc_verified_leader(p_requester_id, p_password, 'assign matches');
+  select * into v_assignee from public.ftc_users
+  where id = p_assigned_to and team_number = v_leader.team_number;
+  if not found then
+    raise exception 'Choose someone from your team';
+  end if;
+  if trim(coalesce(p_competition_id, '')) = ''
+     or p_match_number <= 0
+     or p_set_number <= 0
+     or coalesce(p_team_number, 0) < 0
+     or coalesce(p_kind, 'scouting') not in ('scouting', 'super')
+     or p_match_level not in ('pm', 'qm', 'ef', 'qf', 'sf', 'f') then
+    raise exception 'Invalid match assignment';
+  end if;
+  if coalesce(p_kind, 'scouting') = 'super'
+     and (v_assignee.role <> 'Leader' or coalesce(p_team_number, 0) <= 0) then
+    raise exception 'Super Scouting is assigned to a Leader, for one robot';
+  end if;
+  if p_assigned then
+    insert into public.ftc_match_assignments(
+      assigned_to, competition_id, match_level, set_number, match_number,
+      assigned_by, team_number, kind
+    ) values (
+      p_assigned_to, p_competition_id, p_match_level, p_set_number, p_match_number,
+      p_requester_id, coalesce(p_team_number, 0), coalesce(p_kind, 'scouting')
+    )
+    on conflict (assigned_to, competition_id, match_level, set_number, match_number)
+    do update set assigned_by = excluded.assigned_by,
+                  team_number = excluded.team_number,
+                  kind = excluded.kind,
+                  assigned_at = now();
+  else
+    delete from public.ftc_match_assignments a
+    where a.assigned_to = p_assigned_to
+      and a.competition_id = p_competition_id
+      and a.match_level = p_match_level
+      and a.set_number = p_set_number
+      and a.match_number = p_match_number;
+  end if;
+  return true;
+end;
+$$;
+
+create or replace function public.ftc_team_assignment_overview(
+  p_user_id text, p_password text, p_competition_id text)
+returns table(assigned_to text, user_name text, scout_team integer, match_level text,
+              set_number integer, match_number integer, team_number integer, kind text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  return query
+  select a.assigned_to, u.name, u.team_number, a.match_level, a.set_number,
+         a.match_number, a.team_number, a.kind
+  from public.ftc_match_assignments a
+  join public.ftc_users u on u.id = a.assigned_to
+  where a.competition_id = p_competition_id
+    and u.team_number = v_user.team_number
+  order by a.match_level, a.set_number, a.match_number, u.name;
+end;
+$$;
+
+revoke all on function public.ftc_verified_user(text, text) from public, anon, authenticated;
+revoke all on function public.ftc_verified_leader(text, text, text) from public, anon, authenticated;
+revoke all on function public.ftc_leader_team_members(text, text) from public;
+revoke all on function public.ftc_leader_update_team_role_codes(text, text, text, text, text) from public;
+revoke all on function public.ftc_my_match_assignments(text, text) from public;
+revoke all on function public.ftc_leader_member_match_assignments(text, text, text) from public;
+revoke all on function public.ftc_leader_event_assignments(text, text, text) from public;
+revoke all on function public.ftc_leader_set_match_assignments(text, text, text, jsonb) from public;
+revoke all on function public.ftc_leader_clear_match_assignments(text, text, text, jsonb, text[]) from public;
+revoke all on function public.ftc_leader_set_match_assignment(text, text, text, text, text, integer, integer, boolean, integer, text) from public;
+revoke all on function public.ftc_team_assignment_overview(text, text, text) from public;
+grant execute on function public.ftc_leader_team_members(text, text) to anon, authenticated;
+grant execute on function public.ftc_leader_update_team_role_codes(text, text, text, text, text) to anon, authenticated;
+grant execute on function public.ftc_my_match_assignments(text, text) to anon, authenticated;
+grant execute on function public.ftc_leader_member_match_assignments(text, text, text) to anon, authenticated;
+grant execute on function public.ftc_leader_event_assignments(text, text, text) to anon, authenticated;
+grant execute on function public.ftc_leader_set_match_assignments(text, text, text, jsonb) to anon, authenticated;
+grant execute on function public.ftc_leader_clear_match_assignments(text, text, text, jsonb, text[]) to anon, authenticated;
+grant execute on function public.ftc_leader_set_match_assignment(text, text, text, text, text, integer, integer, boolean, integer, text) to anon, authenticated;
+grant execute on function public.ftc_team_assignment_overview(text, text, text) to anon, authenticated;

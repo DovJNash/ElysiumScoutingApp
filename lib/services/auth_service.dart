@@ -103,6 +103,16 @@ class AuthService extends ChangeNotifier {
     return (userId: user.id, password: password);
   }
 
+  /// The signed-in account's id and password in either program (V2.1), for
+  /// functions that have an FTC copy (assignments, team members, codes).
+  Future<({String userId, String password})?> teamCredentials() async {
+    final user = _currentUser;
+    if (user == null) return null;
+    final password = await currentPassword();
+    if (password == null) return null;
+    return (userId: user.id, password: password);
+  }
+
   Future<String?> currentPassword() async {
     final user = _currentUser;
     if (user == null) return null;

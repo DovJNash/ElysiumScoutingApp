@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
+import 'dart:async';
+
 import '../models/user_model.dart';
+import '../screens/ftc_home_screen.dart' show changeFtcTeamLogo;
 import '../services/app_navigation.dart';
 import '../services/app_settings_service.dart';
 import '../services/auth_service.dart';
@@ -16,6 +19,7 @@ import '../theme/elysium_theme.dart';
 import 'app_back.dart';
 import 'entry_detail_dialog.dart';
 import 'event_bar.dart';
+import 'ftc_team_badge.dart';
 import 'leader_operations_page.dart';
 import 'localized_text.dart';
 import 'my_submissions_sheet.dart';
@@ -65,8 +69,7 @@ class _RoleShellState extends State<RoleShell> {
     FormFocus.instance.addListener(_refresh);
     MatchReminderService.instance.addListener(_maybeRemind);
     MatchReminderService.instance.start();
-    ScheduleService.instance
-        .watch(() => CurrentEvent.instance.competition?.id);
+    ScheduleService.instance.watch(() => CurrentEvent.instance.competition?.id);
     _checkForUpdate();
     FormSettingsService.instance.load();
     if (AuthService.instance.currentUser?.role != UserRole.leader) {
@@ -198,6 +201,7 @@ class _RoleShellState extends State<RoleShell> {
   @override
   Widget build(BuildContext context) {
     final focus = FormFocus.instance.active;
+    final ftc = AuthService.instance.currentUser?.isFtc ?? false;
     final destination = widget.destinations[_index];
     final showNav = widget.destinations.length > 1 && !focus;
 
@@ -230,12 +234,18 @@ class _RoleShellState extends State<RoleShell> {
       },
       child: Scaffold(
         appBar: AppBar(
-          titleSpacing: 0,
-          leading: const Padding(
-            padding: EdgeInsets.all(13),
-            child: ElysiumLogo(size: 28, wordmark: false, onDark: true),
-          ),
-          title: const material.Text('Elysium 1937'),
+          // FTC (V2.1): the Elysium and BTJ logos, as on the FTC screens.
+          titleSpacing: ftc ? 16 : 0,
+          leading: ftc
+              ? null
+              : const Padding(
+                  padding: EdgeInsets.all(13),
+                  child: ElysiumLogo(size: 28, wordmark: false, onDark: true),
+                ),
+          automaticallyImplyLeading: false,
+          title: ftc
+              ? const FtcLogo(size: 28, onDark: true)
+              : const material.Text('Elysium 1937'),
           actions: const [
             SyncStatusBadge(),
             SizedBox(width: 2),
@@ -343,8 +353,8 @@ class _AccountButton extends StatelessWidget {
         backgroundColor: Colors.white,
         child: material.Text(
           initial,
-          style: const TextStyle(
-            color: Elysium.primary,
+          style: TextStyle(
+            color: (user?.isFtc ?? false) ? Elysium.ftcOrange : Elysium.primary,
             fontSize: 14,
             fontWeight: FontWeight.w700,
           ),
@@ -360,6 +370,7 @@ Future<void> showAccountSheet(BuildContext context) {
   final user = AuthService.instance.currentUser;
   if (user == null) return Future.value();
   final isLeader = user.role == UserRole.leader;
+  final ftc = user.isFtc;
   void open(Widget page) {
     Navigator.of(context).pop();
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
@@ -405,8 +416,9 @@ Future<void> showAccountSheet(BuildContext context) {
               ),
               subtitle: Text(
                 '${LocaleService.instance.text(user.role)} · '
-                '${LocaleService.instance.text('Team')} ${user.teamNumber}'
-                '${user.teamName.isEmpty ? '' : ' ${user.teamName}'}',
+                '${ftc ? 'FTC' : LocaleService.instance.text('Team')} '
+                '\u2068${user.teamNumber}'
+                '${user.teamName.isEmpty ? '' : ' ${user.teamName}'}\u2069',
               ),
             ),
             const Divider(),
@@ -414,7 +426,8 @@ Future<void> showAccountSheet(BuildContext context) {
               title: const Text('Profile and sign-in'),
               onTap: () => open(const ProfilePage()),
             ),
-            if (user.role != UserRole.scouter)
+            // FTC has no forms yet (V2.1).
+            if (user.role != UserRole.scouter && !ftc)
               ListTile(
                 title: const Text('My submitted forms'),
                 onTap: () {
@@ -426,6 +439,16 @@ Future<void> showAccountSheet(BuildContext context) {
               ListTile(
                 title: const Text('Leader tools'),
                 onTap: () => open(const LeaderOperationsPage()),
+              ),
+            if (isLeader && ftc)
+              ListTile(
+                leading: FtcTeamBadge(teamNumber: user.teamNumber, size: 36),
+                title: const Text('Team logo'),
+                subtitle: const Text('Shown for your team in the FTC app'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  unawaited(changeFtcTeamLogo(context));
+                },
               ),
             if (!FormFocus.instance.active)
               ListTile(
@@ -496,7 +519,8 @@ Future<void> showAccountSheet(BuildContext context) {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: material.Text(
-                'Elysium 1937 · ${LocaleService.instance.text('Version')} '
+                '${ftc ? '' : 'Elysium 1937 · '}'
+                '${LocaleService.instance.text('Version')} '
                 '\u2066${Elysium.version}\u2069',
                 textAlign: TextAlign.center,
                 style: TextStyle(

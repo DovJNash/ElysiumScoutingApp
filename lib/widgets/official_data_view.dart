@@ -202,7 +202,7 @@ class _OfficialDataViewState extends State<OfficialDataView> {
                 dataRowMinHeight: 40,
                 dataRowMaxHeight: 44,
                 headingRowColor: WidgetStatePropertyAll(
-                  dark ? Elysium.darkRaised : Elysium.surface2,
+                  dark ? Elysium.darkRaisedNow : Elysium.surface2,
                 ),
                 columns: [
                   narrow('Rank'),

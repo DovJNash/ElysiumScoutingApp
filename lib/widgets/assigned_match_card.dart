@@ -93,12 +93,12 @@ class AssignedMatchCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: dark ? Elysium.darkSurface : Elysium.surface,
+        color: dark ? Elysium.darkSurfaceNow : Elysium.surface,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Elysium.radius),
           side: BorderSide(
-            color: dark ? Elysium.darkBorder : Elysium.border,
+            color: dark ? Elysium.darkBorderNow : Elysium.border,
           ),
         ),
         child: InkWell(

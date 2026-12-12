@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/team_model.dart';
+import 'auth_service.dart';
 import 'match_assignment_service.dart';
 import 'tba_service.dart';
+import 'toa_service.dart';
 
 /// The event (competition) the whole app is working on. It is chosen once,
 /// from the event bar at the top, and every tab (scouting, data, schedule...)
@@ -42,9 +44,36 @@ class CurrentEvent extends ChangeNotifier {
       _savedId = prefs.getString(_idKey);
     } catch (_) {}
     TbaService.instance.refreshTick.addListener(reload);
+    // V2.1: FRC and FTC have different events. Signing in to (or out of)
+    // the other program loads its events.
+    _program = AuthService.instance.currentUser?.isFtc;
+    AuthService.instance.addListener(_onAccountChanged);
     // Not awaited: the app opens right away and the bar fills in.
     _firstLoad = reload();
     _openLiveEvent();
+  }
+
+  bool? _program;
+
+  void _onAccountChanged() {
+    final program = AuthService.instance.currentUser?.isFtc;
+    if (program == null || program == _program) return;
+    _program = program;
+    _competition = null;
+    _competitions = [];
+    _loaded = false;
+    _firstLoad = reload();
+    _openLiveEvent();
+  }
+
+  /// The season an event key belongs to: TBA "2026isios" -> 2026, TOA
+  /// "2627-ISR-SOM1" -> 2027.
+  static int? yearOfKey(String id) {
+    if (ToaService.isFtcEventKey(id)) {
+      final end = int.tryParse(id.substring(2, 4));
+      return end == null ? null : 2000 + end;
+    }
+    return int.tryParse(id.length >= 4 ? id.substring(0, 4) : '');
   }
 
   /// An Israeli event is happening today: open it when the app starts
@@ -87,7 +116,7 @@ class CurrentEvent extends ChangeNotifier {
   Future<bool> openById(String id) async {
     var found = _competitions.where((c) => c.id == id).firstOrNull;
     if (found == null) {
-      final year = int.tryParse(id.length >= 4 ? id.substring(0, 4) : '');
+      final year = yearOfKey(id);
       if (year != null &&
           year != _year &&
           CompetitionRepository.seasons.contains(year)) {

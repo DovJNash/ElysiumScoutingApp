@@ -85,11 +85,13 @@ class EventAssignment {
     required this.assignment,
   });
 
-  factory EventAssignment.fromMap(String competitionId, Map<String, dynamic> row) =>
+  factory EventAssignment.fromMap(
+          String competitionId, Map<String, dynamic> row) =>
       EventAssignment(
         assignedTo: row['assigned_to']?.toString(),
         ownTeam: row['own_team'] == true,
-        assignment: MatchAssignment.fromMap({...row, 'competition_id': competitionId}),
+        assignment:
+            MatchAssignment.fromMap({...row, 'competition_id': competitionId}),
       );
 
   /// "qm_1_12": the match, without the robot.
@@ -120,6 +122,11 @@ class MatchAssignmentService {
 
   SupabaseClient get _client => Supabase.instance.client;
 
+  /// V2.1: an FTC account uses FTC's copy of each function (same inputs and
+  /// outputs, over FTC accounts).
+  static String _fn(String name) =>
+      (AuthService.instance.currentUser?.isFtc ?? false) ? 'ftc_$name' : name;
+
   String _cacheKey(String userId) => 'elysium_match_assignments_$userId';
 
   Future<List<MatchAssignment>> loadMine({bool refresh = false}) async {
@@ -130,7 +137,7 @@ class MatchAssignmentService {
         final password = await AuthService.instance.currentPassword();
         if (password == null) throw StateError('Account password unavailable.');
         final result = await _client.rpc(
-          'my_match_assignments',
+          _fn('my_match_assignments'),
           params: {'p_user_id': user.id, 'p_password': password},
         ).timeout(const Duration(seconds: 20));
         final assignments = List<Map<String, dynamic>>.from(result as List)
@@ -160,7 +167,7 @@ class MatchAssignmentService {
       throw StateError('Only a Leader can do this.');
     }
     final result = await _client.rpc(
-      'leader_team_members',
+      _fn('leader_team_members'),
       params: {'p_requester_id': user.id, 'p_password': password},
     ).timeout(const Duration(seconds: 20));
     // Leaders can be assigned too (V1.4.4).
@@ -179,7 +186,7 @@ class MatchAssignmentService {
       throw StateError('Only a Leader can do this.');
     }
     final result = await _client.rpc(
-      'leader_member_match_assignments',
+      _fn('leader_member_match_assignments'),
       params: {
         'p_requester_id': user.id,
         'p_password': password,
@@ -204,10 +211,11 @@ class MatchAssignmentService {
   }
 
   /// Every assignment at [competitionId], from all teams (V1.4.1).
-  Future<List<EventAssignment>> loadEventAssignments(String competitionId) async {
+  Future<List<EventAssignment>> loadEventAssignments(
+      String competitionId) async {
     final (id, password) = await _leaderCredentials();
     final result = await _client.rpc(
-      'leader_event_assignments',
+      _fn('leader_event_assignments'),
       params: {
         'p_requester_id': id,
         'p_password': password,
@@ -226,7 +234,7 @@ class MatchAssignmentService {
   ) async {
     final (id, password) = await _leaderCredentials();
     final result = await _client.rpc(
-      'leader_set_match_assignments',
+      _fn('leader_set_match_assignments'),
       params: {
         'p_requester_id': id,
         'p_password': password,
@@ -257,7 +265,7 @@ class MatchAssignmentService {
   }) async {
     final (id, password) = await _leaderCredentials();
     final result = await _client.rpc(
-      'leader_clear_match_assignments',
+      _fn('leader_clear_match_assignments'),
       params: {
         'p_requester_id': id,
         'p_password': password,
@@ -287,7 +295,7 @@ class MatchAssignmentService {
       throw StateError('Only a Leader can change team access codes.');
     }
     await _client.rpc(
-      'leader_update_team_role_codes',
+      _fn('leader_update_team_role_codes'),
       params: {
         'p_requester_id': user.id,
         'p_password': password,
@@ -312,7 +320,7 @@ class MatchAssignmentService {
       throw StateError('Only a Leader can do this.');
     }
     await _client.rpc(
-      'leader_set_match_assignment',
+      _fn('leader_set_match_assignment'),
       params: {
         'p_requester_id': user.id,
         'p_password': password,

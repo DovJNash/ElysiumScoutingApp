@@ -892,7 +892,7 @@ class LocaleService extends ChangeNotifier {
     'My submitted forms': 'הטפסים ששלחתי',
     'Members, assignments and access codes': 'חברי צוות, שיבוצים וקודי גישה',
     'Change event': 'החלפת תחרות',
-    'Refresh competition data': 'רענון נתונים מ-TBA',
+    'Refresh competition data': 'רענון נתוני התחרות',
     'Load the latest events, teams and matches':
         'טעינת התחרויות, הקבוצות והמשחקים העדכניים',
     'Log out?': 'לצאת מהחשבון?',
@@ -1384,6 +1384,39 @@ class LocaleService extends ChangeNotifier {
         'הלוגו של הקבוצה',
     'Shown for your team in the FTC app':
         'מוצג ליד הקבוצה באפליקציית FTC',
+    // V2.1: FTC like FRC
+    'Teams not published yet':
+        'הקבוצות עוד לא פורסמו',
+    'Teams not listed':
+        'הקבוצות לא מפורסמות',
+    'Access codes of team':
+        'קודי הגישה של קבוצה',
+    'No events are available for this season yet.':
+        'עוד אין אירועים בעונה הזאת.',
+    "The data from your team's forms will show here.":
+        'הנתונים מהטפסים של הקבוצה יופיעו כאן.',
+    "Your team's submitted forms will show here.":
+        'הטפסים שהקבוצה שלחה יופיעו כאן.',
+    'Scouter ratings are worked out from the forms, so they will show here once the forms are ready.':
+        'הדירוג של הסקאוטרים מחושב מהטפסים, ולכן יופיע כאן כשהטפסים יהיו מוכנים.',
+    'The forms you send will show here.':
+        'הטפסים שלך יופיעו כאן אחרי השליחה.',
+    'Until then, the event, its schedule and the assignments already work. Members and access codes are in Leader tools (account menu).':
+        'עד אז, האירוע, לוח המשחקים והשיבוצים כבר עובדים. חברי הקבוצה וקודי הגישה נמצאים בכלי מנהל (בתפריט החשבון).',
+    'Until then, the event and its schedule already work.':
+        'עד אז, האירוע ולוח המשחקים כבר עובדים.',
+    'Super Scouting goes to Leaders. They can also be match scouts.':
+        'סופר סקאוטינג משובץ ל-Leaders. הם יכולים גם לעשות סקאוטינג רגיל.',
+    'Super Scouting is assigned to a Leader, for one robot':
+        'סופר סקאוטינג משובץ ל-Leader, על רובוט אחד.',
+    'The Scouter and Leader codes must be different':
+        'קוד הסקאוטר וקוד המנהל צריכים להיות שונים.',
+    'The Scouter, Strategy and Leader codes must all be different':
+        'קודי הסקאוטר, האסטרטגיה והמנהל צריכים להיות שונים זה מזה.',
+    'Ranking Points':
+        'נקודות דירוג',
+    'High Score':
+        'הניקוד הגבוה',
     'Choose an image':
         'בחירת תמונה',
     'It is cut to a square':
@@ -1567,6 +1600,14 @@ class LocaleService extends ChangeNotifier {
     if (presentPeople != null) {
       return 'אין מספיק אנשים ל-1 + 1 על כל 6 הרובוטים (12 אנשים, 6 מהם Strategy או Leaders). '
           'כאן: ${presentPeople.group(1)} אנשים, ${presentPeople.group(2)} מהם Strategy או Leaders.';
+    }
+    final presentFtc = RegExp(
+      r'^Not enough people for 1 \+ 1 on all 4 robots \(8 people, 4 of them '
+      r'Leaders\)\. Here: (\d+) people, (\d+) of them Leaders\.$',
+    ).firstMatch(value);
+    if (presentFtc != null) {
+      return 'אין מספיק אנשים ל-1 + 1 על כל 4 הרובוטים (8 אנשים, 4 מהם Leaders). '
+          'כאן: ${presentFtc.group(1)} אנשים, ${presentFtc.group(2)} מהם Leaders.';
     }
     final shortScouts = RegExp(
       r'^Not enough people: (\d+) match scout spots stay empty\.$',

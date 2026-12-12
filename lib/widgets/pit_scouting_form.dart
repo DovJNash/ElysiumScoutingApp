@@ -554,7 +554,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
                   selected: selected(option),
                   showCheckmark: false,
                   selectedColor: theme.colorScheme.primary,
-                  backgroundColor: dark ? Elysium.darkRaised : Elysium.surface2,
+                  backgroundColor: dark ? Elysium.darkRaisedNow : Elysium.surface2,
                   labelStyle: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: selected(option)

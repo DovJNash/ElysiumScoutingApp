@@ -20,8 +20,8 @@ class YesNoBlocks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final grey = dark ? Elysium.darkRaised : Elysium.surface2;
-    final onGrey = dark ? Elysium.darkText : Elysium.text;
+    final grey = dark ? Elysium.darkRaisedNow : Elysium.surface2;
+    final onGrey = dark ? Elysium.darkTextNow : Elysium.text;
     Widget block(bool option) {
       final picked = value == option;
       final color = picked ? (option ? Elysium.success : Elysium.danger) : grey;
