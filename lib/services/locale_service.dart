@@ -1223,6 +1223,7 @@ class LocaleService extends ChangeNotifier {
         'מקום צפוי',
     // V1.3.1
     'Live times from Nexus (frc.nexus)': 'זמנים עדכניים מ-Nexus (frc.nexus)',
+    'Live times from Nexus (ftc.nexus)': 'זמנים עדכניים מ-Nexus (ftc.nexus)',
     'On deck': 'בהמתנה ליד המגרש',
     'On field': 'על המגרש',
     'Queuing soon': 'בקרוב בתור',

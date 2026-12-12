@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'tba_service.dart';
+import 'toa_service.dart';
 
 /// One match of the live Nexus schedule (https://frc.nexus).
 class NexusMatch {
@@ -133,7 +134,11 @@ class NexusService {
   /// The matches of [eventKey] (null when Nexus has nothing for it). Asks the
   /// server at most every 20 seconds, and every 5 minutes after a failure.
   Future<List<NexusMatch>?> matchesFor(String eventKey) async {
-    if (!RegExp(r'^\d{4}[a-z0-9]+$').hasMatch(eventKey)) return null;
+    // FTC (V2.1): TOA's event key, asked from ftc.nexus by FIRST's code.
+    final ftcKey = await ToaService.nexusKey(eventKey);
+    if (ftcKey == null && !RegExp(r'^\d{4}[a-z0-9]+$').hasMatch(eventKey)) {
+      return null;
+    }
     final cached = _cache[eventKey];
     final wait = cached?.matches == null
         ? const Duration(minutes: 5)
@@ -144,7 +149,12 @@ class NexusService {
     List<NexusMatch>? matches;
     try {
       final response = await Supabase.instance.client.functions
-          .invoke(functionName, body: {'eventKey': eventKey})
+          .invoke(
+            functionName,
+            body: ftcKey == null
+                ? {'eventKey': eventKey}
+                : {'eventKey': ftcKey, 'program': 'ftc'},
+          )
           .timeout(const Duration(seconds: 15));
       final data = response.data;
       if (response.status == 200 && data is Map && data['matches'] is List) {

@@ -87,6 +87,10 @@ or FTC.
 - **Events and schedule:** the Israeli FTC events, their teams, matches and rankings,
   from The Orange Alliance through `toa-proxy`. TOA's playoff matches list scores
   only, not the teams.
+- **Nexus (ftc.nexus):** at events that use Nexus, live queue times and the playoff
+  alliances, through `nexus-proxy` (`program: "ftc"`, secret `NEXUS_FTC_API_KEY`).
+  Nexus names FTC events by the season's first year and FIRST's event code
+  (`2627-ISR-SOM1` → `2026ilsom1`).
 - **Leader tools:** the Scouter and Leader codes, team members, assignments,
   auto-assign and clearing assignments, like FRC (FTC's own copies of the functions,
   `ftc_leader_*`, and the `ftc_match_assignments` table).
@@ -111,7 +115,8 @@ FTC accounts are in their own tables (`ftc_users`, `ftc_sessions`, `ftc_team_cod
 - **Server functions** (`supabase/functions/`) hold the API keys, so they are never in
   the app:
   - `tba-proxy`: The Blue Alliance (events, teams, schedules, rankings), seasons 2015-2029.
-  - `nexus-proxy`: Nexus (live queue times, pit map and pit addresses).
+  - `nexus-proxy`: Nexus (live queue times, pit map and pit addresses). FTC events
+    go to ftc.nexus with the `NEXUS_FTC_API_KEY` secret.
   - `toa-proxy`: The Orange Alliance (FTC teams), for FTC sign-up.
   - `match13-proxy`: match13 predictions and team ratings, with a shared cache.
 

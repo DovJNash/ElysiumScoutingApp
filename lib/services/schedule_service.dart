@@ -124,15 +124,42 @@ class ScheduleService {
   }
 
   /// [tba] plus the matches of [extra] that TBA does not have (same level,
-  /// set and number), in schedule order (practice first).
+  /// set and number), in schedule order (practice first). A [tba] match
+  /// without robots takes them from [extra] (FTC playoffs: TOA lists only
+  /// the scores, Nexus lists the alliances).
   static List<TbaMatch> mergeSchedule(
     List<TbaMatch> tba,
     List<TbaMatch> extra,
   ) {
     String id(TbaMatch m) => '${m.matchLevel}_${m.setNumber}_${m.matchNumber}';
-    final known = tba.map(id).toSet();
+    final byId = {for (final m in extra) id(m): m};
+    final known = <String>{};
     final merged = [
-      ...tba,
+      for (final m in tba)
+        if (known.add(id(m)))
+          switch (byId[id(m)]) {
+            final live?
+                when m.redTeams.isEmpty &&
+                    m.blueTeams.isEmpty &&
+                    (live.redTeams.isNotEmpty || live.blueTeams.isNotEmpty) =>
+              TbaMatch(
+                key: m.key,
+                competitionKey: m.competitionKey,
+                matchLevel: m.matchLevel,
+                matchNumber: m.matchNumber,
+                setNumber: m.setNumber,
+                redTeams: live.redTeams,
+                blueTeams: live.blueTeams,
+                scheduledAt: m.scheduledAt,
+                playedAt: m.playedAt,
+                redScore: m.redScore,
+                blueScore: m.blueScore,
+                surrogateTeams: m.surrogateTeams,
+              ),
+            _ => m,
+          }
+        else
+          m,
       for (final m in extra)
         if (known.add(id(m))) m,
     ]..sort(TbaMatch.compareSchedule);

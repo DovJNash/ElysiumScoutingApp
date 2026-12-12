@@ -149,7 +149,37 @@ class ToaService {
     return '${two(year - 1)}${two(year)}';
   }
 
+  /// FIRST's code of each TOA event read so far ("2627-ISR-SOM1" → "ILSOM1"),
+  /// for Nexus, which names FTC events by it.
+  static final Map<String, String> _firstCodes = {};
+
+  /// The Nexus (ftc.nexus) key of a TOA event: the year the season starts and
+  /// FIRST's event code, lower case ("2627-ISR-SOM1" → "2026ilsom1"). Null
+  /// for a key that is not an FTC event.
+  static Future<String?> nexusKey(String eventKey) async {
+    if (!isFtcEventKey(eventKey)) return null;
+    final parts = eventKey.split('-');
+    final start = int.tryParse(parts[0].substring(0, 2));
+    if (start == null) return null;
+    var code = _firstCodes[eventKey];
+    if (code == null) {
+      // Not read this run: the bundled events have every Israeli code.
+      final year = 2000 + start + 1;
+      for (final row in await FtcOfflineBundle.rows('events', '$year')) {
+        eventFromToa(row);
+      }
+      code = _firstCodes[eventKey];
+    }
+    // FIRST's code is usually the country and TOA's code ("IL" + "SOM1").
+    code ??= '${parts[1] == 'ISR' ? 'IL' : parts[1]}${parts[2]}';
+    return '${2000 + start}${code.toLowerCase()}';
+  }
+
   static TbaEvent eventFromToa(Map<String, dynamic> json) {
+    final first = '${json['first_event_code'] ?? ''}'.trim();
+    if (first.isNotEmpty && json['event_key'] != null) {
+      _firstCodes['${json['event_key']}'] = first;
+    }
     String day(Object? v) {
       final s = '${v ?? ''}';
       return s.length >= 10 ? s.substring(0, 10) : '';
@@ -162,9 +192,7 @@ class ToaService {
     final city = '${json['city'] ?? ''}'.trim();
     return TbaEvent(
       key: '${json['event_key'] ?? ''}',
-      name: division.isEmpty || division == 'null'
-          ? name
-          : '$name · $division',
+      name: division.isEmpty || division == 'null' ? name : '$name · $division',
       // TOA writes "TBD" before the place is known.
       city: city.toUpperCase() == 'TBD' ? '' : city,
       country: '${json['country'] ?? ''}'.trim(),
@@ -475,8 +503,7 @@ class ToaService {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString('toa_rankings_$eventKey');
       if (raw == null || raw.isEmpty) {
-        final bundled =
-            await FtcOfflineBundle.rows('event_rankings', eventKey);
+        final bundled = await FtcOfflineBundle.rows('event_rankings', eventKey);
         if (bundled.isEmpty) return null;
         return rankingsFromToa(bundled);
       }

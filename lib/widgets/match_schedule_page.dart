@@ -13,6 +13,7 @@ import '../services/tba_service.dart';
 import '../services/match_assignment_service.dart';
 import '../services/match13_service.dart';
 import '../services/nexus_service.dart';
+import '../services/toa_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
@@ -460,7 +461,9 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
-              'Live times from Nexus (frc.nexus)',
+              ToaService.isFtcEventKey(_selectedEvent?.key ?? '')
+                  ? 'Live times from Nexus (ftc.nexus)'
+                  : 'Live times from Nexus (frc.nexus)',
               style: TextStyle(color: Elysium.mutedOf(context), fontSize: 12),
             ),
           ),
@@ -662,7 +665,6 @@ class _Score extends StatelessWidget {
     );
   }
 }
-
 
 /// "Prediction: Red 68% · 158–117" (match13), in the favourite's colour.
 class _PredictionLine extends StatelessWidget {

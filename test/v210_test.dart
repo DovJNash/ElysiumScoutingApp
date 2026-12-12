@@ -11,6 +11,8 @@ import 'package:frc_scouting_app/services/current_event.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
 import 'package:frc_scouting_app/services/tba_service.dart';
 import 'package:frc_scouting_app/services/toa_service.dart';
+import 'package:frc_scouting_app/services/schedule_service.dart';
+import 'package:frc_scouting_app/services/nexus_service.dart';
 import 'package:frc_scouting_app/widgets/team_picker.dart';
 import 'package:frc_scouting_app/widgets/alliance_text.dart';
 import 'package:frc_scouting_app/widgets/ftc_team_badge.dart';
@@ -391,6 +393,66 @@ void main() {
       expect((events['2027'] as List).length, greaterThanOrEqualTo(21));
       final matches = data['event_matches'] as Map<String, dynamic>;
       expect(matches['2526-ISR-CMP1'], isNotEmpty);
+    });
+  });
+
+  group('V2.1 FTC Nexus', () {
+    tearDown(() => FtcOfflineBundle.debugSet(null));
+
+    test('a TOA event maps to its ftc.nexus key by FIRST\'s code', () async {
+      FtcOfflineBundle.debugSet({
+        'events': {
+          '2026': [
+            {
+              'event_key': '2526-ISR-CMP1',
+              'event_code': 'CMP1',
+              'first_event_code': 'ILCMPMSDA',
+              'event_name': 'Israel Championship',
+            },
+          ],
+        },
+      });
+      expect(await ToaService.nexusKey('2526-ISR-CMP1'), '2025ilcmpmsda');
+      // Not in the bundle: the country and TOA's code.
+      expect(await ToaService.nexusKey('2627-ISR-SOM1'), '2026ilsom1');
+      expect(await ToaService.nexusKey('2026isde'), isNull);
+    });
+
+    test('the real bundle has FIRST\'s codes', () async {
+      expect(await ToaService.nexusKey('2627-ISR-CMP'), '2026ilcmp');
+      expect(await ToaService.nexusKey('2526-ISR-CMP2'), '2025ilcmpqmrn');
+    });
+
+    test('playoffs without robots take them from Nexus', () {
+      final toa = ToaService.matchesFromToa([
+        toaMatch('2627-ISR-SOM1-E101-1', 'Upper Bracket  Round 1 Match 1',
+            red: 120, blue: 80, started: '2026-12-21T12:00:00.000Z'),
+        toaMatch('2627-ISR-SOM1-Q001-1', 'Quals 1',
+            stations: [(11, 1), (12, 2), (21, 3), (22, 4)]),
+      ]);
+      final nexus = [
+        NexusMatch.fromJson({
+          'label': 'Playoff 1',
+          'redTeams': ['13452', '12201'],
+          'blueTeams': ['9662', '15811'],
+        })!
+            .toTbaMatch('2627-ISR-SOM1'),
+        NexusMatch.fromJson({
+          'label': 'Qualification 1',
+          'redTeams': ['5', '6'],
+          'blueTeams': ['7', '8'],
+        })!
+            .toTbaMatch('2627-ISR-SOM1'),
+      ];
+      final merged = ScheduleService.mergeSchedule(toa, nexus);
+      expect(merged, hasLength(2));
+      final playoff = merged.firstWhere((m) => m.matchLevel == 'sf');
+      expect(playoff.redTeams, [13452, 12201]);
+      expect(playoff.blueTeams, [9662, 15811]);
+      expect(playoff.redScore, 120);
+      expect(playoff.key, '2627-ISR-SOM1-E101-1');
+      // TOA's own robots win when it has them.
+      expect(merged.firstWhere((m) => m.matchLevel == 'qm').redTeams, [1, 2]);
     });
   });
 }

@@ -31,6 +31,14 @@ android {
         versionName = flutter.versionName
     }
 
+    // Android lint's release check crashes on a plugin's Java code with the
+    // JDK 17 this project builds with (it calls a Java 21 method), which
+    // stops the APK build. The check only looks for lint errors; the app is
+    // built and tested the same without it.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
