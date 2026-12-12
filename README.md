@@ -4,6 +4,8 @@ The scouting app of FRC team Elysium 1937. Scouts fill in forms on their phones 
 an event, and the team's strategy members use the data to plan matches and alliance
 selection. It runs on Android, Windows and the web, and works without internet.
 
+Since V2.0 the app is also for FTC teams in Israel (see [FTC](#ftc)).
+
 - Website: https://elysium-scouting.elysium-scouting-app.workers.dev
 - Downloads: [GitHub releases](https://github.com/DovJNash/ElysiumScoutingApp/releases)
 
@@ -67,6 +69,25 @@ in the form's own layout.
 connection. Schedules, teams and the pit map are kept on the device. The website keeps
 a copy of itself in the browser, so it opens without internet too.
 
+## FTC
+
+FTC is made together with FTC team BTJ #13452 and has its own look (orange, with BTJ's
+black and red). FRC or FTC is picked when the account is created; an FTC account opens
+the FTC app every time and never sees FRC data. A name can be used only once, in FRC
+or FTC.
+
+- **Sign-up:** this season's Israeli FTC teams, as FIRST lists them
+  ([FTC Events, region IL](https://ftc-events.firstinspires.org/2026/region/IL)),
+  saved in `assets/ftc_israel_teams.json`. A team that is not listed types its number;
+  the app looks it up on The Orange Alliance and signs up with the number anyway.
+- **Roles:** Scouter and Leader. Both need their team's code (`ftc_team_codes`).
+- **Home:** coming soon. Match scouting, pit scouting and Super Scouting are on their way.
+- **Team logos:** FTC has no team logos online, so a Leader uploads one (account
+  menu > Team logo). Teams without one show their number.
+
+FTC accounts are in their own tables (`ftc_users`, `ftc_sessions`, `ftc_team_codes`,
+`ftc_team_logos`), separate from FRC's.
+
 ## How it works
 
 - **The app** (`lib/`) keeps all forms in a local database (`local_db_service.dart`).
@@ -79,6 +100,7 @@ a copy of itself in the browser, so it opens without internet too.
   the app:
   - `tba-proxy`: The Blue Alliance (events, teams, schedules, rankings), seasons 2015-2029.
   - `nexus-proxy`: Nexus (live queue times, pit map and pit addresses).
+  - `toa-proxy`: The Orange Alliance (FTC teams), for FTC sign-up.
   - `match13-proxy`: match13 predictions and team ratings, with a shared cache.
 
 Main folders:
@@ -111,6 +133,7 @@ Add the keys as secrets (Supabase dashboard > Edge Functions > Secrets):
 | `tba_api_key` | `tba-proxy` | [The Blue Alliance account page](https://www.thebluealliance.com/account) |
 | `NEXUS_API_KEY` | `nexus-proxy` | [frc.nexus/api](https://frc.nexus/api) |
 | `MATCH13_API_KEY` | `match13-proxy` | match13 |
+| `TOA_API_KEY` | `toa-proxy` | [The Orange Alliance account page](https://theorangealliance.org/account) |
 
 Then deploy the functions from the project folder:
 
@@ -120,6 +143,7 @@ supabase link --project-ref YOUR_PROJECT_REF
 supabase functions deploy tba-proxy
 supabase functions deploy nexus-proxy
 supabase functions deploy match13-proxy
+supabase functions deploy toa-proxy --no-verify-jwt
 ```
 
 Without Nexus or match13 the app still works; it just has no live times, pit map or
@@ -146,6 +170,10 @@ For many teams, `tool/team_codes_admin.py` builds the list from TBA
 (`python tool/team_codes_admin.py generate`), and turns the codes you enter into SQL
 (`python tool/team_codes_admin.py sql`). Its files are ignored by git; keep them private.
 Leaders can change their own team's codes in the app.
+
+FTC teams have Scouter and Leader codes in `ftc_team_codes`. The same tool makes them
+with `--ftc`: `generate --ftc` lists the teams of `assets/ftc_israel_teams.json`, then
+`push --ftc` (or `sql --ftc`) sends the codes.
 
 ### 3. Running and building
 

@@ -53,11 +53,29 @@ class Elysium {
   static const Color danger = Color(0xFFD64545);
   static const Color info = Color(0xFF0B6FB8);
 
+  // FTC: Elysium × BTJ #13452 (V2.0). Orange leads (buttons, links); BTJ
+  // black for the top bar with a BTJ red edge; BTJ red for headings, tags
+  // and Leaders; the Elysium blue as the second color.
+  static const Color ftcOrange = Color(0xFFD84315);
+  static const Color btjRed = Color(0xFFD7262E);
+  static const Color btjRedSoft = Color(0xFFFBE3E4); // tag background
+  static const Color btjRedText = Color(0xFFB71C24); // tag text
+  static const Color ftcDarkBg = Color(0xFF101010); // BTJ black
+  static const Color ftcDarkSurface = Color(0xFF1A1A1A);
+  static const Color ftcDarkRaised = Color(0xFF242424);
+  static const Color ftcDarkBorder = Color(0xFF3A3A3A);
+  static const Color ftcDarkText = Color(0xFFF2F2F2);
+  static const Color ftcDarkMuted = Color(0xFFB4B8BE); // BTJ silver
+  static const Color ftcDarkPrimary = Color(0xFFFF7043);
+
+  /// BTJ's logo, when the file is in the app (else the name is shown).
+  static const String btjLogoAsset = 'assets/images/btj_logo.jpg';
+
   /// Corner radius for boxes, buttons and fields.
   static const double radius = 4;
 
   /// Shown in the account menu and on the welcome screen.
-  static const String version = '1.5.1';
+  static const String version = '2.0.0';
 
   static const String iconAsset = 'assets/images/elysium_icon.png';
   static const String iconWhiteAsset = 'assets/images/elysium_icon_white.png';
@@ -68,9 +86,13 @@ class Elysium {
   static Color onColor(Color c) =>
       c.computeLuminance() > 0.55 ? text : Colors.white;
 
-  /// Muted text color for the current brightness.
+  /// Muted text color of the current theme (FRC or FTC, light or dark).
   static Color mutedOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? darkMuted : muted;
+      Theme.of(context).colorScheme.onSurfaceVariant;
+
+  /// FTC role colors: Leader in BTJ red, Scouter in orange.
+  static Color ftcRoleColor(String role) =>
+      role == 'Leader' ? btjRed : ftcOrange;
 
   static Color roleColor(String role) {
     switch (role) {
@@ -111,6 +133,41 @@ class Elysium {
         error: const Color(0xFFFF7A7A),
       );
 
+  /// FTC (V2.0): Elysium × BTJ, orange first.
+  static ThemeData ftcTheme() => _build(
+        brightness: Brightness.light,
+        primary: ftcOrange,
+        onPrimary: Colors.white,
+        secondary: primary,
+        background: bg,
+        surface: surface,
+        raised: surface2,
+        border: border,
+        text: text,
+        muted: muted,
+        error: danger,
+        brand: ftcOrange,
+        bar: ftcDarkBg,
+        barEdge: btjRed,
+      );
+
+  static ThemeData ftcDarkTheme() => _build(
+        brightness: Brightness.dark,
+        primary: ftcDarkPrimary,
+        onPrimary: const Color(0xFF1A0A00),
+        secondary: const Color(0xFF5CA8FF),
+        background: ftcDarkBg,
+        surface: ftcDarkSurface,
+        raised: ftcDarkRaised,
+        border: ftcDarkBorder,
+        text: ftcDarkText,
+        muted: ftcDarkMuted,
+        error: const Color(0xFFFF7A7A),
+        brand: ftcOrange,
+        bar: ftcDarkBg,
+        barEdge: btjRed,
+      );
+
   static ThemeData _build({
     required Brightness brightness,
     required Color primary,
@@ -123,6 +180,10 @@ class Elysium {
     required Color text,
     required Color muted,
     required Color error,
+    // The solid color of buttons in dark mode (and of the top bar).
+    Color brand = Elysium.primary,
+    Color? bar,
+    Color? barEdge,
   }) {
     final dark = brightness == Brightness.dark;
     final scheme = ColorScheme(
@@ -173,7 +234,10 @@ class Elysium {
       ),
       dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
       appBarTheme: AppBarTheme(
-        backgroundColor: dark ? darkBar : Elysium.primary,
+        backgroundColor: bar ?? brand,
+        shape: barEdge == null
+            ? null
+            : Border(bottom: BorderSide(color: barEdge, width: 3)),
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -222,8 +286,8 @@ class Elysium {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          // The Elysium logo blue in dark mode too.
-          backgroundColor: dark ? Elysium.primary : primary,
+          // The brand color (Elysium blue / FTC orange) in dark mode too.
+          backgroundColor: dark ? brand : primary,
           foregroundColor: dark ? Colors.white : onPrimary,
           minimumSize: const Size(64, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -233,7 +297,7 @@ class Elysium {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: dark ? Elysium.primary : primary,
+          backgroundColor: dark ? brand : primary,
           foregroundColor: dark ? Colors.white : onPrimary,
           disabledBackgroundColor: raised,
           disabledForegroundColor: muted,
@@ -273,10 +337,9 @@ class Elysium {
           ),
           side: WidgetStatePropertyAll(BorderSide(color: border)),
           backgroundColor: WidgetStateProperty.resolveWith(
-            (states) =>
-                states.contains(WidgetState.selected)
-                    ? (dark ? Elysium.primary : primary)
-                    : surface,
+            (states) => states.contains(WidgetState.selected)
+                ? (dark ? brand : primary)
+                : surface,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
@@ -475,6 +538,110 @@ class ElysiumFullLogo extends StatelessWidget {
       filterQuality: FilterQuality.high,
       errorBuilder: (_, __, ___) =>
           ElysiumLogo(size: height * 0.4, onDark: onDark),
+    );
+  }
+}
+
+/// BTJ #13452's logo on its black square. Until the logo file is in the
+/// app ([Elysium.btjLogoAsset]) it shows "BTJ" and the number in BTJ red.
+class BtjLogo extends StatelessWidget {
+  final double size;
+  const BtjLogo({super.key, this.size = 34});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Elysium.ftcDarkBg,
+        borderRadius: BorderRadius.circular(size * 0.14),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Image.asset(
+        Elysium.btjLogoAsset,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (_, __, ___) => const FittedBox(
+          child: Padding(
+            padding: EdgeInsets.all(4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'BTJ',
+                  style: TextStyle(
+                    fontSize: 20,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    color: Elysium.btjRed,
+                  ),
+                ),
+                Text(
+                  '13452',
+                  style: TextStyle(
+                    fontSize: 8,
+                    height: 1.2,
+                    fontWeight: FontWeight.w700,
+                    color: Elysium.btjRed,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// FTC logo (V2.0): the Elysium rabbit × the BTJ logo. [named] adds
+/// "Elysium × BTJ" (only on the FTC sign-up screens).
+class FtcLogo extends StatelessWidget {
+  final double size;
+  final bool onDark;
+  final bool named;
+
+  const FtcLogo({
+    super.key,
+    this.size = 34,
+    this.onDark = false,
+    this.named = false,
+  });
+
+  static const String name = 'Elysium × BTJ';
+
+  @override
+  Widget build(BuildContext context) {
+    final white = onDark || Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ElysiumLogo(size: size, wordmark: false, onDark: onDark),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: size * 0.25),
+          child: Text(
+            '×',
+            style: TextStyle(
+              fontSize: size * 0.55,
+              fontWeight: FontWeight.w600,
+              color: white ? Colors.white70 : Elysium.muted,
+            ),
+          ),
+        ),
+        BtjLogo(size: size),
+        if (named) ...[
+          SizedBox(width: size * 0.35),
+          Text(
+            name,
+            style: TextStyle(
+              fontSize: size * 0.5,
+              fontWeight: FontWeight.w700,
+              color: white ? Colors.white : Elysium.text,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

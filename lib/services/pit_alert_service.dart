@@ -96,6 +96,7 @@ class PitAlertService extends ChangeNotifier {
 
   static bool receives(UserModel? user) =>
       user != null &&
+      !user.isFtc &&
       (user.role == UserRole.strategy || user.role == UserRole.leader);
 
   PitAlert? get open {

@@ -1344,6 +1344,62 @@ class LocaleService extends ChangeNotifier {
     'Elysium Scouting': 'הסקאוטינג של אליסיום',
     'Made by team 1937 for FRC teams in Israel.':
         'נוצר על ידי אליסיום 1937 💙🐇',
+    'Made by team 1937 for FRC and FTC teams in Israel.':
+        'נוצר על ידי אליסיום 1937 עבור קבוצות FRC ו-FTC בישראל 💙🐇',
+    'FRC or FTC?':
+        'FRC או FTC?',
+    "Your account stays in the program you choose. You can't change it later.":
+        'החשבון נשאר בתוכנית שבוחרים. אי אפשר לשנות את זה אחר כך.',
+    'Israeli FTC teams — 2026/27 season':
+        'קבוצות FTC בישראל שרשומות לעונת 2026/27',
+    'Could not load the Israeli FTC team list. You can enter your team number instead.':
+        'לא הצלחנו לטעון את רשימת קבוצות ה-FTC בישראל. אפשר להקליד את מספר הקבוצה במקום.',
+    "Runs the team's scouting and gives out the access codes.":
+        'ניהול הסקאוטינג של הקבוצה וחלוקת קודי הגישה.',
+    'Coming soon':
+        'בקרוב',
+    'FTC scouting is on its way.':
+        'הסקאוטינג ל-FTC בדרך.',
+    'Your account':
+        'החשבון שלך',
+    'team':
+        'קבוצה',
+    "When the forms are ready, Leaders will run the team's scouting from here.":
+        'כשהטפסים יהיו מוכנים, ניהול הסקאוטינג של הקבוצה יהיה מכאן.',
+    'When the forms are ready, they will be filled in here.':
+        'כשהטפסים יהיו מוכנים, ממלאים אותם כאן.',
+    'Upcoming forms':
+        'טפסים שבדרך',
+    'Pit scouting':
+        'פיט סקאוטינג',
+    'Change name or password':
+        'שינוי שם או סיסמה',
+    'Also: Google sign-in, delete account':
+        'וגם: התחברות עם Google ומחיקת החשבון',
+    'e.g. 13452':
+        'לדוגמה, 13452',
+    'e.g. BTJ':
+        'לדוגמה, BTJ',
+    'Team logo':
+        'הלוגו של הקבוצה',
+    'Shown for your team in the FTC app':
+        'מוצג ליד הקבוצה באפליקציית FTC',
+    'Choose an image':
+        'בחירת תמונה',
+    'It is cut to a square':
+        'התמונה נחתכת לריבוע',
+    'Remove logo':
+        'הסרת הלוגו',
+    'Team logo removed':
+        'הלוגו הוסר',
+    'Team logo saved':
+        'הלוגו נשמר',
+    'That file is not an image.':
+        'הקובץ הזה הוא לא תמונה.',
+    'Only a Leader can change the team logo':
+        'רק מנהל יכול לשנות את הלוגו של הקבוצה',
+    'The logo image is not valid':
+        'תמונת הלוגו לא תקינה',
     'Log in': 'התחברות',
     'Use the name and password you signed up with.':
         'השתמשו באותו שם וסיסמה שנרשמתם איתם',

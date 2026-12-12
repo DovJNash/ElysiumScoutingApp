@@ -59,3 +59,5 @@ app.*.map.json
 !.dev.vars.example
 !.env.example
 .env
+/ftc_team_codes.private.json
+/ftc_team_codes_seed.private.sql

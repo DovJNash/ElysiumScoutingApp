@@ -1,15 +1,29 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as material show Text;
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
+import '../services/ftc_logo_service.dart';
 import '../services/app_settings_service.dart';
 import '../services/locale_service.dart';
+import '../services/program_theme.dart';
 import '../services/tba_service.dart';
+import '../services/toa_service.dart';
 import '../theme/elysium_theme.dart';
 import '../models/team_model.dart';
+import '../widgets/ftc_team_badge.dart';
 import '../widgets/team_picker.dart';
 import '../widgets/localized_text.dart';
 
-enum _AuthView { splitChoice, loginForm, teamSelect, roleSelect, signUpForm }
+enum _AuthView {
+  splitChoice,
+  loginForm,
+  programSelect,
+  teamSelect,
+  roleSelect,
+  signUpForm,
+}
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -21,6 +35,10 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   _AuthView _view = _AuthView.splitChoice;
   String _role = UserRole.scouter;
+
+  /// FRC or FTC, picked in the first sign-up step (V2.0).
+  String _program = Program.frc;
+  bool get _ftc => _program == Program.ftc;
   List<TbaTeam> _israeliTeams = [];
   TbaTeam? _selectedTeam;
   bool _loadingTeams = false;
@@ -82,6 +100,7 @@ class _AuthScreenState extends State<AuthScreen> {
     _code.dispose();
     _manualTeamNumber.dispose();
     _manualTeamName.dispose();
+    ProgramTheme.instance.signUpProgram = Program.frc;
     super.dispose();
   }
 
@@ -102,6 +121,7 @@ class _AuthScreenState extends State<AuthScreen> {
           roleAccessCode: _code.text,
           teamNumber: _selectedTeam!.number,
           teamName: _selectedTeam!.name,
+          program: _program,
         );
       }
     } catch (e) {
@@ -113,13 +133,62 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  void _go(_AuthView v) => setState(() {
-        _error = null;
-        _view = v;
-      });
+  void _go(_AuthView v) {
+    // Only the FTC sign-up steps have the FTC look.
+    if (v == _AuthView.splitChoice ||
+        v == _AuthView.loginForm ||
+        v == _AuthView.programSelect) {
+      ProgramTheme.instance.signUpProgram = Program.frc;
+    }
+    setState(() {
+      _error = null;
+      _view = v;
+    });
+  }
+
+  void _pickProgram(String program) {
+    _program = program;
+    ProgramTheme.instance.signUpProgram = program;
+    program == Program.ftc ? _openFtcRegistration() : _openRegistration();
+  }
+
+  /// Step "Choose your team" for FTC: the Israeli FTC teams from TOA.
+  Future<void> _openFtcRegistration() async {
+    setState(() {
+      _loadingTeams = true;
+      _error = null;
+      _selectedTeam = null;
+      _israeliTeams = [];
+      _manualTeamEntry = false;
+      _manualTeamNumber.clear();
+      _manualTeamName.clear();
+      _teamQuery = '';
+      _view = _AuthView.teamSelect;
+    });
+    unawaited(FtcLogoService.instance.refresh());
+    try {
+      final teams = await ToaService.instance.israeliTeams();
+      if (mounted) {
+        setState(() => _israeliTeams = [
+              for (final t in teams)
+                TbaTeam(number: t.number, name: t.name, country: t.city),
+            ]);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'Could not load the Israeli FTC team list. You can '
+              'enter your team number instead.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _loadingTeams = false);
+    }
+  }
 
   Future<void> _openRegistration() async {
     setState(() {
+      _israeliTeams = [];
       _loadingTeams = true;
       _error = null;
       _selectedTeam = null;
@@ -159,6 +228,25 @@ class _AuthScreenState extends State<AuthScreen> {
       _resolvingManualTeam = true;
       _error = null;
     });
+    if (_ftc) {
+      // FTC: the name typed, else TOA's, else just the number (a team that
+      // is not on TOA can still sign up).
+      var name = _manualTeamName.text.trim();
+      if (name.isEmpty) {
+        final listed = _israeliTeams.where((team) => team.number == number);
+        name = listed.isNotEmpty
+            ? listed.first.name
+            : (await ToaService.instance.teamByNumber(number))?.name ??
+                'Team $number';
+      }
+      if (!mounted) return;
+      setState(() {
+        _selectedTeam = TbaTeam(number: number, name: name);
+        _resolvingManualTeam = false;
+        _view = _AuthView.roleSelect;
+      });
+      return;
+    }
     try {
       var name = _manualTeamName.text.trim();
       if (name.isEmpty) {
@@ -203,6 +291,8 @@ class _AuthScreenState extends State<AuthScreen> {
       _go(_AuthView.roleSelect);
     } else if (_view == _AuthView.roleSelect && _selectedTeam != null) {
       _go(_AuthView.teamSelect);
+    } else if (_view == _AuthView.teamSelect) {
+      _go(_AuthView.programSelect);
     } else {
       _go(_AuthView.splitChoice);
     }
@@ -343,7 +433,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Made by team 1937 for FRC teams in Israel.',
+                              'Made by team 1937 for FRC and FTC teams in Israel.',
                               style: TextStyle(
                                 fontSize: 15.5,
                                 height: 1.4,
@@ -372,7 +462,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       SizedBox(
                         height: 52,
                         child: OutlinedButton(
-                          onPressed: _openRegistration,
+                          onPressed: () => _go(_AuthView.programSelect),
                           child: const Text('Create account'),
                         ),
                       ),
@@ -395,10 +485,17 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   /// Slim bar for the sub-steps: back, small logo, theme + language.
+  /// In the FTC steps: BTJ black with the red edge and both logos.
   Widget _compactHeader() {
+    final ftc = _ftc && _view != _AuthView.programSelect;
     return Container(
       decoration: BoxDecoration(
-        color: _dark ? Elysium.darkBar : Elysium.primary,
+        color: ftc ? Elysium.ftcDarkBg : Elysium.primary,
+        border: ftc
+            ? const Border(
+                bottom: BorderSide(color: Elysium.btjRed, width: 3),
+              )
+            : null,
       ),
       child: SafeArea(
         bottom: false,
@@ -414,12 +511,14 @@ class _AuthScreenState extends State<AuthScreen> {
                 icon: const Icon(Icons.arrow_back_rounded),
               ),
               const SizedBox(width: 2),
-              const Expanded(
+              Expanded(
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: ElysiumLogo(size: 30, onDark: true),
+                    child: ftc
+                        ? const FtcLogo(size: 28, onDark: true, named: true)
+                        : const ElysiumLogo(size: 30, onDark: true),
                   ),
                 ),
               ),
@@ -437,6 +536,8 @@ class _AuthScreenState extends State<AuthScreen> {
       case _AuthView.splitChoice:
         // The welcome screen is built by [_welcome]; never shown here.
         return const SizedBox.shrink(key: ValueKey('split'));
+      case _AuthView.programSelect:
+        return _programSelect();
       case _AuthView.roleSelect:
         return _roleSelect();
       case _AuthView.teamSelect:
@@ -456,7 +557,7 @@ class _AuthScreenState extends State<AuthScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (step != null) ...[
-          _StepProgress(step: step, total: 3),
+          _StepProgress(step: step, total: 4),
           const SizedBox(height: 6),
         ],
         Text(
@@ -505,14 +606,47 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
       );
 
-  Widget _teamLogo(TbaTeam team, double size) => TeamLogo(
-        team: TeamInfo.fromTba(
-          number: team.number,
-          name: team.name,
-          logoUrl: team.logoUrl,
+  /// First sign-up step (V2.0): FRC or FTC. An account stays in its program.
+  Widget _programSelect() {
+    Widget option(String program, String title, Widget logo, Color color) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: _ProgramCard(
+            title: title,
+            logo: logo,
+            color: color,
+            onTap: () => _pickProgram(program),
+          ),
+        );
+    return ListView(
+      key: const ValueKey('programs'),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      children: [
+        _heading('FRC or FTC?', step: 1),
+        const SizedBox(height: 20),
+        option(Program.frc, 'FRC', const ElysiumLogo(size: 30, wordmark: false),
+            Elysium.primary),
+        option(Program.ftc, 'FTC', const FtcLogo(size: 30, named: true),
+            Elysium.ftcOrange),
+        Text(
+          "Your account stays in the program you choose. You can't change "
+          'it later.',
+          style: TextStyle(fontSize: 13, color: _mutedColor(context)),
         ),
-        size: size,
-      );
+      ],
+    );
+  }
+
+  Widget _teamLogo(TbaTeam team, double size) => _ftc
+      ? FtcTeamBadge(teamNumber: team.number, size: size)
+      : TeamLogo(
+          team: TeamInfo.fromTba(
+            number: team.number,
+            name: team.name,
+            logoUrl: team.logoUrl,
+          ),
+          size: size,
+        );
 
   Widget _teamSelect() {
     final query = _teamQuery.trim().toLowerCase();
@@ -534,8 +668,10 @@ class _AuthScreenState extends State<AuthScreen> {
             children: [
               _heading(
                 'Choose your team',
-                subtitle: 'Israeli FRC teams — 2027 season',
-                step: 1,
+                subtitle: _ftc
+                    ? 'Israeli FTC teams — 2026/27 season'
+                    : 'Israeli FRC teams — 2027 season',
+                step: 2,
               ),
               if (!_manualTeamEntry) ...[
                 const SizedBox(height: 16),
@@ -577,7 +713,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     decoration: InputDecoration(
                       labelText: LocaleService.instance.text('Team number'),
                       hintMaxLines: 3,
-                      hintText: 'e.g. 1937',
+                      hintText: _ftc ? 'e.g. 13452' : 'e.g. 1937',
                       prefixIcon: const Icon(Icons.tag_rounded),
                     ),
                   ),
@@ -592,7 +728,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       labelText:
                           LocaleService.instance.text('Team name (optional)'),
                       hintMaxLines: 3,
-                      hintText: 'e.g. Elysium',
+                      hintText: _ftc ? 'e.g. BTJ' : 'e.g. Elysium',
                       prefixIcon: const Icon(Icons.groups_rounded),
                     ),
                   ),
@@ -746,7 +882,7 @@ class _AuthScreenState extends State<AuthScreen> {
             title: role,
             subtitle: subtitle,
             icon: icon,
-            color: Elysium.roleColor(role),
+            color: _ftc ? Elysium.ftcRoleColor(role) : Elysium.roleColor(role),
             onTap: () => pick(role),
           ),
         );
@@ -755,7 +891,7 @@ class _AuthScreenState extends State<AuthScreen> {
       key: const ValueKey('roles'),
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       children: [
-        _heading('What is your role?', step: 2),
+        _heading('What is your role?', step: 3),
         if (_selectedTeam != null) ...[
           const SizedBox(height: 14),
           _teamSummary(),
@@ -763,11 +899,17 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 20),
         card(UserRole.scouter, 'You fill in a form for each match you watch.',
             Icons.edit_note_rounded),
-        card(UserRole.strategy, 'Super scouting, team data and alliance picks.',
-            Icons.insights_rounded),
+        // FTC has Scouters and Leaders only (V2.0).
+        if (!_ftc)
+          card(
+              UserRole.strategy,
+              'Super scouting, team data and alliance picks.',
+              Icons.insights_rounded),
         card(
             UserRole.leader,
-            'Runs the scouting: assignments, codes and rankings.',
+            _ftc
+                ? "Runs the team's scouting and gives out the access codes."
+                : 'Runs the scouting: assignments, codes and rankings.',
             Icons.shield_outlined),
         Text(
           'Every role needs the access code your team lead gives you.',
@@ -794,7 +936,7 @@ class _AuthScreenState extends State<AuthScreen> {
             subtitle: isSignUp
                 ? null
                 : 'Use the name and password you signed up with.',
-            step: isSignUp ? 3 : null,
+            step: isSignUp ? 4 : null,
           ),
           if (isSignUp) ...[
             const SizedBox(height: 14),
@@ -936,16 +1078,62 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-Color _mutedColor(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? Elysium.darkMuted
-        : Elysium.muted;
+Color _mutedColor(BuildContext context) => Elysium.mutedOf(context);
 
-/// Role accent, lifted in dark mode so the navy Leader color stays visible.
-Color _roleAccent(BuildContext context, String role) {
-  final color = Elysium.roleColor(role);
-  final dark = Theme.of(context).brightness == Brightness.dark;
-  return dark && color == Elysium.navy ? Elysium.darkPrimarySoft : color;
+/// FRC or FTC option of the first sign-up step.
+class _ProgramCard extends StatelessWidget {
+  final String title;
+  final Widget logo;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ProgramCard({
+    required this.title,
+    required this.logo,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(4),
+        side: BorderSide(color: scheme.outline),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 76),
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 10, 12),
+          decoration: BoxDecoration(
+            border: BorderDirectional(
+              start: BorderSide(color: color, width: 4),
+            ),
+          ),
+          child: Row(
+            children: [
+              material.Text(
+                title,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const Spacer(),
+              logo,
+              const SizedBox(width: 8),
+              Icon(Icons.chevron_right_rounded, color: _mutedColor(context)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// "Step 1 of 3" above the sign-up step titles.
@@ -985,7 +1173,9 @@ class _RoleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final accent = _roleAccent(context, title);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent =
+        dark && color == Elysium.navy ? Elysium.darkPrimarySoft : color;
     final muted = _mutedColor(context);
     return Material(
       color: scheme.surface,

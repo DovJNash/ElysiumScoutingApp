@@ -92,10 +92,14 @@ class AuthService extends ChangeNotifier {
   /// The signed-in account's id and password, for the database functions
   /// that only show or accept data of that account's team. Null when signed
   /// out (or the password is not saved on this device).
+  ///
+  /// Always null for an FTC account (V2.0): FRC data functions never get an
+  /// FTC account's credentials, so FRC services stay idle for it.
   Future<({String userId, String password})?> credentials() async {
     final user = _currentUser;
+    if (user == null || user.isFtc) return null;
     final password = await currentPassword();
-    if (user == null || password == null) return null;
+    if (password == null) return null;
     return (userId: user.id, password: password);
   }
 
@@ -137,7 +141,7 @@ class AuthService extends ChangeNotifier {
       if (problem != null) throw ArgumentError(problem);
     }
     final result = await _supabase.rpc(
-      'profile_update',
+      user.isFtc ? 'ftc_profile_update' : 'profile_update',
       params: {
         'p_user_id': user.id,
         'p_current_password': currentPassword,
@@ -148,7 +152,7 @@ class AuthService extends ChangeNotifier {
     ).timeout(const Duration(seconds: 20));
     final rows = List<Map<String, dynamic>>.from(result as List);
     if (rows.isEmpty) throw StateError('The profile update returned no user.');
-    final updated = UserModel.fromRpc(rows.first);
+    final updated = UserModel.fromRpc(rows.first, program: user.program);
     await _removeCredential(user.name);
     await _saveCredential(
       name: updated.name,
@@ -166,7 +170,7 @@ class AuthService extends ChangeNotifier {
       throw StateError('Your sign-in has expired. Log out and log in again.');
     }
     final deleted = await _supabase.rpc(
-      'profile_delete_account',
+      user.isFtc ? 'ftc_delete_account' : 'profile_delete_account',
       params: {'p_user_id': user.id, 'p_password': password},
     ).timeout(const Duration(seconds: 20));
     if (deleted != true) throw StateError('The account was not deleted.');
@@ -254,12 +258,7 @@ class AuthService extends ChangeNotifier {
     try {
       // Tried even if a request failed a moment ago; without a network it
       // falls back to the login saved on this device at once.
-      final res = await NetworkGate.tryNow(
-        () async => await _supabase.rpc(
-          'app_login',
-          params: {'p_name': name.trim(), 'p_password': password},
-        ).timeout(const Duration(seconds: 15)),
-      );
+      final res = await NetworkGate.tryNow(() => _loginRows(name, password));
       final rows = List<Map<String, dynamic>>.from(res as List);
       if (rows.isEmpty) throw Exception('Invalid name or password.');
       final user = UserModel.fromRpc(rows.first);
@@ -278,6 +277,21 @@ class AuthService extends ChangeNotifier {
     }
   }
 
+  /// FRC and FTC accounts (V2.0), or FRC only on a server from before it.
+  Future<Object?> _loginRows(String name, String password) async {
+    final params = {'p_name': name.trim(), 'p_password': password};
+    try {
+      return await _supabase
+          .rpc('app_login_any', params: params)
+          .timeout(const Duration(seconds: 15));
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202') rethrow;
+      return await _supabase
+          .rpc('app_login', params: params)
+          .timeout(const Duration(seconds: 15));
+    }
+  }
+
   Future<UserModel> signUp({
     required String name,
     required String password,
@@ -285,6 +299,7 @@ class AuthService extends ChangeNotifier {
     String roleAccessCode = '',
     int teamNumber = 0,
     String teamName = '',
+    String program = Program.frc,
   }) async {
     if (name.trim().isEmpty || password.isEmpty) {
       throw Exception('Name and password cannot be empty.');
@@ -296,7 +311,7 @@ class AuthService extends ChangeNotifier {
     }
     try {
       final res = await NetworkGate.tryNow(() async => await _supabase.rpc(
-        'app_signup',
+        program == Program.ftc ? 'ftc_signup' : 'app_signup',
         params: {
           'p_id': const Uuid().v4(),
           'p_name': name.trim(),
@@ -309,7 +324,7 @@ class AuthService extends ChangeNotifier {
       ).timeout(const Duration(seconds: 20)));
       final rows = List<Map<String, dynamic>>.from(res as List);
       if (rows.isEmpty) throw Exception('Sign up failed. Please try again.');
-      final user = UserModel.fromRpc(rows.first);
+      final user = UserModel.fromRpc(rows.first, program: program);
       await _saveCredential(name: name, password: password, user: user);
       _offerQuickSignIn = true;
       await _saveSession(user);
@@ -338,7 +353,7 @@ class AuthService extends ChangeNotifier {
       if (biometric != user.name.trim().toLowerCase() && token != null) {
         try {
           await _supabase.rpc(
-            'app_end_session',
+            user.isFtc ? 'ftc_end_session' : 'app_end_session',
             params: {'p_user_id': user.id, 'p_token': token},
           ).timeout(const Duration(seconds: 10));
         } catch (_) {}
@@ -426,9 +441,22 @@ class AuthService extends ChangeNotifier {
       final pending = Map<String, dynamic>.from(json.decode(raw) as Map);
       switch (pending['action']) {
         case 'login':
-          final rows = List<Map<String, dynamic>>.from(
+          var rows = List<Map<String, dynamic>>.from(
             await _supabase.rpc('app_google_login') as List,
           );
+          if (rows.isEmpty) {
+            // An FTC account (V2.0)? Servers before it have no
+            // ftc_google_login: then none.
+            try {
+              rows = [
+                for (final row in await _supabase.rpc('ftc_google_login')
+                    as List)
+                  {...Map<String, dynamic>.from(row as Map), 'program': 'ftc'},
+              ];
+            } on PostgrestException catch (e) {
+              if (e.code != 'PGRST202') rethrow;
+            }
+          }
           if (rows.isEmpty) {
             await _supabase.auth.signOut();
             googleMessage.value =
@@ -439,14 +467,14 @@ class AuthService extends ChangeNotifier {
           }
           await _googleSignedIn(rows.first);
         case 'link':
-          final account = await credentials();
-          if (account == null) throw Exception('Log in first.');
+          final user = _currentUser;
+          final password = await currentPassword();
+          if (user == null || password == null) {
+            throw Exception('Log in first.');
+          }
           await _supabase.rpc(
-            'app_link_google',
-            params: {
-              'p_user_id': account.userId,
-              'p_password': account.password,
-            },
+            user.isFtc ? 'ftc_link_google' : 'app_link_google',
+            params: {'p_user_id': user.id, 'p_password': password},
           );
           googleMessage.value = 'Google account linked. You can now log in '
               'with Google.';

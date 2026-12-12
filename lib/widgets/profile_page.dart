@@ -169,7 +169,9 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                     ),
                     Text(
-                      '${current.role} • ${current.teamNumber} — ${current.teamName}',
+                      '${LocaleService.instance.text(current.role)} • '
+                      '${current.isFtc ? 'FTC ' : ''}${current.teamNumber} — '
+                      '${current.teamName}',
                     ),
                   ],
                 ),
@@ -246,7 +248,8 @@ class _ProfilePageState extends State<ProfilePage> {
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
                           message,
-                          style: const TextStyle(color: Elysium.primary),
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.primary),
                         ),
                       ),
               ),
@@ -286,17 +289,20 @@ class _ProfilePageState extends State<ProfilePage> {
                 icon: const Icon(Icons.logout_rounded),
                 label: const Text('Log out'),
               ),
-              const SizedBox(height: 22),
-              const SectionTitle('Your submitted forms'),
-              const SizedBox(height: 8),
-              ..._scoutingForms(current.id),
-              ..._superForms(current.id),
-              ..._pitForms(current.id),
-              if (_submittedCount(current.id) == 0)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 18),
-                  child: Text('No forms submitted yet.'),
-                ),
+              // FTC has no forms yet (V2.0).
+              if (!current.isFtc) ...[
+                const SizedBox(height: 22),
+                const SectionTitle('Your submitted forms'),
+                const SizedBox(height: 8),
+                ..._scoutingForms(current.id),
+                ..._superForms(current.id),
+                ..._pitForms(current.id),
+                if (_submittedCount(current.id) == 0)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 18),
+                    child: Text('No forms submitted yet.'),
+                  ),
+              ],
               const SizedBox(height: 24),
               TextButton.icon(
                 onPressed: _saving ? null : _deleteAccount,

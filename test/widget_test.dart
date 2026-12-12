@@ -334,6 +334,11 @@ void main() {
       await tester.tap(find.text('Create account'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
+      // V2.0: FRC or FTC first.
+      expect(find.text('FRC or FTC?'), findsOneWidget);
+      await tester.tap(find.text('FRC'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Enter team manually'), findsOneWidget);
       await tester.tap(find.text('Enter team manually'));

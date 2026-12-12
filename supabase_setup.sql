@@ -2258,3 +2258,396 @@ end;
 $$;
 revoke all on function public.leader_update_competition(text, text, text, text, integer[], jsonb) from public;
 grant execute on function public.leader_update_competition(text, text, text, text, integer[], jsonb) to anon, authenticated;
+
+-- ===================== V2.0 (FTC) =====================
+-- V2.0: FTC accounts. They live in their own tables, so no FRC function
+-- (which all read public.app_users) can ever see or trust an FTC account:
+-- an FTC Leader of team 1937 is never a Leader of FRC team 1937.
+
+create table if not exists public.ftc_users (
+  id text primary key,
+  name text not null,
+  password text not null,
+  role text not null check (role in ('Scouter', 'Leader')),
+  team_number integer not null check (team_number > 0),
+  team_name text not null default '',
+  created_at timestamptz not null default now(),
+  google_sub text unique
+);
+create unique index if not exists ftc_users_name_key
+  on public.ftc_users (lower(name));
+alter table public.ftc_users enable row level security;
+revoke all on public.ftc_users from anon, authenticated;
+
+-- Each FTC team's sign-up codes (like team_role_codes for FRC).
+create table if not exists public.ftc_team_codes (
+  team_number integer primary key check (team_number > 0),
+  scouter_code text,
+  leader_code text
+);
+alter table public.ftc_team_codes enable row level security;
+revoke all on public.ftc_team_codes from anon, authenticated;
+
+-- Google sign-in sessions of FTC accounts.
+create table if not exists public.ftc_sessions (
+  token text primary key,
+  user_id text not null references public.ftc_users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.ftc_sessions enable row level security;
+revoke all on public.ftc_sessions from anon, authenticated;
+
+-- A name belongs to one account only, FRC or FTC.
+create or replace function public.account_name_free()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_table_name = 'app_users' then
+    if exists (select 1 from public.ftc_users f
+               where lower(f.name) = lower(trim(new.name))) then
+      raise exception 'This name is already taken. Choose another name.'
+        using errcode = '23505';
+    end if;
+  else
+    if exists (select 1 from public.app_users u
+               where lower(u.name) = lower(trim(new.name))) then
+      raise exception 'This name is already taken. Choose another name.'
+        using errcode = '23505';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists app_users_name_free on public.app_users;
+create trigger app_users_name_free
+  before insert or update of name on public.app_users
+  for each row execute function public.account_name_free();
+drop trigger if exists ftc_users_name_free on public.ftc_users;
+create trigger ftc_users_name_free
+  before insert or update of name on public.ftc_users
+  for each row execute function public.account_name_free();
+
+-- A Google account is linked to one account only, FRC or FTC.
+create or replace function public.account_google_free()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.google_sub is null then
+    return new;
+  end if;
+  if (tg_table_name = 'app_users' and exists (
+        select 1 from public.ftc_users f where f.google_sub = new.google_sub))
+     or (tg_table_name = 'ftc_users' and exists (
+        select 1 from public.app_users u where u.google_sub = new.google_sub)) then
+    raise exception 'This Google account is already linked to another app account';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists app_users_google_free on public.app_users;
+create trigger app_users_google_free
+  before insert or update of google_sub on public.app_users
+  for each row execute function public.account_google_free();
+drop trigger if exists ftc_users_google_free on public.ftc_users;
+create trigger ftc_users_google_free
+  before insert or update of google_sub on public.ftc_users
+  for each row execute function public.account_google_free();
+
+create or replace function public.ftc_secret_ok(p_user_id text, p_secret text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(p_secret, '') <> '' and (
+    exists (select 1 from public.ftc_users
+            where id = p_user_id and password = p_secret)
+    or exists (select 1 from public.ftc_sessions
+               where user_id = p_user_id and token = p_secret)
+  );
+$$;
+revoke all on function public.ftc_secret_ok(text, text) from public;
+
+create or replace function public.ftc_signup(
+  p_id text,
+  p_name text,
+  p_password text,
+  p_role text,
+  p_code text,
+  p_team_number integer,
+  p_team_name text
+)
+returns table(user_id text, user_name text, user_role text,
+              team_number integer, team_name text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_role text := case lower(coalesce(p_role, ''))
+    when 'leader' then 'Leader' else 'Scouter' end;
+  v_codes public.ftc_team_codes%rowtype;
+  v_code text;
+begin
+  if coalesce(p_team_number, 0) <= 0 or trim(coalesce(p_team_name, '')) = '' then
+    raise exception 'Select a valid team before registering';
+  end if;
+  if trim(coalesce(p_name, '')) = '' then
+    raise exception 'Name and password cannot be empty';
+  end if;
+  if length(coalesce(p_password, '')) < 5 or p_password ~ '\s' then
+    raise exception 'The password must be at least 5 characters, with no spaces';
+  end if;
+  select * into v_codes from public.ftc_team_codes c
+  where c.team_number = p_team_number;
+  v_code := case v_role when 'Leader' then v_codes.leader_code
+                        else v_codes.scouter_code end;
+  if not found or coalesce(v_code, '') = '' then
+    raise exception 'This team has not set its access codes yet. Ask your team Leader';
+  end if;
+  if trim(coalesce(p_code, '')) <> v_code then
+    raise exception 'Invalid team-specific role access code';
+  end if;
+  insert into public.ftc_users(id, name, password, role, team_number, team_name)
+  values (p_id, trim(p_name), p_password, v_role, p_team_number,
+          left(trim(p_team_name), 100));
+  return query
+  select p_id, trim(p_name), v_role, p_team_number, left(trim(p_team_name), 100);
+exception
+  when unique_violation then
+    raise exception 'This name is already taken. Choose another name, or log in.';
+end;
+$$;
+
+-- Login for the V2 app: finds FRC and FTC accounts, and says which.
+-- (Older apps keep app_login, which knows FRC accounts only.)
+create or replace function public.app_login_any(p_name text, p_password text)
+returns table(program text, user_id text, user_name text, user_role text,
+              team_number integer, team_name text)
+language sql
+security definer
+set search_path = public
+as $$
+  (select 'frc'::text, u.id, u.name, u.role, u.team_number,
+          coalesce(u.team_name, '')
+   from public.app_users u
+   where lower(u.name) = lower(trim(p_name))
+     and public.app_secret_ok(u.id, p_password)
+   limit 1)
+  union all
+  (select 'ftc'::text, f.id, f.name, f.role, f.team_number, f.team_name
+   from public.ftc_users f
+   where lower(f.name) = lower(trim(p_name))
+     and public.ftc_secret_ok(f.id, p_password)
+   limit 1);
+$$;
+
+create or replace function public.ftc_google_login()
+returns table(user_id text, user_name text, user_role text,
+              team_number integer, team_name text, session_token text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sub text := auth.uid()::text;
+  v_user public.ftc_users%rowtype;
+  v_token text;
+begin
+  if v_sub is null then
+    raise exception 'Sign in with Google first' using errcode = '28000';
+  end if;
+  select * into v_user from public.ftc_users f where f.google_sub = v_sub;
+  if not found then
+    return;
+  end if;
+  v_token := replace(gen_random_uuid()::text, '-', '')
+          || replace(gen_random_uuid()::text, '-', '');
+  insert into public.ftc_sessions(token, user_id) values (v_token, v_user.id);
+  return query
+  select v_user.id, v_user.name, v_user.role, v_user.team_number,
+         v_user.team_name, v_token;
+end;
+$$;
+
+create or replace function public.ftc_link_google(p_user_id text, p_password text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sub text := auth.uid()::text;
+begin
+  if v_sub is null then
+    raise exception 'Sign in with Google first' using errcode = '28000';
+  end if;
+  if not exists (select 1 from public.ftc_users
+                 where id = p_user_id and public.ftc_secret_ok(id, p_password)) then
+    raise exception 'Invalid account credentials' using errcode = '28000';
+  end if;
+  if exists (select 1 from public.ftc_users f
+             where f.google_sub = v_sub and f.id <> p_user_id) then
+    raise exception 'This Google account is already linked to another app account';
+  end if;
+  update public.ftc_users set google_sub = v_sub where id = p_user_id;
+  return true;
+end;
+$$;
+
+create or replace function public.ftc_end_session(p_user_id text, p_token text)
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  delete from public.ftc_sessions where user_id = p_user_id and token = p_token
+  returning true;
+$$;
+
+create or replace function public.ftc_profile_update(
+  p_user_id text,
+  p_current_password text,
+  p_new_name text,
+  p_new_password text
+)
+returns table(user_id text, user_name text, user_role text,
+              team_number integer, team_name text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_name text := trim(coalesce(p_new_name, ''));
+begin
+  if not exists (select 1 from public.ftc_users
+                 where id = p_user_id
+                   and public.ftc_secret_ok(id, p_current_password)) then
+    raise exception 'Current password is incorrect';
+  end if;
+  if v_name = '' or trim(coalesce(p_new_password, '')) = '' then
+    raise exception 'Name and password cannot be empty';
+  end if;
+  if p_new_password <> p_current_password
+     and (length(p_new_password) < 5 or p_new_password ~ '\s') then
+    raise exception 'The password must be at least 5 characters, with no spaces';
+  end if;
+  update public.ftc_users
+  set name = v_name,
+      password = case when p_new_password = p_current_password then password
+                      else p_new_password end
+  where id = p_user_id;
+  return query
+  select f.id, f.name, f.role, f.team_number, f.team_name
+  from public.ftc_users f where f.id = p_user_id;
+exception
+  when unique_violation then
+    raise exception 'This name is already taken. Choose another name.';
+end;
+$$;
+
+create or replace function public.ftc_delete_account(p_user_id text, p_password text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.ftc_users
+                 where id = p_user_id and public.ftc_secret_ok(id, p_password)) then
+    raise exception 'Current password is incorrect';
+  end if;
+  delete from public.ftc_users where id = p_user_id;
+  return true;
+end;
+$$;
+
+revoke all on function public.account_name_free() from public;
+revoke all on function public.account_google_free() from public;
+revoke all on function public.ftc_signup(text, text, text, text, text, integer, text) from public;
+revoke all on function public.app_login_any(text, text) from public;
+revoke all on function public.ftc_google_login() from public;
+revoke all on function public.ftc_link_google(text, text) from public;
+revoke all on function public.ftc_end_session(text, text) from public;
+revoke all on function public.ftc_profile_update(text, text, text, text) from public;
+revoke all on function public.ftc_delete_account(text, text) from public;
+grant execute on function public.ftc_signup(text, text, text, text, text, integer, text) to anon, authenticated;
+grant execute on function public.app_login_any(text, text) to anon, authenticated;
+grant execute on function public.ftc_google_login() to authenticated;
+grant execute on function public.ftc_link_google(text, text) to authenticated;
+grant execute on function public.ftc_end_session(text, text) to anon, authenticated;
+grant execute on function public.ftc_profile_update(text, text, text, text) to anon, authenticated;
+grant execute on function public.ftc_delete_account(text, text) to anon, authenticated;
+
+-- V2.0: FTC team logos. TOA has no logos, so an FTC Leader uploads the
+-- team's logo (a small PNG, base64). Everyone can read them (sign-up list).
+create table if not exists public.ftc_team_logos (
+  team_number integer primary key check (team_number > 0),
+  image text not null check (length(image) between 1 and 200000),
+  updated_by text references public.ftc_users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+alter table public.ftc_team_logos enable row level security;
+revoke all on public.ftc_team_logos from anon, authenticated;
+
+-- Sets (or with null / '' removes) the logo of the Leader's own team.
+create or replace function public.ftc_set_team_logo(
+  p_user_id text,
+  p_password text,
+  p_image text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users%rowtype;
+begin
+  select * into v_user from public.ftc_users
+  where id = p_user_id and public.ftc_secret_ok(id, p_password);
+  if not found then
+    raise exception 'Your sign-in has expired. Log out and log in again'
+      using errcode = '28000';
+  end if;
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can change the team logo';
+  end if;
+  if coalesce(p_image, '') = '' then
+    delete from public.ftc_team_logos where team_number = v_user.team_number;
+    return true;
+  end if;
+  if length(p_image) > 200000 or p_image !~ '^[A-Za-z0-9+/=]+$' then
+    raise exception 'The logo image is not valid';
+  end if;
+  insert into public.ftc_team_logos(team_number, image, updated_by, updated_at)
+  values (v_user.team_number, p_image, v_user.id, now())
+  on conflict (team_number) do update
+  set image = excluded.image,
+      updated_by = excluded.updated_by,
+      updated_at = now();
+  return true;
+end;
+$$;
+
+create or replace function public.ftc_team_logos()
+returns table(team_number integer, image text, updated_at timestamptz)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select l.team_number, l.image, l.updated_at from public.ftc_team_logos l;
+$$;
+
+revoke all on function public.ftc_set_team_logo(text, text, text) from public;
+revoke all on function public.ftc_team_logos() from public;
+grant execute on function public.ftc_set_team_logo(text, text, text) to anon, authenticated;
+grant execute on function public.ftc_team_logos() to anon, authenticated;

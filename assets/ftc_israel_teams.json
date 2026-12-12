@@ -1,0 +1,556 @@
+{
+ "source": "https://ftc-events.firstinspires.org/2026/region/IL",
+ "season": "2026/27",
+ "teams": [
+  {
+   "number": 9662,
+   "name": "Apollo",
+   "city": "misgav"
+  },
+  {
+   "number": 11192,
+   "name": "Black Tigers",
+   "city": "Kfar Yona"
+  },
+  {
+   "number": 11635,
+   "name": "Quack Attack",
+   "city": "Herzelia"
+  },
+  {
+   "number": 11744,
+   "name": "Galileo",
+   "city": "Kfar Blum"
+  },
+  {
+   "number": 12016,
+   "name": "MISHMASH",
+   "city": "Beer Sheva"
+  },
+  {
+   "number": 12201,
+   "name": "TATOOINE",
+   "city": "arad"
+  },
+  {
+   "number": 12989,
+   "name": "Super Cow",
+   "city": "Shoham"
+  },
+  {
+   "number": 13146,
+   "name": "Makers Assemble",
+   "city": "Tel aviv"
+  },
+  {
+   "number": 13452,
+   "name": "BTJ",
+   "city": "Jerusalem"
+  },
+  {
+   "number": 14029,
+   "name": "Orbit Rizzlers",
+   "city": "Pardes Hanna-Karkur"
+  },
+  {
+   "number": 14872,
+   "name": "Orbit Knights",
+   "city": "Binyamina"
+  },
+  {
+   "number": 15141,
+   "name": "AM.I.T ASHDOD",
+   "city": "Ashdod"
+  },
+  {
+   "number": 15298,
+   "name": "RoboTen",
+   "city": "peqiin"
+  },
+  {
+   "number": 15637,
+   "name": "Fata Morgana",
+   "city": "Ramat Negev"
+  },
+  {
+   "number": 15811,
+   "name": "Boosteam",
+   "city": "sderot"
+  },
+  {
+   "number": 16473,
+   "name": "SciFighters",
+   "city": "Tel Mond"
+  },
+  {
+   "number": 17056,
+   "name": "Mechanic Makers",
+   "city": "rosh ha'ayin"
+  },
+  {
+   "number": 17106,
+   "name": "PlanTech",
+   "city": "Zichron Yaacov Area"
+  },
+  {
+   "number": 17131,
+   "name": "BlazeX",
+   "city": "Shoham"
+  },
+  {
+   "number": 18268,
+   "name": "SYCATECH",
+   "city": "holon"
+  },
+  {
+   "number": 18735,
+   "name": "RinGoStar",
+   "city": "yavne"
+  },
+  {
+   "number": 18833,
+   "name": "Megiddo Lions",
+   "city": "Regional Council of Megiddo"
+  },
+  {
+   "number": 19000,
+   "name": "Everglow",
+   "city": "Jerusalem"
+  },
+  {
+   "number": 19766,
+   "name": "Ace Elephants",
+   "city": "hatzor"
+  },
+  {
+   "number": 19967,
+   "name": "AIS Talons",
+   "city": "Even Yehuda"
+  },
+  {
+   "number": 20669,
+   "name": "BFC",
+   "city": "Hakfar HaYarok"
+  },
+  {
+   "number": 21656,
+   "name": "Fireflies",
+   "city": "Jerusalem"
+  },
+  {
+   "number": 21770,
+   "name": "HFS",
+   "city": "HOF HA'SHARON"
+  },
+  {
+   "number": 21953,
+   "name": "Dalia Engineers",
+   "city": "Daliyat al-Karmel"
+  },
+  {
+   "number": 21957,
+   "name": "Orion",
+   "city": "Hod Hasharon"
+  },
+  {
+   "number": 22644,
+   "name": "RayLadies",
+   "city": "Moshav Ora"
+  },
+  {
+   "number": 22646,
+   "name": "Mitspe Yam/מצפה ים",
+   "city": "Herzelya"
+  },
+  {
+   "number": 22947,
+   "name": "Flying Fox",
+   "city": "Ashdod"
+  },
+  {
+   "number": 22993,
+   "name": "BarnYard",
+   "city": "Jerusalem"
+  },
+  {
+   "number": 23422,
+   "name": "Shamir",
+   "city": "תל אביב"
+  },
+  {
+   "number": 23632,
+   "name": "ACID LIMES",
+   "city": "Hod Hasharon"
+  },
+  {
+   "number": 23644,
+   "name": "Skeleton Army",
+   "city": "Kfar Sava"
+  },
+  {
+   "number": 23704,
+   "name": "Prime Force",
+   "city": "Migdal Haemek"
+  },
+  {
+   "number": 23705,
+   "name": "Screw Divers",
+   "city": "Rishon Lezion"
+  },
+  {
+   "number": 24321,
+   "name": "BLACK GHOST",
+   "city": "Majd al kurom"
+  },
+  {
+   "number": 25036,
+   "name": "Mechanical pickles",
+   "city": "Ein Vered"
+  },
+  {
+   "number": 25037,
+   "name": "ACHVA",
+   "city": "Acre"
+  },
+  {
+   "number": 25038,
+   "name": "GILAM",
+   "city": "Kiryat Ata"
+  },
+  {
+   "number": 25040,
+   "name": "Alpha team",
+   "city": "Julis"
+  },
+  {
+   "number": 25041,
+   "name": "RoboEagle",
+   "city": "Yirka"
+  },
+  {
+   "number": 25125,
+   "name": "Symple",
+   "city": "kiryat gat"
+  },
+  {
+   "number": 25262,
+   "name": "Aradiors",
+   "city": "Givatayim"
+  },
+  {
+   "number": 26233,
+   "name": "Super Cow",
+   "city": "Shoham"
+  },
+  {
+   "number": 26539,
+   "name": "AstroNet",
+   "city": "Netivot"
+  },
+  {
+   "number": 26572,
+   "name": "Mavericks",
+   "city": "Beit Shemesh"
+  },
+  {
+   "number": 26608,
+   "name": "Tech Titans",
+   "city": "sakhnin"
+  },
+  {
+   "number": 27263,
+   "name": "Gilbotix",
+   "city": "Kibuts Ein Harod Meuhad"
+  },
+  {
+   "number": 27844,
+   "name": "The sharks",
+   "city": "turan"
+  },
+  {
+   "number": 27995,
+   "name": "SpaceMonkeys",
+   "city": "bat yam"
+  },
+  {
+   "number": 28029,
+   "name": "Beit Hatzayar",
+   "city": "ירושלים"
+  },
+  {
+   "number": 28428,
+   "name": "M&M",
+   "city": "Givat Brenner"
+  },
+  {
+   "number": 28640,
+   "name": "Tech Girls",
+   "city": "Afula"
+  },
+  {
+   "number": 31164,
+   "name": "AL-HEKMA EAGLES",
+   "city": "Nazareth"
+  },
+  {
+   "number": 32171,
+   "name": "ORT Tarshiha",
+   "city": "Ma'alot-Tarshiha"
+  },
+  {
+   "number": 32267,
+   "name": "SHARK ATTACK",
+   "city": "JERUSALEM"
+  },
+  {
+   "number": 32471,
+   "name": "Alhalan",
+   "city": "sakhnin"
+  },
+  {
+   "number": 32480,
+   "name": "Makers Assemble",
+   "city": "Tel-Aviv"
+  },
+  {
+   "number": 32573,
+   "name": "Alzahraa junior school",
+   "city": "Nazareth"
+  },
+  {
+   "number": 32825,
+   "name": "ROBONAUTS",
+   "city": "OM-ELFAHUM"
+  },
+  {
+   "number": 32949,
+   "name": "Mecha Mind",
+   "city": "um el fahm"
+  },
+  {
+   "number": 32952,
+   "name": "Super Cyber Tasamoh",
+   "city": "umm el fahem"
+  },
+  {
+   "number": 32979,
+   "name": "NEXUS X",
+   "city": "Baqa elgarbia"
+  },
+  {
+   "number": 33489,
+   "name": "BLICH RG",
+   "city": "RAMAT GAN"
+  },
+  {
+   "number": 33503,
+   "name": "Braincheat",
+   "city": "ramat gan0523221344"
+  },
+  {
+   "number": 33645,
+   "name": "Tiger Tails",
+   "city": "Harish"
+  },
+  {
+   "number": 33743,
+   "name": "Playing For Them",
+   "city": "Kiryat Ata"
+  },
+  {
+   "number": 33849,
+   "name": "The Arc",
+   "city": "Ramat Gan"
+  },
+  {
+   "number": 36401,
+   "name": "Navonix",
+   "city": "Yavne"
+  },
+  {
+   "number": 36478,
+   "name": "Robo Benders",
+   "city": "kfar yona"
+  },
+  {
+   "number": 36553,
+   "name": "MeteORT",
+   "city": "Herzliya"
+  },
+  {
+   "number": 36576,
+   "name": "אמית אורי מעלה אדומים",
+   "city": "מעלה אדומים"
+  },
+  {
+   "number": 36813,
+   "name": "HADERA ROBOKNIGHTS",
+   "city": "HADERA"
+  },
+  {
+   "number": 36987,
+   "name": "Prizmatics",
+   "city": "Jerusalem"
+  },
+  {
+   "number": 37360,
+   "name": "The Next Team",
+   "city": "Beersheva"
+  },
+  {
+   "number": 37380,
+   "name": "Valkyries",
+   "city": "SDEROT"
+  },
+  {
+   "number": 37396,
+   "name": "BAPTIST TEAM",
+   "city": "NAZARETH"
+  },
+  {
+   "number": 37536,
+   "name": "Al-qalaa Junior High School",
+   "city": "Dayr Hanna"
+  },
+  {
+   "number": 37671,
+   "name": "orcas",
+   "city": "zemer"
+  },
+  {
+   "number": 37674,
+   "name": "HIVEMINDS",
+   "city": "baqa al-gharbiyye"
+  },
+  {
+   "number": 37692,
+   "name": "makif alef shfaram",
+   "city": "shfaram"
+  },
+  {
+   "number": 37706,
+   "name": "Dr. Khoury A Tur'an Junior High School",
+   "city": "Tur'an"
+  },
+  {
+   "number": 37840,
+   "name": "Magic Eagles",
+   "city": "נשר"
+  },
+  {
+   "number": 37964,
+   "name": "M.S.Robotics",
+   "city": "Tel-Aviv"
+  },
+  {
+   "number": 38360,
+   "name": "ROBO MANDA",
+   "city": "kfar manda"
+  },
+  {
+   "number": 38365,
+   "name": "Alzahraa junior high school",
+   "city": "kfar kana"
+  },
+  {
+   "number": 38368,
+   "name": "The Fellowship",
+   "city": "עראבה"
+  },
+  {
+   "number": 38477,
+   "name": "Sparta Sharks",
+   "city": "Kiryat Yam"
+  },
+  {
+   "number": 38695,
+   "name": "shaar anegev",
+   "city": "shaar anegev"
+  },
+  {
+   "number": 38722,
+   "name": "Toxic Lizadrs",
+   "city": "Sderot"
+  },
+  {
+   "number": 38842,
+   "name": "Nirim",
+   "city": "Bustan HaGalil"
+  },
+  {
+   "number": 38843,
+   "name": "Yiftach",
+   "city": "Avnat"
+  },
+  {
+   "number": 38873,
+   "name": "Horfiesh Comprehensive High School",
+   "city": "חורפיש"
+  },
+  {
+   "number": 38919,
+   "name": "ROBO TURAN",
+   "city": "TURAN"
+  },
+  {
+   "number": 39019,
+   "name": "RoboLake",
+   "city": "Tiberias"
+  },
+  {
+   "number": 39167,
+   "name": "Crashout",
+   "city": "Metula"
+  },
+  {
+   "number": 39169,
+   "name": "amitBoys",
+   "city": "hatzor haglilit"
+  },
+  {
+   "number": 39170,
+   "name": "amitGirls",
+   "city": "hatzor haglilit"
+  },
+  {
+   "number": 39172,
+   "name": "Khaled Suleiman High School Robotics",
+   "city": "נצרת"
+  },
+  {
+   "number": 39186,
+   "name": "amirim",
+   "city": "Kfar Vrad im"
+  },
+  {
+   "number": 39254,
+   "name": "Yanni Robotics",
+   "city": "Kfar-Yassif"
+  },
+  {
+   "number": 39345,
+   "name": "neria",
+   "city": "netivot"
+  },
+  {
+   "number": 39427,
+   "name": "Ibn Rushd",
+   "city": "Jerusalem"
+  },
+  {
+   "number": 39523,
+   "name": "בי\"ס מכל\"ל",
+   "city": "רמת גן"
+  },
+  {
+   "number": 39537,
+   "name": "Gilbotix",
+   "city": "Ein Harod"
+  },
+  {
+   "number": 39670,
+   "name": "FreakBlitz",
+   "city": "Ramat Hasharon"
+  }
+ ]
+}

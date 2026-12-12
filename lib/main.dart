@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config/supabase_config.dart';
 import 'models/user_model.dart';
 import 'screens/auth_screen.dart';
+import 'screens/ftc_home_screen.dart';
 import 'screens/leader_home_screen.dart';
 import 'screens/scouter_home_screen.dart';
 import 'screens/strategy_home_screen.dart';
@@ -20,6 +21,7 @@ import 'services/app_settings_service.dart';
 import 'services/pit_alert_demo.dart';
 import 'services/pit_alert_service.dart';
 import 'services/pit_scouting_service.dart';
+import 'services/program_theme.dart';
 import 'theme/elysium_theme.dart';
 
 import 'widgets/localized_text.dart';
@@ -85,9 +87,13 @@ class FrcScoutingApp extends StatelessWidget {
       listenable: Listenable.merge([
         LocaleService.instance,
         AppSettingsService.instance,
+        AuthService.instance,
+        ProgramTheme.instance,
       ]),
       builder: (context, _) {
         final locale = LocaleService.instance.locale;
+        // FTC accounts (and FTC sign-up) get Elysium × BTJ (V2.0).
+        final ftc = ProgramTheme.instance.isFtc;
         return MaterialApp(
           navigatorKey: _navigatorKey,
           scaffoldMessengerKey: _messengerKey,
@@ -97,8 +103,8 @@ class FrcScoutingApp extends StatelessWidget {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           // Rubik is bundled with the app (Hebrew + Latin): no font is
           // downloaded, so text looks the same offline (V1.4.7).
-          theme: Elysium.theme(),
-          darkTheme: Elysium.darkTheme(),
+          theme: ftc ? Elysium.ftcTheme() : Elysium.theme(),
+          darkTheme: ftc ? Elysium.ftcDarkTheme() : Elysium.darkTheme(),
           themeMode: AppSettingsService.instance.themeMode,
           themeAnimationDuration: Duration.zero,
           builder: (context, child) => Directionality(
@@ -124,11 +130,13 @@ class FrcScoutingApp extends StatelessWidget {
             builder: (context, _) {
               final user = AuthService.instance.currentUser;
               if (user == null) return AuthScreen();
-              final Widget home = switch (user.role) {
-                UserRole.strategy => const StrategyHomeScreen(),
-                UserRole.leader => const LeaderHomeScreen(),
-                _ => const ScouterShell(),
-              };
+              final Widget home = user.isFtc
+                  ? const FtcHomeScreen()
+                  : switch (user.role) {
+                      UserRole.strategy => const StrategyHomeScreen(),
+                      UserRole.leader => const LeaderHomeScreen(),
+                      _ => const ScouterShell(),
+                    };
               // A brand-new account is offered Google / fingerprint sign-in.
               return QuickSignInOffer(key: ValueKey(user.id), child: home);
             },

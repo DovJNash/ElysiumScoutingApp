@@ -11,6 +11,16 @@ class UserRole {
   }
 }
 
+/// FRC or FTC (V2.0). An account belongs to one of them; FTC accounts live
+/// in their own server tables and never reach FRC data.
+class Program {
+  static const String frc = 'frc';
+  static const String ftc = 'ftc';
+
+  static String normalize(Object? raw) =>
+      '$raw'.trim().toLowerCase() == ftc ? ftc : frc;
+}
+
 class UserModel {
   final String id;
   final String name;
@@ -18,21 +28,33 @@ class UserModel {
   final int teamNumber;
   final String teamName;
 
+  /// [Program.frc] or [Program.ftc].
+  final String program;
+
   const UserModel({
     required this.id,
     required this.name,
     required this.role,
     this.teamNumber = 0,
     this.teamName = '',
+    this.program = Program.frc,
   });
 
-  /// Row returned by the app_login / app_signup RPCs.
-  factory UserModel.fromRpc(Map<String, dynamic> m) => UserModel(
+  bool get isFtc => program == Program.ftc;
+
+  /// Row returned by the login / sign-up RPCs. [program]: when the row does
+  /// not say (app_login, ftc_signup...).
+  factory UserModel.fromRpc(
+    Map<String, dynamic> m, {
+    String program = Program.frc,
+  }) =>
+      UserModel(
         id: m['user_id'].toString(),
         name: m['user_name'].toString(),
         role: UserRole.normalize(m['user_role'].toString()),
         teamNumber: (m['team_number'] as num?)?.toInt() ?? 0,
         teamName: m['team_name']?.toString() ?? '',
+        program: Program.normalize(m['program'] ?? program),
       );
 
   factory UserModel.fromMap(Map<String, dynamic> m) => UserModel(
@@ -41,6 +63,7 @@ class UserModel {
         role: UserRole.normalize(m['role']?.toString() ?? UserRole.scouter),
         teamNumber: (m['teamNumber'] as num?)?.toInt() ?? 0,
         teamName: m['teamName']?.toString() ?? '',
+        program: Program.normalize(m['program']),
       );
 
   Map<String, dynamic> toMap() => {
@@ -49,5 +72,6 @@ class UserModel {
         'role': role,
         'teamNumber': teamNumber,
         'teamName': teamName,
+        'program': program,
       };
 }

@@ -7,6 +7,10 @@
   push      send the JSON to Supabase - run it after every change of the JSON and
             the new codes are live immediately (needs SUPABASE_SERVICE_KEY)
   sql       alternative to push: write a .sql file to run in the SQL Editor
+
+Add --ftc for the FTC teams (V2.0): this season's Israeli FTC teams (the list
+the app uses, assets/ftc_israel_teams.json from FIRST's FTC Events), Scouter and
+Leader codes, in ftc_team_codes.private.json, pushed to the ftc_team_codes table.
 """
 
 import argparse
@@ -24,6 +28,10 @@ TBA_CONFIG_PATH = ROOT / "lib" / "config" / "tba_config.dart"
 PRIVATE_JSON = ROOT / "team_role_codes.private.json"
 PRIVATE_SQL = ROOT / "team_role_codes_seed.private.sql"
 TBA_API = "https://www.thebluealliance.com/api/v3"
+
+FTC_PRIVATE_JSON = ROOT / "ftc_team_codes.private.json"
+FTC_PRIVATE_SQL = ROOT / "ftc_team_codes_seed.private.sql"
+FTC_TEAMS_ASSET = ROOT / "assets" / "ftc_israel_teams.json"
 
 
 def tba_key():
@@ -334,13 +342,136 @@ def push_codes():
     print(f"Done - {len(rows)} teams updated in Supabase. The new codes work now.")
 
 
+# --------------------------------------------------------------- FTC (V2.0)
+
+
+def ftc_load_rows(fill_defaults=True):
+    if not FTC_PRIVATE_JSON.exists():
+        raise RuntimeError(
+            "ftc_team_codes.private.json does not exist yet - run "
+            "'python tool/team_codes_admin.py generate --ftc' first."
+        )
+    try:
+        data = json.loads(FTC_PRIVATE_JSON.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise RuntimeError(f"{FTC_PRIVATE_JSON} is not valid JSON: {error}") from error
+    rows = data.get("teams") if isinstance(data, dict) else None
+    if not isinstance(rows, list) or not rows:
+        raise RuntimeError(f"{FTC_PRIVATE_JSON} must contain a non-empty 'teams' array.")
+    result, seen = [], set()
+    for row in rows:
+        if not isinstance(row, dict) or not str(row.get("team_number", "")).isdigit():
+            raise RuntimeError(f"Every team needs a numeric team_number: {row}")
+        number = int(row["team_number"])
+        name = str(row.get("team_name", "")).strip() or f"Team {number}"
+        if number <= 0 or number in seen:
+            raise RuntimeError(f"Team {number} is not valid or appears twice.")
+        seen.add(number)
+        scouter = str(row.get("scouter_code", "")).strip()
+        leader = str(row.get("leader_code", "")).strip()
+        if fill_defaults:
+            scouter = scouter or default_code(name, "SCOUTER")
+            leader = leader or default_code(name, "LEADER")
+        result.append(
+            {
+                "team_number": number,
+                "team_name": name,
+                "scouter_code": scouter,
+                "leader_code": leader,
+            }
+        )
+    return result
+
+
+def ftc_generate_json():
+    existing = {}
+    if FTC_PRIVATE_JSON.exists():
+        existing = {r["team_number"]: r for r in ftc_load_rows(fill_defaults=False)}
+    teams = json.loads(FTC_TEAMS_ASSET.read_text(encoding="utf-8"))["teams"]
+    fetched = {
+        int(t["number"]): str(t.get("name") or f"Team {t['number']}").strip()
+        for t in teams
+        if int(t.get("number", 0)) > 0
+    }
+    if not fetched:
+        raise RuntimeError(f"{FTC_TEAMS_ASSET} has no teams.")
+    rows = []
+    for number in sorted(set(fetched) | set(existing)):
+        old = existing.get(number, {})
+        name = old.get("team_name") or fetched.get(number) or f"Team {number}"
+        rows.append(
+            {
+                "team_number": number,
+                "team_name": name,
+                "scouter_code": old.get("scouter_code") or default_code(name, "SCOUTER"),
+                "leader_code": old.get("leader_code") or default_code(name, "LEADER"),
+            }
+        )
+    FTC_PRIVATE_JSON.write_text(
+        json.dumps({"program": "FTC", "teams": rows}, indent=2, ensure_ascii=False)
+        + "\n",
+        encoding="utf-8",
+    )
+    print(f"Wrote {FTC_PRIVATE_JSON} with {len(rows)} FTC teams.")
+    print("Edit the codes, then run:  python tool/team_codes_admin.py push --ftc")
+
+
+def ftc_generate_sql():
+    rows = ftc_load_rows()
+    values = ",\n".join(
+        f"  ({r['team_number']}, {sql_quote(r['scouter_code'])}, "
+        f"{sql_quote(r['leader_code'])})"
+        for r in rows
+    )
+    FTC_PRIVATE_SQL.write_text(
+        f"""insert into public.ftc_team_codes(team_number, scouter_code, leader_code)
+values
+{values}
+on conflict (team_number) do update
+set scouter_code = excluded.scouter_code,
+    leader_code = excluded.leader_code;
+""",
+        encoding="utf-8",
+    )
+    print(f"Created {FTC_PRIVATE_SQL}. Run it in the Supabase SQL editor.")
+
+
+def ftc_push_codes():
+    key = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
+    if not key:
+        raise RuntimeError(
+            "Set the SUPABASE_SERVICE_KEY environment variable first, or use "
+            "'sql --ftc' instead."
+        )
+    rows = ftc_load_rows()
+    rest_upsert(
+        supabase_url(),
+        key,
+        "ftc_team_codes",
+        [
+            {
+                "team_number": r["team_number"],
+                "scouter_code": r["scouter_code"],
+                "leader_code": r["leader_code"],
+            }
+            for r in rows
+        ],
+    )
+    print(f"Done - {len(rows)} FTC teams updated in Supabase. The new codes work now.")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("action", choices=("generate", "push", "sql"))
+    parser.add_argument("--ftc", action="store_true", help="FTC teams and codes")
     args = parser.parse_args()
-    actions = {"generate": generate_json, "push": push_codes, "sql": generate_sql}
+    actions = (
+        {"generate": ftc_generate_json, "push": ftc_push_codes, "sql": ftc_generate_sql}
+        if args.ftc
+        else {"generate": generate_json, "push": push_codes, "sql": generate_sql}
+    )
     try:
         actions[args.action]()
     except (OSError, RuntimeError, ValueError, KeyError) as error:
