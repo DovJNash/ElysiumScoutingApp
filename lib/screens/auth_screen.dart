@@ -9,7 +9,7 @@ import '../services/app_settings_service.dart';
 import '../services/locale_service.dart';
 import '../services/program_theme.dart';
 import '../services/tba_service.dart';
-import '../services/toa_service.dart';
+import '../services/ftc_data_service.dart';
 import '../theme/elysium_theme.dart';
 import '../models/team_model.dart';
 import '../widgets/ftc_team_badge.dart';
@@ -152,7 +152,7 @@ class _AuthScreenState extends State<AuthScreen> {
     program == Program.ftc ? _openFtcRegistration() : _openRegistration();
   }
 
-  /// Step "Choose your team" for FTC: the Israeli FTC teams from TOA.
+  /// Step "Choose your team" for FTC: the Israeli FTC teams (FIRST's list).
   Future<void> _openFtcRegistration() async {
     setState(() {
       _loadingTeams = true;
@@ -167,7 +167,7 @@ class _AuthScreenState extends State<AuthScreen> {
     });
     unawaited(FtcLogoService.instance.refresh());
     try {
-      final teams = await ToaService.instance.israeliTeams();
+      final teams = await FtcDataService.instance.israeliTeams();
       if (mounted) {
         setState(() => _israeliTeams = [
               for (final t in teams)
@@ -229,14 +229,14 @@ class _AuthScreenState extends State<AuthScreen> {
       _error = null;
     });
     if (_ftc) {
-      // FTC: the name typed, else TOA's, else just the number (a team that
-      // is not on TOA can still sign up).
+      // FTC: the name typed, else FTCScout's, else just the number (a team that
+      // is not on FTCScout can still sign up).
       var name = _manualTeamName.text.trim();
       if (name.isEmpty) {
         final listed = _israeliTeams.where((team) => team.number == number);
         name = listed.isNotEmpty
             ? listed.first.name
-            : (await ToaService.instance.teamByNumber(number))?.name ??
+            : (await FtcDataService.instance.teamByNumber(number))?.name ??
                 'Team $number';
       }
       if (!mounted) return;

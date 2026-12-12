@@ -5,7 +5,7 @@ import '../models/team_model.dart';
 import 'auth_service.dart';
 import 'match_assignment_service.dart';
 import 'tba_service.dart';
-import 'toa_service.dart';
+import 'ftc_data_service.dart';
 
 /// The event (competition) the whole app is working on. It is chosen once,
 /// from the event bar at the top, and every tab (scouting, data, schedule...)
@@ -66,10 +66,10 @@ class CurrentEvent extends ChangeNotifier {
     _openLiveEvent();
   }
 
-  /// The season an event key belongs to: TBA "2026isios" -> 2026, TOA
-  /// "2627-ISR-SOM1" -> 2027.
+  /// The season an event key belongs to: TBA "2026isios" -> 2026, FTC
+  /// "2627-ILSOM1" -> 2027.
   static int? yearOfKey(String id) {
-    if (ToaService.isFtcEventKey(id)) {
+    if (FtcDataService.isFtcEventKey(id)) {
       final end = int.tryParse(id.substring(2, 4));
       return end == null ? null : 2000 + end;
     }

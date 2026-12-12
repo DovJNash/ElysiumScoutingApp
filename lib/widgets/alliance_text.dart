@@ -27,7 +27,7 @@ class AllianceText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    // No robots known (e.g. FTC playoffs, where TOA lists only the scores):
+    // No robots known (a source that lists only the scores):
     // say so instead of a lone "vs".
     if (red.isEmpty && blue.isEmpty) {
       return Text(

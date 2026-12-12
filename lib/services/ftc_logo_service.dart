@@ -8,9 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_service.dart';
-import 'toa_service.dart' show FtcOfflineBundle;
+import 'ftc_data_service.dart' show FtcOfflineBundle;
 
-/// FTC team logos (V2.0). TOA has no logos, so a team's Leader uploads one.
+/// FTC team logos (V2.0). A team's Leader uploads its logo.
 /// They are kept on the device too, so they show offline.
 class FtcLogoService extends ChangeNotifier {
   FtcLogoService._();

@@ -1418,6 +1418,8 @@ class LocaleService extends ChangeNotifier {
         'נקודות דירוג',
     'High Score':
         'הניקוד הגבוה',
+    'Ranking Score':
+        'ציון דירוג',
     'Choose an image':
         'בחירת תמונה',
     'It is cut to a square':

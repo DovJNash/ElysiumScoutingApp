@@ -13,7 +13,7 @@ import '../services/tba_service.dart';
 import '../services/match_assignment_service.dart';
 import '../services/match13_service.dart';
 import '../services/nexus_service.dart';
-import '../services/toa_service.dart';
+import '../services/ftc_data_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
@@ -461,7 +461,7 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
-              ToaService.isFtcEventKey(_selectedEvent?.key ?? '')
+              FtcDataService.isFtcEventKey(_selectedEvent?.key ?? '')
                   ? 'Live times from Nexus (ftc.nexus)'
                   : 'Live times from Nexus (frc.nexus)',
               style: TextStyle(color: Elysium.mutedOf(context), fontSize: 12),

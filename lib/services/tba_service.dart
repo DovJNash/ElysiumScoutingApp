@@ -9,7 +9,7 @@ import '../config/tba_config.dart';
 import '../models/match_title.dart';
 import 'auth_service.dart';
 import 'offline_bundle.dart';
-import 'toa_service.dart';
+import 'ftc_data_service.dart';
 
 class TbaTeam {
   final int number;
@@ -403,12 +403,13 @@ class TbaService {
   /// and load again.
   final ValueNotifier<int> refreshTick = ValueNotifier<int>(0);
 
-  // V2.1: an FTC account's events, and any FTC event (key "2627-ISR-…"),
-  // come from The Orange Alliance in the same shapes, so every screen that
+  // V2.1: an FTC account's events, and any FTC event (key "2627-ILSOM1"),
+  // come from FTCScout (V2.2) in the same shapes, so every screen that
   // shows TBA data shows FTC data the same way.
   static bool get _ftc => AuthService.instance.currentUser?.isFtc ?? false;
-  static bool _toa(String eventKey) => ToaService.isFtcEventKey(eventKey);
-  static ToaService get _toaService => ToaService.instance;
+  static bool _ftcEvent(String eventKey) =>
+      FtcDataService.isFtcEventKey(eventKey);
+  static FtcDataService get _ftcData => FtcDataService.instance;
 
   static List<TbaTeam> _ftcTeams(List<FtcTeam> teams) => [
         for (final t in teams)
@@ -416,7 +417,7 @@ class TbaService {
       ];
 
   Future<List<TbaTeam>> teamsAtEvent(String eventKey) async {
-    if (_toa(eventKey)) return _toaService.teamsAtEvent(eventKey);
+    if (_ftcEvent(eventKey)) return _ftcData.teamsAtEvent(eventKey);
     final cached = await cachedTeams(eventKey);
     try {
       final result = await _get('/event/$eventKey/teams/simple');
@@ -443,7 +444,7 @@ class TbaService {
   /// is published) the district's own team list and then the previous season
   /// are used, so registration is never an empty screen.
   Future<List<TbaTeam>> israeliTeams({int year = 2027}) async {
-    if (_ftc) return _ftcTeams(await _toaService.israeliTeams());
+    if (_ftc) return _ftcTeams(await _ftcData.israeliTeams());
     final cached = await cachedIsraeliTeams(year: year);
     Object? failure;
     for (final y in [year, year - 1]) {
@@ -500,7 +501,7 @@ class TbaService {
   Future<TbaTeam> teamByNumber(int teamNumber) async {
     if (teamNumber <= 0) throw ArgumentError.value(teamNumber, 'teamNumber');
     if (_ftc) {
-      final team = await _toaService.teamByNumber(teamNumber);
+      final team = await _ftcData.teamByNumber(teamNumber);
       if (team == null) throw StateError('Unknown FTC team $teamNumber');
       return _ftcTeams([team]).single;
     }
@@ -539,7 +540,7 @@ class TbaService {
   }
 
   Future<List<TbaEvent>> israeliEvents({int year = 2027}) async {
-    if (_ftc) return _toaService.israeliEvents(year: year);
+    if (_ftc) return _ftcData.israeliEvents(year: year);
     final cached = await cachedIsraeliEvents(year: year);
     try {
       final result = await _get('/events/$year/simple');
@@ -597,7 +598,7 @@ class TbaService {
   // that was never online still has the events, teams and schedules.
 
   Future<List<TbaEvent>> cachedIsraeliEvents({int year = 2027}) async {
-    if (_ftc) return _toaService.cachedIsraeliEvents(year: year);
+    if (_ftc) return _ftcData.cachedIsraeliEvents(year: year);
     final saved = await _readCache('israeli_events_$year');
     return (saved.isNotEmpty ? saved : await OfflineBundle.events(year))
         .map(TbaEvent.fromJson)
@@ -614,7 +615,7 @@ class TbaService {
   }
 
   Future<List<TbaTeam>> cachedIsraeliTeams({int year = 2027}) async {
-    if (_ftc) return _ftcTeams(await _toaService.israeliTeams());
+    if (_ftc) return _ftcTeams(await _ftcData.israeliTeams());
     final saved = await _readCache('israeli_teams_$year');
     return (saved.isNotEmpty
             ? saved
@@ -636,7 +637,7 @@ class TbaService {
       ];
 
   Future<List<TbaMatch>> matchesAtEvent(String eventKey) async {
-    if (_toa(eventKey)) return _toaService.matchesAtEvent(eventKey);
+    if (_ftcEvent(eventKey)) return _ftcData.matchesAtEvent(eventKey);
     final cached = await cachedMatches(eventKey);
     try {
       final result = await _get('/event/$eventKey/matches/simple');
@@ -670,7 +671,7 @@ class TbaService {
   /// Official ranking table of an event. Falls back to the last copy saved on
   /// this device when TBA cannot be reached.
   Future<TbaRankings?> rankingsAtEvent(String eventKey) async {
-    if (_toa(eventKey)) return _toaService.rankingsAtEvent(eventKey);
+    if (_ftcEvent(eventKey)) return _ftcData.rankingsAtEvent(eventKey);
     final prefs = await SharedPreferences.getInstance();
     final cacheKey = 'tba_rankings_$eventKey';
     try {
@@ -688,7 +689,7 @@ class TbaService {
   }
 
   Future<TbaRankings?> cachedRankings(String eventKey) async {
-    if (_toa(eventKey)) return _toaService.cachedRankings(eventKey);
+    if (_ftcEvent(eventKey)) return _ftcData.cachedRankings(eventKey);
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('tba_rankings_$eventKey');
     if (raw == null || raw.isEmpty) return null;
@@ -702,7 +703,7 @@ class TbaService {
   }
 
   Future<List<TbaTeam>> cachedTeams(String eventKey) async {
-    if (_toa(eventKey)) return _toaService.cachedTeams(eventKey);
+    if (_ftcEvent(eventKey)) return _ftcData.cachedTeams(eventKey);
     final saved = await _readCache('teams_$eventKey');
     return (saved.isNotEmpty ? saved : await OfflineBundle.teamsAt(eventKey))
         .map((e) => TbaTeam.fromJson(e))
@@ -710,7 +711,7 @@ class TbaService {
   }
 
   Future<List<TbaMatch>> cachedMatches(String eventKey) async {
-    if (_toa(eventKey)) return _toaService.cachedMatches(eventKey);
+    if (_ftcEvent(eventKey)) return _ftcData.cachedMatches(eventKey);
     final saved = await _readCache('matches_$eventKey');
     return (saved.isNotEmpty ? saved : await OfflineBundle.matchesAt(eventKey))
         .map((e) => TbaMatch.fromJson(e))

@@ -12,7 +12,7 @@ import 'package:frc_scouting_app/services/ftc_logo_service.dart';
 import 'package:frc_scouting_app/widgets/ftc_team_badge.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
 import 'package:frc_scouting_app/services/pit_alert_service.dart';
-import 'package:frc_scouting_app/services/toa_service.dart';
+import 'package:frc_scouting_app/services/ftc_data_service.dart';
 import 'package:frc_scouting_app/theme/elysium_theme.dart';
 
 void main() {
@@ -74,31 +74,22 @@ void main() {
     });
   });
 
-  group('The Orange Alliance teams', () {
-    test('short name first, then long name, then the number', () {
-      expect(
-        FtcTeam.fromToa(const {
-          'team_key': '13452',
-          'team_number': 13452,
-          'team_name_short': 'BTJ',
-          'team_name_long': 'Technion & Boys Town Jerusalem',
-          'city': 'Jerusalem',
-        }).name,
-        'BTJ',
-      );
-      expect(
-        FtcTeam.fromToa(const {'team_key': '777', 'team_name_long': 'Long'})
-            .name,
-        'Long',
-      );
-      final bare = FtcTeam.fromToa(const {'team_key': '555'});
+  group('FTC teams', () {
+    test('FTCScout\'s name, else the number', () {
+      final btj = FtcTeam.fromScout(const {
+        'number': 13452,
+        'name': 'BTJ',
+        'city': 'Jerusalem',
+      });
+      expect([btj.number, btj.name, btj.city], [13452, 'BTJ', 'Jerusalem']);
+      final bare = FtcTeam.fromScout(const {'number': 555, 'name': null});
       expect(bare.number, 555);
       expect(bare.name, 'Team 555');
     });
 
     test('the sign-up list is FIRST\'s Israeli list (110 teams)', () {
       final source = File('assets/ftc_israel_teams.json').readAsStringSync();
-      final teams = ToaService.parseTeamList(source);
+      final teams = FtcDataService.parseTeamList(source);
       expect(teams.length, 110);
       expect(teams.first.number, 9662);
       final btj = teams.firstWhere((t) => t.number == 13452);

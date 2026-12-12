@@ -385,7 +385,7 @@ class CompetitionRepository {
     int year = 2027,
   }) async {
     final base = await _loadBase(year: year);
-    // V2.1: FTC has the TOA events only (Leader-made competitions are FRC's).
+    // V2.1: FTC has FTCScout's events only (Leader-made competitions are FRC's).
     if (_ftc) return base;
     try {
       await _refreshCustom();

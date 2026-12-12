@@ -79,25 +79,26 @@ or FTC.
 - **Sign-up:** this season's Israeli FTC teams, as FIRST lists them
   ([FTC Events, region IL](https://ftc-events.firstinspires.org/2026/region/IL)),
   saved in `assets/ftc_israel_teams.json`. A team that is not listed types its number;
-  the app looks it up on The Orange Alliance and signs up with the number anyway.
+  the app looks it up on FTCScout and signs up with the number anyway.
 - **Roles:** Scouter and Leader. Both need their team's code (`ftc_team_codes`).
 - **Home (V2.1):** the same tabs as FRC. Leader: Data, Scout, Forms, Scout Ratings,
   Schedule. Scouter: Scout, Schedule, My forms. The tabs built on the forms say
   "Coming soon" until the FTC forms (match, pit and Super Scouting) are ready.
-- **Events and schedule:** the Israeli FTC events, their teams, matches and rankings,
-  from The Orange Alliance through `toa-proxy`. TOA's playoff matches list scores
-  only, not the teams.
+- **Events and schedule (V2.2):** the Israeli FTC events, their teams, matches
+  (playoff alliances too) and rankings (Ranking Score, TB1, TB2, OPR), from
+  [FTCScout](https://ftcscout.org) through `ftcscout-proxy`. FTC event keys are the
+  season and FIRST's event code: `2627-ILSOM1` is South League Meet #1 of 2026/27.
 - **Nexus (ftc.nexus):** at events that use Nexus, live queue times and the playoff
   alliances, through `nexus-proxy` (`program: "ftc"`, secret `NEXUS_FTC_API_KEY`).
   Nexus names FTC events by the season's first year and FIRST's event code
-  (`2627-ISR-SOM1` → `2026ilsom1`).
+  (`2627-ILSOM1` → `2026ilsom1`).
 - **Leader tools:** the Scouter and Leader codes, team members, assignments,
   auto-assign and clearing assignments, like FRC (FTC's own copies of the functions,
   `ftc_leader_*`, and the `ftc_match_assignments` table).
 - **Offline:** like FRC. Everything loaded is kept on the device, and
-  `assets/offline/toa_snapshot.json` has every Israeli FTC event of both seasons
-  (teams, matches, rankings) and the uploaded team logos, for a phone that was never
-  online. Build it again before a release: `python -I tool/ftc_offline_snapshot.py`.
+  `assets/offline/ftc_snapshot.json` has the Israeli teams, every Israeli FTC event
+  of both seasons (teams, matches, rankings) and the uploaded team logos, for a phone
+  that was never online. Build it again before a release: `python -I tool/ftc_offline_snapshot.py`.
 - **Team logos:** FTC has no team logos online, so a Leader uploads one (account
   menu > Team logo). Teams without one show their number.
 
@@ -117,7 +118,9 @@ FTC accounts are in their own tables (`ftc_users`, `ftc_sessions`, `ftc_team_cod
   - `tba-proxy`: The Blue Alliance (events, teams, schedules, rankings), seasons 2015-2029.
   - `nexus-proxy`: Nexus (live queue times, pit map and pit addresses). FTC events
     go to ftc.nexus with the `NEXUS_FTC_API_KEY` secret.
-  - `toa-proxy`: The Orange Alliance (FTC teams), for FTC sign-up.
+  - `ftcscout-proxy`: FTCScout (FTC teams, events, matches and rankings). No key.
+  - `toa-proxy`: The Orange Alliance, used by V2.0-V2.1.1 only. Delete it once
+    no one uses those versions.
   - `match13-proxy`: match13 predictions and team ratings, with a shared cache.
 
 Main folders:
@@ -150,7 +153,7 @@ Add the keys as secrets (Supabase dashboard > Edge Functions > Secrets):
 | `tba_api_key` | `tba-proxy` | [The Blue Alliance account page](https://www.thebluealliance.com/account) |
 | `NEXUS_API_KEY` | `nexus-proxy` | [frc.nexus/api](https://frc.nexus/api) |
 | `MATCH13_API_KEY` | `match13-proxy` | match13 |
-| `TOA_API_KEY` | `toa-proxy` | [The Orange Alliance account page](https://theorangealliance.org/account) |
+| `TOA_API_KEY` | `toa-proxy` (V2.0-V2.1.1 only) | [The Orange Alliance account page](https://theorangealliance.org/account) |
 
 Then deploy the functions from the project folder:
 
@@ -160,7 +163,7 @@ supabase link --project-ref YOUR_PROJECT_REF
 supabase functions deploy tba-proxy
 supabase functions deploy nexus-proxy
 supabase functions deploy match13-proxy
-supabase functions deploy toa-proxy --no-verify-jwt
+supabase functions deploy ftcscout-proxy
 ```
 
 Without Nexus or match13 the app still works; it just has no live times, pit map or

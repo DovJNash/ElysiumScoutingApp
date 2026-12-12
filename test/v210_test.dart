@@ -10,7 +10,7 @@ import 'package:frc_scouting_app/services/auth_service.dart';
 import 'package:frc_scouting_app/services/current_event.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
 import 'package:frc_scouting_app/services/tba_service.dart';
-import 'package:frc_scouting_app/services/toa_service.dart';
+import 'package:frc_scouting_app/services/ftc_data_service.dart';
 import 'package:frc_scouting_app/services/schedule_service.dart';
 import 'package:frc_scouting_app/services/nexus_service.dart';
 import 'package:frc_scouting_app/widgets/team_picker.dart';
@@ -19,26 +19,35 @@ import 'package:frc_scouting_app/widgets/ftc_team_badge.dart';
 import 'package:frc_scouting_app/models/team_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// A TOA match row as the toa-proxy sends it.
-Map<String, dynamic> toaMatch(
-  String key,
-  String name, {
-  List<(int, int)> stations = const [],
-  int red = 0,
-  int blue = 0,
-  String? started,
+/// A match as ftcscout-proxy sends it. [teams]: (team, alliance, station).
+Map<String, dynamic> scoutMatch(
+  int id, {
+  String level = 'Quals',
+  int series = 0,
+  List<(int, String, String)> teams = const [],
+  int? red,
+  int? blue,
+  bool played = false,
+  List<int> surrogates = const [],
 }) =>
     {
-      'match_key': key,
-      'event_key': '2627-ISR-SOM1',
-      'match_name': name,
-      'scheduled_time': '2026-12-21T08:45:00.000Z',
-      'match_start_time': started,
-      'red_score': red,
-      'blue_score': blue,
-      'participants': [
-        for (final (station, team) in stations)
-          {'station': station, 'team_key': '$team'},
+      'id': id,
+      'level': level,
+      'series': series,
+      'played': played,
+      'scheduled': '2026-12-21T08:45:00.000Z',
+      'started': played ? '2026-12-21T08:56:35.091Z' : null,
+      'red': red,
+      'blue': blue,
+      'teams': [
+        for (final (team, alliance, station) in teams)
+          {
+            'team': team,
+            'alliance': alliance,
+            'station': station,
+            'surrogate': surrogates.contains(team),
+            'noShow': false,
+          },
       ],
     };
 
@@ -78,61 +87,85 @@ const frcScouter = UserModel(
 );
 
 void main() {
-  group('V2.1 FTC events from The Orange Alliance', () {
+  group('V2.2 FTC events from FTCScout', () {
     test('seasons and event keys', () {
-      expect(ToaService.seasonKey(2027), '2627');
-      expect(ToaService.seasonKey(2026), '2526');
-      expect(ToaService.isFtcEventKey('2627-ISR-SOM1'), isTrue);
-      expect(ToaService.isFtcEventKey('2627-ISR-CMP'), isTrue);
-      expect(ToaService.isFtcEventKey('2026isios'), isFalse);
-      expect(ToaService.isFtcEventKey('2027isde1'), isFalse);
+      expect(FtcDataService.seasonKey(2027), '2627');
+      expect(FtcDataService.seasonKey(2026), '2526');
+      expect(FtcDataService.eventKey(2026, 'ilsom1'), '2627-ILSOM1');
+      expect(FtcDataService.isFtcEventKey('2627-ILSOM1'), isTrue);
+      expect(FtcDataService.isFtcEventKey('2526-ILCMPMSDA'), isTrue);
+      expect(FtcDataService.isFtcEventKey('2026isios'), isFalse);
+      expect(FtcDataService.isFtcEventKey('2027isde1'), isFalse);
+      final id = FtcDataService.parseEventKey('2526-ILCMPMSDA')!;
+      expect(id.season, 2025);
+      expect(id.code, 'ILCMPMSDA');
       // Opening an event by its key finds its season.
-      expect(CurrentEvent.yearOfKey('2627-ISR-SOM1'), 2027);
-      expect(CurrentEvent.yearOfKey('2526-ISR-CMP'), 2026);
+      expect(CurrentEvent.yearOfKey('2627-ILSOM1'), 2027);
+      expect(CurrentEvent.yearOfKey('2526-ILCMP'), 2026);
       expect(CurrentEvent.yearOfKey('2026isios'), 2026);
     });
 
     test('an event reads like a TBA event', () {
-      final event = ToaService.eventFromToa({
-        'event_key': '2627-ISR-SOM1',
-        'event_name': 'South League Meet #1',
-        'city': 'Beer Sheva',
+      final event = FtcDataService.eventFromScout({
+        'season': 2026,
+        'code': 'ILSOM1',
+        'name': 'South League Meet #1',
+        'type': 'LeagueMeet',
+        'city': 'Sderot',
         'country': 'Israel',
-        'start_date': '2026-12-21T00:00:00.000Z',
-        'end_date': '2026-12-21T00:00:00.000Z',
-      });
-      expect(event.key, '2627-ISR-SOM1');
-      expect(event.label, 'South League Meet #1 — Beer Sheva');
+        'start': '2026-12-21',
+        'end': '2026-12-21',
+      })!;
+      expect(event.key, '2627-ILSOM1');
+      expect(event.label, 'South League Meet #1 — Sderot');
       expect(event.startDate, '2026-12-21');
       expect(event.isOn(DateTime(2026, 12, 21)), isTrue);
     });
 
-    test('championship divisions get their names; "TBD" is no city', () {
-      final masada = ToaService.eventFromToa({
-        'event_key': '2526-ISR-CMP1',
-        'event_name': 'Israel Championship',
-        'division_name': 'Masada',
-        'city': 'Hadera',
-      });
-      expect(masada.label, 'Israel Championship · Masada — Hadera');
-      final north = ToaService.eventFromToa({
-        'event_key': '2627-ISR-NOM1',
-        'event_name': 'North League Meet #1',
-        'division_name': null,
-        'city': 'TBD',
-      });
-      expect(north.label, 'North League Meet #1');
+    test('the kickoff is left out; "TBD" is no city; sorted by date', () {
+      final events = FtcDataService.eventsFromScout([
+        {
+          'season': 2026,
+          'code': 'ILNOM1',
+          'name': 'North League Meet #1',
+          'type': 'LeagueMeet',
+          'city': 'TBD',
+          'start': '2026-12-23',
+        },
+        {
+          'season': 2026,
+          'code': 'ILBYKO',
+          'name': 'Israel Kickoff',
+          'type': 'Kickoff',
+          'start': '2026-09-15',
+        },
+        {
+          'season': 2026,
+          'code': 'ILSOM1',
+          'name': 'South League Meet #1',
+          'type': 'LeagueMeet',
+          'start': '2026-12-21',
+        },
+      ]);
+      expect([for (final e in events) e.key], ['2627-ILSOM1', '2627-ILNOM1']);
+      expect(events.last.label, 'North League Meet #1');
     });
 
-    test('a qualification match: stations 1x are red, 2x blue', () {
-      final match = ToaService.matchFromToa(toaMatch(
-        '2627-ISR-SOM1-Q012-1',
-        'Quals 12',
-        stations: [(22, 33849), (11, 9662), (21, 13452), (12, 11192)],
-        red: 175,
-        blue: 108,
-        started: '2026-12-21T08:56:35.091Z',
-      ))!;
+    test('a qualification match: red and blue by station', () {
+      final match = FtcDataService.matchFromScout(
+        scoutMatch(12,
+            teams: [
+              (33849, 'Blue', 'Two'),
+              (9662, 'Red', 'One'),
+              (13452, 'Blue', 'One'),
+              (11192, 'Red', 'Two'),
+            ],
+            red: 175,
+            blue: 108,
+            played: true),
+        '2627-ILSOM1',
+      )!;
+      expect(match.key, '2627-ILSOM1_qm12');
       expect(match.matchLevel, 'qm');
       expect(match.matchNumber, 12);
       expect(match.setNumber, 1);
@@ -149,101 +182,128 @@ void main() {
     });
 
     test('a match not played yet has no score', () {
-      final match = ToaService.matchFromToa(toaMatch(
-        '2627-ISR-SOM1-Q001-1',
-        'Quals 1',
-        stations: [(11, 1), (12, 2), (21, 3), (22, 4)],
-      ))!;
+      final match = FtcDataService.matchFromScout(
+        scoutMatch(1, red: 0, blue: 0),
+        '2627-ILSOM1',
+      )!;
       expect(match.redScore, isNull);
       expect(match.blueScore, isNull);
       expect(match.playedAt, isNull);
     });
 
-    test('playoff bracket matches and the final', () {
-      final bracket = ToaService.matchFromToa(
-        toaMatch('2627-ISR-CMP-E301-1', 'Lower Bracket  Round 2 Match 3'),
-      )!;
-      expect(bracket.matchLevel, 'sf');
-      expect(bracket.setNumber, 3);
-      expect(bracket.matchNumber, 1);
-      // The final bracket is the finals (like FRC's 'f').
-      final last = ToaService.matchFromToa(
-        toaMatch('2627-ISR-CMP-E601-1', 'Final Bracket  Round 4 Match 6'),
-      )!;
-      expect(last.matchLevel, 'f');
-      expect(ToaService.matchFromToa({'match_key': 'nonsense'}), isNull);
+    test('bracket matches (with their teams) and the finals', () {
+      final matches = FtcDataService.matchesFromScout([
+        scoutMatch(20002, level: 'Finals', red: 381, blue: 427, played: true),
+        scoutMatch(20001, level: 'Finals', red: 393, blue: 349, played: true),
+        scoutMatch(23001,
+            level: 'DoubleElim',
+            series: 3,
+            teams: [
+              (32573, 'Red', 'One'),
+              (25037, 'Red', 'Two'),
+              (9662, 'Blue', 'One'),
+              (15811, 'Blue', 'Two'),
+            ],
+            red: 80,
+            blue: 114,
+            played: true),
+        scoutMatch(1),
+        scoutMatch(5, level: 'Unknown'),
+      ], '2526-ILCMPMSDA');
+      expect([for (final m in matches) m.title],
+          ['Qualification 1', 'SF 3-1', 'F 1-1', 'F 1-2']);
+      final bracket = matches[1];
+      expect(bracket.key, '2526-ILCMPMSDA_sf3m1');
+      expect(bracket.redTeams, [32573, 25037]);
+      expect(bracket.blueTeams, [9662, 15811]);
+      expect(matches[2].redScore, 393);
     });
 
-    test('finals are numbered 1, 2, 3 in both TOA formats', () {
-      // A championship's finals: "Finals 1/2/3" (E101, E102, E103).
-      final champs = ToaService.matchesFromToa([
-        toaMatch('2526-ISR-CMP-E103-1', 'Finals 3', red: 374, blue: 421),
-        toaMatch('2526-ISR-CMP-E101-1', 'Finals 1', red: 393, blue: 349),
-        toaMatch('2526-ISR-CMP-E102-1', 'Finals 2', red: 381, blue: 427),
-      ]);
-      expect([for (final m in champs) m.title], ['F 1-1', 'F 1-2', 'F 1-3']);
-      expect(champs.first.redScore, 393);
-      // A qualifier's bracket: matches 1-9, then final matches 10 and 11.
-      final bracket = ToaService.matchesFromToa([
-        toaMatch('2526-ISR-KSQ1-E1101-1', 'Final Bracket  Round 7 Match 11'),
-        toaMatch('2526-ISR-KSQ1-E1001-1', 'Final Bracket  Round 6 Match 10'),
-        toaMatch('2526-ISR-KSQ1-E901-1', 'Lower Bracket  Round 5 Match 9'),
-        toaMatch('2526-ISR-KSQ1-Q001-1', 'Quals 1'),
-      ]);
-      expect([for (final m in bracket) m.title],
-          ['Qualification 1', 'SF 9-1', 'F 1-1', 'F 1-2']);
-      expect(bracket.map((m) => m.key).toSet().length, 4);
-    });
-
-    test('surrogates are marked (TOA station_status 0)', () {
-      final row = toaMatch('2526-ISR-CMP1-Q009-1', 'Quals 9');
-      row['participants'] = [
-        {'station': 11, 'team_key': '23422', 'station_status': 0},
-        {'station': 12, 'team_key': '24321', 'station_status': 1},
-        {'station': 21, 'team_key': '15811', 'station_status': 1},
-        {'station': 22, 'team_key': '25041', 'station_status': 0},
-      ];
-      final match = ToaService.matchFromToa(row)!;
+    test('surrogates are marked', () {
+      final match = FtcDataService.matchFromScout(
+        scoutMatch(9, teams: [
+          (23422, 'Red', 'One'),
+          (24321, 'Red', 'Two'),
+          (15811, 'Blue', 'One'),
+          (25041, 'Blue', 'Two'),
+        ], surrogates: [
+          23422,
+          25041
+        ]),
+        '2526-ILCMPMSDA',
+      )!;
       expect(match.surrogateTeams, [23422, 25041]);
       expect(TbaMatch.fromJson(match.toJson()).surrogateTeams, [23422, 25041]);
     });
 
     test('rankings read like the TBA ranking table', () {
-      final rankings = ToaService.rankingsFromToa([
+      final rankings = FtcDataService.rankingsFromScout([
         {
-          'team_key': '13452',
-          'rank': 2,
-          'wins': 4,
-          'losses': 2,
-          'ties': 0,
-          'played': 6,
-          'ranking_points': 3.5,
-          'tie_breaker_points': 180.5,
-          'highest_qual_score': 282,
-          'opr': 143.42026,
+          'teamNumber': 13452,
+          'stats': {
+            'rank': 2,
+            'rp': 3.5,
+            'tb1': 180.5,
+            'tb2': 14,
+            'wins': 4,
+            'losses': 2,
+            'ties': 0,
+            'dqs': 0,
+            'played': 6,
+            'opr': 143.42026,
+          },
         },
-        {'team_key': '9662', 'rank': 1, 'wins': 6, 'played': 6},
+        {
+          'teamNumber': 9662,
+          'stats': {'rank': 1, 'wins': 6, 'played': 6},
+        },
+        {'teamNumber': 11635, 'stats': null},
       ]);
-      expect(rankings.sortColumns, ['Ranking Points', 'TBP', 'High Score']);
+      expect(rankings.sortColumns, ['Ranking Score', 'TB1', 'TB2']);
       expect(rankings.extraColumns, ['OPR']);
       expect(rankings.rows.map((r) => r.teamNumber), [9662, 13452]);
       final btj = rankings.rows.last;
       expect(btj.record, '4-2-0');
-      expect(btj.sortValues, ['3.50', '180.50', '282']);
+      expect(btj.sortValues, ['3.50', '180.50', '14']);
       expect(btj.extraValues, ['143.42']);
       final back = TbaRankings.fromCacheJson(rankings.toJson());
       expect(back.rows.length, 2);
     });
 
-    test('an event team row with its nested team', () {
-      final team = ToaService.teamFromToa({
-        'team_number': 9662,
-        'team_key': '9662',
-        'team': {'team_number': 9662, 'team_name_short': 'Apollo'},
+    test('event teams get their names; a division keeps the teams that played',
+        () {
+      const names = {
+        9662: FtcTeam(number: 9662, name: 'Apollo'),
+        13452: FtcTeam(number: 13452, name: 'BTJ'),
+      };
+      final before = FtcDataService.teamsFromScout([
+        {'teamNumber': 13452, 'stats': null},
+        {'teamNumber': 9662, 'stats': null},
+        {'teamNumber': 5, 'stats': null},
+      ], names);
+      expect([for (final t in before) t.number], [5, 9662, 13452]);
+      expect(before[1].name, 'Apollo');
+      expect(before.first.name, 'Team 5');
+      expect(before.first.logoUrl, '');
+      final after = FtcDataService.teamsFromScout([
+        {
+          'teamNumber': 13452,
+          'stats': {'rank': 1}
+        },
+        {'teamNumber': 9662, 'stats': null},
+      ], names);
+      expect([for (final t in after) t.number], [13452]);
+    });
+
+    test('a team as FTCScout sends it', () {
+      final team = FtcTeam.fromScout(const {
+        'number': 13452,
+        'name': 'BTJ',
+        'city': 'Jerusalem',
       });
-      expect(team.number, 9662);
-      expect(team.name, 'Apollo');
-      expect(team.logoUrl, '');
+      expect(team.number, 13452);
+      expect(team.name, 'BTJ');
+      expect(FtcTeam.fromScout(const {'number': 7}).name, 'Team 7');
     });
   });
 
@@ -328,130 +388,127 @@ void main() {
     });
   });
 
-  group('V2.1 FTC offline', () {
+  group('V2.2 FTC offline', () {
     tearDown(() => FtcOfflineBundle.debugSet(null));
 
     test('never online: events, teams, matches and rankings from the app',
         () async {
       SharedPreferences.setMockInitialValues({});
       FtcOfflineBundle.debugSet({
+        'teams': [
+          {'number': 9662, 'name': 'Apollo', 'city': 'Misgav'},
+        ],
         'events': {
           '2026': [
             {
-              'event_key': '2526-ISR-CMP1',
-              'event_name': 'Israel Championship',
-              'division_name': 'Masada',
+              'season': 2025,
+              'code': 'ILCMPMSDA',
+              'name': 'Israel Championship - Masada Division',
+              'type': 'Championship',
               'city': 'Hadera',
-              'start_date': '2026-03-04T00:00:00.000Z',
+              'start': '2026-07-09',
             },
           ],
         },
         'event_teams': {
-          '2526-ISR-CMP1': [
+          '2526-ILCMPMSDA': [
             {
-              'team_number': 9662,
-              'team': {'team_number': 9662, 'team_name_short': 'Apollo'},
+              'teamNumber': 9662,
+              'stats': {'rank': 1, 'rp': 3, 'wins': 1, 'played': 1},
             },
           ],
         },
         'event_matches': {
-          '2526-ISR-CMP1': [
-            toaMatch('2526-ISR-CMP1-Q001-1', 'Quals 1',
-                stations: [(11, 9662), (12, 2), (21, 3), (22, 4)],
+          '2526-ILCMPMSDA': [
+            scoutMatch(1,
+                teams: [
+                  (9662, 'Red', 'One'),
+                  (2, 'Red', 'Two'),
+                  (3, 'Blue', 'One'),
+                  (4, 'Blue', 'Two'),
+                ],
                 red: 10,
                 blue: 5,
-                started: '2026-03-04T08:00:00.000Z'),
-          ],
-        },
-        'event_rankings': {
-          '2526-ISR-CMP1': [
-            {'team_key': '9662', 'rank': 1, 'wins': 1, 'played': 1},
+                played: true),
           ],
         },
         'logos': {'9662': 'AAAA'},
       });
-      final toa = ToaService.instance;
-      final events = await toa.cachedIsraeliEvents(year: 2026);
-      expect(events.single.name, 'Israel Championship · Masada');
-      expect((await toa.cachedTeams('2526-ISR-CMP1')).single.name, 'Apollo');
-      final match = (await toa.cachedMatches('2526-ISR-CMP1')).single;
+      final ftc = FtcDataService.instance;
+      final events = await ftc.cachedIsraeliEvents(year: 2026);
+      expect(events.single.key, '2526-ILCMPMSDA');
+      expect(events.single.name, 'Israel Championship - Masada Division');
+      expect((await ftc.cachedTeams('2526-ILCMPMSDA')).single.name, 'Apollo');
+      final match = (await ftc.cachedMatches('2526-ILCMPMSDA')).single;
       expect(match.redTeams, [9662, 2]);
       expect(match.redScore, 10);
-      final rankings = await toa.cachedRankings('2526-ISR-CMP1');
+      final rankings = await ftc.cachedRankings('2526-ILCMPMSDA');
       expect(rankings!.rows.single.teamNumber, 9662);
       expect((await FtcOfflineBundle.logos()).keys, ['9662']);
       // A season or event the bundle does not have is simply empty.
-      expect(await toa.cachedIsraeliEvents(year: 2027), isEmpty);
+      expect(await ftc.cachedIsraeliEvents(year: 2027), isEmpty);
+      expect(await ftc.cachedRankings('2627-ILSOM1'), isNull);
     });
 
-    test('the bundled snapshot has both seasons', () {
+    test('the bundled snapshot has both seasons, with playoff teams', () {
       final data = json.decode(
-        File('assets/offline/toa_snapshot.json').readAsStringSync(),
+        File('assets/offline/ftc_snapshot.json').readAsStringSync(),
       ) as Map<String, dynamic>;
+      expect((data['teams'] as List).length, greaterThanOrEqualTo(100));
       final events = data['events'] as Map<String, dynamic>;
       expect((events['2026'] as List).length, greaterThanOrEqualTo(9));
       expect((events['2027'] as List).length, greaterThanOrEqualTo(21));
-      final matches = data['event_matches'] as Map<String, dynamic>;
-      expect(matches['2526-ISR-CMP1'], isNotEmpty);
+      final matches = FtcDataService.matchesFromScout([
+        for (final row in (data['event_matches']
+            as Map<String, dynamic>)['2526-ILCMPMSDA'] as List)
+          Map<String, dynamic>.from(row as Map),
+      ], '2526-ILCMPMSDA');
+      final playoffs = matches.where((m) => m.matchLevel != 'qm').toList();
+      expect(playoffs, isNotEmpty);
+      expect(playoffs.every((m) => m.redTeams.isNotEmpty), isTrue);
     });
   });
 
   group('V2.1 FTC Nexus', () {
-    tearDown(() => FtcOfflineBundle.debugSet(null));
-
-    test('a TOA event maps to its ftc.nexus key by FIRST\'s code', () async {
-      FtcOfflineBundle.debugSet({
-        'events': {
-          '2026': [
-            {
-              'event_key': '2526-ISR-CMP1',
-              'event_code': 'CMP1',
-              'first_event_code': 'ILCMPMSDA',
-              'event_name': 'Israel Championship',
-            },
-          ],
-        },
-      });
-      expect(await ToaService.nexusKey('2526-ISR-CMP1'), '2025ilcmpmsda');
-      // Not in the bundle: the country and TOA's code.
-      expect(await ToaService.nexusKey('2627-ISR-SOM1'), '2026ilsom1');
-      expect(await ToaService.nexusKey('2026isde'), isNull);
+    test('an FTC event maps to its ftc.nexus key', () {
+      expect(FtcDataService.nexusKey('2526-ILCMPMSDA'), '2025ilcmpmsda');
+      expect(FtcDataService.nexusKey('2627-ILSOM1'), '2026ilsom1');
+      expect(FtcDataService.nexusKey('2026isde'), isNull);
     });
 
-    test('the real bundle has FIRST\'s codes', () async {
-      expect(await ToaService.nexusKey('2627-ISR-CMP'), '2026ilcmp');
-      expect(await ToaService.nexusKey('2526-ISR-CMP2'), '2025ilcmpqmrn');
-    });
-
-    test('playoffs without robots take them from Nexus', () {
-      final toa = ToaService.matchesFromToa([
-        toaMatch('2627-ISR-SOM1-E101-1', 'Upper Bracket  Round 1 Match 1',
-            red: 120, blue: 80, started: '2026-12-21T12:00:00.000Z'),
-        toaMatch('2627-ISR-SOM1-Q001-1', 'Quals 1',
-            stations: [(11, 1), (12, 2), (21, 3), (22, 4)]),
-      ]);
+    test('matches without robots take them from Nexus', () {
+      final ftc = FtcDataService.matchesFromScout([
+        scoutMatch(21001,
+            level: 'DoubleElim', series: 1, red: 120, blue: 80, played: true),
+        scoutMatch(1, teams: [
+          (1, 'Red', 'One'),
+          (2, 'Red', 'Two'),
+          (3, 'Blue', 'One'),
+          (4, 'Blue', 'Two'),
+        ]),
+      ], '2627-ILSOM1');
       final nexus = [
         NexusMatch.fromJson({
           'label': 'Playoff 1',
           'redTeams': ['13452', '12201'],
           'blueTeams': ['9662', '15811'],
         })!
-            .toTbaMatch('2627-ISR-SOM1'),
+            .toTbaMatch('2627-ILSOM1'),
         NexusMatch.fromJson({
           'label': 'Qualification 1',
           'redTeams': ['5', '6'],
           'blueTeams': ['7', '8'],
         })!
-            .toTbaMatch('2627-ISR-SOM1'),
+            .toTbaMatch('2627-ILSOM1'),
       ];
-      final merged = ScheduleService.mergeSchedule(toa, nexus);
+      final merged = ScheduleService.mergeSchedule(ftc, nexus);
       expect(merged, hasLength(2));
       final playoff = merged.firstWhere((m) => m.matchLevel == 'sf');
       expect(playoff.redTeams, [13452, 12201]);
       expect(playoff.blueTeams, [9662, 15811]);
       expect(playoff.redScore, 120);
-      expect(playoff.key, '2627-ISR-SOM1-E101-1');
-      // TOA's own robots win when it has them.
+      expect(playoff.key, '2627-ILSOM1_sf1m1');
+      // FTCScout's own robots win when it has them.
       expect(merged.firstWhere((m) => m.matchLevel == 'qm').redTeams, [1, 2]);
     });
   });

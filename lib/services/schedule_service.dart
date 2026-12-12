@@ -125,7 +125,7 @@ class ScheduleService {
 
   /// [tba] plus the matches of [extra] that TBA does not have (same level,
   /// set and number), in schedule order (practice first). A [tba] match
-  /// without robots takes them from [extra] (FTC playoffs: TOA lists only
+  /// without robots takes them from [extra] (when a source lists only
   /// the scores, Nexus lists the alliances).
   static List<TbaMatch> mergeSchedule(
     List<TbaMatch> tba,

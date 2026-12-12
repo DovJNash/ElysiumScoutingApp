@@ -269,7 +269,7 @@ class _EventPicker extends StatelessWidget {
                     ),
                   ),
                 ),
-            // Leader-made competitions are FRC's (FTC events come from TOA).
+            // Leader-made competitions are FRC's (FTC events come from FTCScout).
             if (isLeader && !ftc) ...[
               const SizedBox(height: 8),
               TextButton.icon(

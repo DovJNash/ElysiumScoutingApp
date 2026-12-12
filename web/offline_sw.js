@@ -43,10 +43,10 @@ const SHELL = [
   'assets/assets/competitions.json',
   'assets/assets/offline/tba_snapshot.json',
   // FTC (V2.0, V2.1): the BTJ logo, the Israeli FTC teams, and the FTC
-  // events, teams, matches and rankings from The Orange Alliance.
+  // events, teams, matches and rankings (from FTCScout).
   'assets/assets/images/btj_logo.jpg',
   'assets/assets/ftc_israel_teams.json',
-  'assets/assets/offline/toa_snapshot.json',
+  'assets/assets/offline/ftc_snapshot.json',
   // Team logos bundled in the app (V1.5), so they show offline too.
   'assets/assets/offline/avatars/1574.png',
   'assets/assets/offline/avatars/1577.png',

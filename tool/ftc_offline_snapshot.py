@@ -1,11 +1,12 @@
-"""Builds assets/offline/toa_snapshot.json (V2.1): the Israeli FTC events of
-every season the app shows, with each event's teams, matches and rankings,
-as The Orange Alliance sends them, and the FTC team logos Leaders uploaded.
+"""Builds assets/offline/ftc_snapshot.json (V2.2): the FTC data the app has
+built in, from FTCScout (https://ftcscout.org): the Israeli teams, the
+Israeli FTC events of every season the app shows, each event's teams (with
+their rankings) and matches, and the FTC team logos Leaders uploaded.
 The app reads it when it is offline and this device has no saved copy, so
 FTC works on a phone that was never online.
 
-It asks the app's own toa-proxy server function (the TOA key stays on the
-server), slowly, because TOA refuses requests that come too fast.
+It asks the app's own ftcscout-proxy server function, so the bundle has
+exactly what the app gets online.
 
     python -I tool/ftc_offline_snapshot.py
 
@@ -20,40 +21,57 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "assets" / "offline" / "toa_snapshot.json"
-PROXY = "https://ohvudupkcdubheylnemo.supabase.co/functions/v1/toa-proxy"
+OUT = ROOT / "assets" / "offline" / "ftc_snapshot.json"
+FUNCTIONS = "https://ohvudupkcdubheylnemo.supabase.co/functions/v1"
+PROXY = f"{FUNCTIONS}/ftcscout-proxy"
+REST = "https://ohvudupkcdubheylnemo.supabase.co/rest/v1"
 # The app's public (publishable) key, the same one the app ships with.
 KEY = "sb_publishable_AHhfmLXxTMUmnJnuqEHk6A_A2Xv7-Gk"
-# The app's seasons (CompetitionRepository.seasons): 2026 = 2025/26, 2027 = 2026/27.
-SEASONS = {2026: "2526", 2027: "2627"}
+# The app's seasons (CompetitionRepository.seasons): 2026 = 2025/26, 2027 =
+# 2026/27. FTCScout numbers a season by the year it starts.
+SEASONS = (2026, 2027)
+# Event types that are not competitions (the app leaves them out too).
+NOT_COMPETITIONS = {
+    "Kickoff",
+    "Workshop",
+    "DemoExhibition",
+    "VolunteerSignup",
+    "InnovationChallenge",
+}
+HEADERS = {
+    "apikey": KEY,
+    "Authorization": f"Bearer {KEY}",
+    "Content-Type": "application/json",
+}
 
 
-def ask(body, tries=6):
+def ask(body, tries=5):
     data = json.dumps(body).encode()
     for attempt in range(tries):
-        request = urllib.request.Request(
-            PROXY,
-            data=data,
-            headers={"apikey": KEY, "Content-Type": "application/json"},
-        )
+        request = urllib.request.Request(PROXY, data=data, headers=HEADERS)
         try:
             with urllib.request.urlopen(request, timeout=40) as response:
-                time.sleep(1.2)
+                time.sleep(0.3)
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
-            if error.code == 429 and attempt < tries - 1:
-                time.sleep(5 + attempt * 5)
+            if error.code == 404:
+                return []
+            if error.code in (429, 502) and attempt < tries - 1:
+                time.sleep(3 + attempt * 3)
                 continue
             raise
     raise RuntimeError("unreachable")
 
 
+def event_key(season, code):
+    """The app's key: (2026, "ILSOM1") -> "2627-ILSOM1"."""
+    return f"{season % 100:02d}{(season + 1) % 100:02d}-{code.upper()}"
+
+
 def team_logos():
     """The uploaded FTC team logos ({team: base64 PNG}), as the app reads them."""
     request = urllib.request.Request(
-        PROXY.replace("/functions/v1/toa-proxy", "/rest/v1/rpc/ftc_team_logos"),
-        data=b"{}",
-        headers={"apikey": KEY, "Content-Type": "application/json"},
+        f"{REST}/rpc/ftc_team_logos", data=b"{}", headers=HEADERS
     )
     with urllib.request.urlopen(request, timeout=40) as response:
         rows = json.loads(response.read().decode("utf-8"))
@@ -61,26 +79,31 @@ def team_logos():
 
 
 def main():
+    teams = ask({"kind": "teams"})
+    if not isinstance(teams, list) or not teams:
+        sys.exit(f"Teams failed: {teams}")
     snapshot = {
-        "source": "The Orange Alliance (theorangealliance.org), via toa-proxy",
+        "source": "FTCScout (ftcscout.org), via ftcscout-proxy",
         "built": time.strftime("%Y-%m-%d"),
+        "teams": teams,
         "events": {},
         "event_teams": {},
         "event_matches": {},
-        "event_rankings": {},
         "logos": team_logos(),
     }
-    print(f"{len(snapshot['logos'])} team logos", flush=True)
-    for year, season in SEASONS.items():
-        events = ask({"kind": "events", "region": "ISR", "season": season})
+    print(f"{len(teams)} teams, {len(snapshot['logos'])} team logos", flush=True)
+    for year in SEASONS:
+        season = year - 1
+        events = ask({"kind": "events", "season": season})
         if not isinstance(events, list):
             sys.exit(f"Events of {season} failed: {events}")
         snapshot["events"][str(year)] = events
-        print(f"{season}: {len(events)} events", flush=True)
-        for event in events:
-            key = event["event_key"]
-            for kind in ("event_teams", "event_matches", "event_rankings"):
-                rows = ask({"kind": kind, "event": key})
+        competitions = [e for e in events if e.get("type") not in NOT_COMPETITIONS]
+        print(f"{season}/{(season + 1) % 100}: {len(competitions)} events", flush=True)
+        for event in competitions:
+            key = event_key(season, event["code"])
+            for kind in ("event_teams", "event_matches"):
+                rows = ask({"kind": kind, "season": season, "code": event["code"]})
                 if not isinstance(rows, list):
                     sys.exit(f"{kind} of {key} failed: {rows}")
                 if rows:
