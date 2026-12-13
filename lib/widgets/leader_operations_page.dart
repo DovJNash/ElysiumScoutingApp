@@ -623,7 +623,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
                   OutlinedButton.icon(
                     onPressed: _openSharedPlan,
                     icon: const Icon(Icons.groups_rounded),
-                    label: const Text('Shared plan (beta)'),
+                    label: const Text('Shared plan'),
                   ),
               ],
             ),

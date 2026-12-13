@@ -53,7 +53,7 @@ with breaks in between. *Schedule > Assignments* shows everyone in the team who 
 which robot in each match, or each person's shifts and breaks. An event's
 coordinators see every team's scouts there, with a filter by team.
 
-**Shared network (V2.2.1, beta).** Teams scout an event together:
+**Shared network (V2.2.1).** Teams scout an event together:
 - *Shared plan:* each team's Leader picks the scouts the team gives to the event
   (Leader tools > Assignments > Shared plan). The event's coordinators, Leaders named
   by an admin, make one plan for all of them. Super Scouting stays with each team.

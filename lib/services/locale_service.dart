@@ -1567,7 +1567,6 @@ class LocaleService extends ChangeNotifier {
         'השרת צריך עדכון לגרסה הזאת של האפליקציה.',
     'Could not reach the server. Check your internet connection.':
         'אין חיבור לשרת. כדאי לבדוק את החיבור לאינטרנט.',
-    'Shared plan (beta)': 'תוכנית משותפת (בטא)',
     'Shared plan': 'תוכנית משותפת',
     "One plan for all teams at this event. Each team gives some scouts, and the event's coordinators assign them. Super Scouting stays with each team.":
         'תוכנית אחת לכל הקבוצות בתחרות. כל קבוצה נותנת כמה סקאוטרים, והרכזים של התחרות משבצים אותם. סופר סקאוטינג נשאר אצל כל קבוצה.',
