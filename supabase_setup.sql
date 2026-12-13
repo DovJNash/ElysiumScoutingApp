@@ -3623,3 +3623,36 @@ grant execute on function public.admin_team_requests(text, text) to anon, authen
 grant execute on function public.admin_decide_team_request(text, text, bigint, boolean) to anon, authenticated;
 grant execute on function public.admin_event_coordinators(text, text, text) to anon, authenticated;
 grant execute on function public.admin_set_coordinator(text, text, text, text, boolean) to anon, authenticated;
+
+-- V2.2.1: the older all-teams function (V1.3, used by versions before
+-- V2.2.1) follows the same rule: only teams that sent enough match forms
+-- at the event get every team's forms.
+create or replace function public.all_teams_scouting(
+  p_user_id text,
+  p_password text,
+  p_competition text
+)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_data_open(v_user, p_competition) then
+    raise exception 'Your team needs to send % match forms at this event first',
+      public.network_forms_needed() using errcode = '42501';
+  end if;
+  return query
+  select to_jsonb(s) || jsonb_build_object(
+    'scouterId', 'team:' || u.team_number,
+    'scouterName', 'Team ' || u.team_number,
+    'scoutingTeam', u.team_number
+  )
+  from public."Scouting" s
+  join public.app_users u on u.id = s."scouterId"
+  where s.competition = p_competition;
+end;
+$$;
