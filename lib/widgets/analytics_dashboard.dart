@@ -49,15 +49,15 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
 
   /// Match forms of: false = this team, true = every team at the event.
   bool _allTeams = false;
-  Future<List<ScoutingEntry>>? _allTeamsLoad;
+  Future<AllTeamsData>? _allTeamsLoad;
   String? _allTeamsEvent;
 
-  Future<List<ScoutingEntry>> _loadAllTeams(String competitionId,
+  Future<AllTeamsData> _loadAllTeams(String competitionId,
       {bool refresh = false}) {
     if (refresh || _allTeamsLoad == null || _allTeamsEvent != competitionId) {
       _allTeamsEvent = competitionId;
-      _allTeamsLoad = AllTeamsDataService.instance
-          .load(competitionId, refresh: refresh);
+      _allTeamsLoad =
+          AllTeamsDataService.instance.load(competitionId, refresh: refresh);
     }
     return _allTeamsLoad!;
   }
@@ -214,8 +214,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   /// The data analysis, from the match forms only: this team's forms, or
   /// the forms of every team at the event.
   Widget _scoutingView(CompetitionInfo comp) {
-    final isLeader =
-        AuthService.instance.currentUser?.role == UserRole.leader;
+    final isLeader = AuthService.instance.currentUser?.role == UserRole.leader;
     final header = Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 0),
       child: Row(
@@ -244,21 +243,45 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       ),
     );
     final body = _allTeams
-        ? FutureBuilder<List<ScoutingEntry>>(
+        ? FutureBuilder<AllTeamsData>(
             future: _loadAllTeams(comp.id),
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) {
                 return const Center(child: CircularProgressIndicator());
               }
+              final error = snapshot.error;
+              if (error is AllTeamsNotOpen) {
+                return RefreshIndicator(
+                  onRefresh: () async {
+                    final load = _loadAllTeams(comp.id, refresh: true);
+                    setState(() {});
+                    await load.then((_) {}, onError: (_) {});
+                  },
+                  child: ListView(
+                    children: [
+                      const SizedBox(height: 40),
+                      EmptyState(
+                        icon: Icons.lock_outline_rounded,
+                        title: 'All teams\' data opens after your team '
+                            'sends match forms here.',
+                        message: LocaleService.instance
+                            .text('Your team sent {sent} of {needed} match '
+                                'forms at this event.')
+                            .replaceAll('{sent}', '${error.teamForms}')
+                            .replaceAll('{needed}', '${error.needed}'),
+                      ),
+                    ],
+                  ),
+                );
+              }
               if (snapshot.hasError) {
-                final error = snapshot.error;
                 return EmptyState(
                   icon: Icons.cloud_off_rounded,
                   title: 'Could not load the forms of all teams.',
                   message: error is StateError ? error.message : null,
                   action: FilledButton.icon(
-                    onPressed: () => setState(
-                        () => _loadAllTeams(comp.id, refresh: true)),
+                    onPressed: () =>
+                        setState(() => _loadAllTeams(comp.id, refresh: true)),
                     icon: const Icon(Icons.refresh_rounded),
                     label: const Text('Try again'),
                   ),
@@ -268,9 +291,15 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                 onRefresh: () async {
                   final load = _loadAllTeams(comp.id, refresh: true);
                   setState(() {});
-                  await load.catchError((_) => <ScoutingEntry>[]);
+                  await load.then((_) {}, onError: (_) {});
                 },
-                child: _analysis(comp, snapshot.data ?? const []),
+                child: _analysis(
+                  comp,
+                  snapshot.data?.entries ?? const [],
+                  savedAt: snapshot.data?.savedCopy == true
+                      ? snapshot.data?.updatedAt
+                      : null,
+                ),
               );
             },
           )
@@ -282,7 +311,25 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     return Column(children: [header, Expanded(child: body)]);
   }
 
-  Widget _analysis(CompetitionInfo comp, List<ScoutingEntry> forms) {
+  static String _savedTime(DateTime at) {
+    final local = at.toLocal();
+    final now = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final time = '${two(local.hour)}:${two(local.minute)}';
+    return local.year == now.year &&
+            local.month == now.month &&
+            local.day == now.day
+        ? time
+        : '${local.day}/${local.month} $time';
+  }
+
+  /// [savedAt]: the forms are the copy saved on the device at that time
+  /// (no connection).
+  Widget _analysis(
+    CompetitionInfo comp,
+    List<ScoutingEntry> forms, {
+    DateTime? savedAt,
+  }) {
     final standings = AnalyticsService.computeTeamStandings(
       competition: comp,
       scoutingEntries: forms,
@@ -306,6 +353,16 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (savedAt != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              LocaleService.instance
+                  .text('No connection. Saved copy from {time}.')
+                  .replaceAll('{time}', _savedTime(savedAt)),
+              style: TextStyle(color: Elysium.mutedOf(context)),
+            ),
+          ),
         _chart(standings),
         const SizedBox(height: 16),
         _ratingChart(standings),

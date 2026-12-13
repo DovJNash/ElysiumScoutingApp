@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import 'all_teams_data_service.dart';
+import 'network_service.dart';
 import '../config/supabase_config.dart';
 import '../models/user_model.dart';
 import 'data_repository.dart';
@@ -321,17 +323,17 @@ class AuthService extends ChangeNotifier {
     }
     try {
       final res = await NetworkGate.tryNow(() async => await _supabase.rpc(
-        program == Program.ftc ? 'ftc_signup' : 'app_signup',
-        params: {
-          'p_id': const Uuid().v4(),
-          'p_name': name.trim(),
-          'p_password': password, // plain text, per your specification
-          'p_role': UserRole.normalize(role),
-          'p_code': roleAccessCode.trim(),
-          'p_team_number': teamNumber,
-          'p_team_name': teamName.trim(),
-        },
-      ).timeout(const Duration(seconds: 20)));
+            program == Program.ftc ? 'ftc_signup' : 'app_signup',
+            params: {
+              'p_id': const Uuid().v4(),
+              'p_name': name.trim(),
+              'p_password': password, // plain text, per your specification
+              'p_role': UserRole.normalize(role),
+              'p_code': roleAccessCode.trim(),
+              'p_team_number': teamNumber,
+              'p_team_name': teamName.trim(),
+            },
+          ).timeout(const Duration(seconds: 20)));
       final rows = List<Map<String, dynamic>>.from(res as List);
       if (rows.isEmpty) throw Exception('Sign up failed. Please try again.');
       final user = UserModel.fromRpc(rows.first, program: program);
@@ -375,6 +377,11 @@ class AuthService extends ChangeNotifier {
     _currentUser = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefsKey);
+    // Other teams' forms are not left on a shared device (V2.2.1).
+    try {
+      await AllTeamsDataService.instance.clear();
+    } catch (_) {}
+    NetworkService.instance.forgetAdmin();
     notifyListeners();
   }
 
@@ -459,8 +466,8 @@ class AuthService extends ChangeNotifier {
             // ftc_google_login: then none.
             try {
               rows = [
-                for (final row in await _supabase.rpc('ftc_google_login')
-                    as List)
+                for (final row
+                    in await _supabase.rpc('ftc_google_login') as List)
                   {...Map<String, dynamic>.from(row as Map), 'program': 'ftc'},
               ];
             } on PostgrestException catch (e) {

@@ -14,6 +14,8 @@ import '../theme/elysium_theme.dart';
 import '../models/team_model.dart';
 import '../widgets/ftc_team_badge.dart';
 import '../widgets/team_picker.dart';
+import '../widgets/team_request_page.dart';
+import '../widgets/what_is_shared_page.dart';
 import '../widgets/localized_text.dart';
 
 enum _AuthView {
@@ -915,8 +917,50 @@ class _AuthScreenState extends State<AuthScreen> {
           'Every role needs the access code your team lead gives you.',
           style: TextStyle(fontSize: 13, color: _mutedColor(context)),
         ),
+        if (!_ftc) ...[
+          const SizedBox(height: 8),
+          ..._networkLinks(),
+        ],
       ],
     );
+  }
+
+  /// FRC (V2.2.1 beta): add a team that is not on the app yet, and what
+  /// the shared network shares.
+  List<Widget> _networkLinks({bool askOnly = false}) => [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => TeamRequestPage(
+                teamNumber: _selectedTeam?.number,
+                teamName: _selectedTeam?.name,
+              ),
+            )),
+            child: const Text('Team not on the app yet? Ask to add it'),
+          ),
+        ),
+        if (!askOnly)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const WhatIsSharedPage(),
+              )),
+              child: const Text('What is shared'),
+            ),
+          ),
+      ];
+
+  /// The sign-up failed because the team has no codes on the app yet.
+  bool get _teamNotSetUp {
+    final error = _error ?? '';
+    return error.contains('has not configured') ||
+        error.contains('has not set a Scouter') ||
+        error.contains(LocaleService.instance.text(
+            'This team has not configured Strategy/Leader registration codes')) ||
+        error.contains(LocaleService.instance.text(
+            'This team has not set a Scouter access code yet. Ask your team Leader'));
   }
 
   Widget _credentials(bool isSignUp) {
@@ -1001,6 +1045,8 @@ class _AuthScreenState extends State<AuthScreen> {
           if (_error != null) ...[
             const SizedBox(height: 14),
             _errorBox(_error!),
+            if (isSignUp && !_ftc && _teamNotSetUp)
+              ..._networkLinks(askOnly: true),
           ],
           const SizedBox(height: 22),
           SizedBox(

@@ -14,8 +14,10 @@ import '../services/schedule_service.dart';
 import '../services/data_repository.dart';
 import '../services/locale_service.dart';
 import '../services/match_reminder_service.dart';
+import '../services/network_service.dart';
 import '../services/update_service.dart';
 import '../theme/elysium_theme.dart';
+import 'admin_tools_page.dart';
 import 'app_back.dart';
 import 'entry_detail_dialog.dart';
 import 'event_bar.dart';
@@ -26,6 +28,7 @@ import 'my_submissions_sheet.dart';
 import 'profile_page.dart';
 import 'sync_status_badge.dart';
 import 'tba_refresh_button.dart';
+import 'what_is_shared_page.dart';
 
 /// One section of a role's home (a bottom navigation item).
 class ShellDestination {
@@ -72,6 +75,8 @@ class _RoleShellState extends State<RoleShell> {
     ScheduleService.instance.watch(() => CurrentEvent.instance.competition?.id);
     _checkForUpdate();
     FormSettingsService.instance.load();
+    // Admin tools appear in the account menu once the server says so.
+    NetworkService.instance.refreshAdmin();
     if (AuthService.instance.currentUser?.role != UserRole.leader) {
       CurrentEvent.instance.pickFromAssignments();
     }
@@ -385,6 +390,7 @@ Future<void> showAccountSheet(BuildContext context) {
       listenable: Listenable.merge([
         AppSettingsService.instance,
         LocaleService.instance,
+        NetworkService.instance,
       ]),
       builder: (sheet, _) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
@@ -439,6 +445,16 @@ Future<void> showAccountSheet(BuildContext context) {
               ListTile(
                 title: const Text('Leader tools'),
                 onTap: () => open(const LeaderOperationsPage()),
+              ),
+            if (!ftc && NetworkService.instance.isAdmin)
+              ListTile(
+                title: const Text('Admin tools'),
+                onTap: () => open(const AdminToolsPage()),
+              ),
+            if (!ftc)
+              ListTile(
+                title: const Text('What is shared'),
+                onTap: () => open(const WhatIsSharedPage()),
               ),
             if (isLeader && ftc)
               ListTile(

@@ -14,6 +14,7 @@ import 'home_button.dart';
 import 'localized_text.dart';
 import 'auto_assign_page.dart';
 import 'clear_assignments_page.dart';
+import 'shared_plan_page.dart';
 import '../services/current_event.dart';
 
 class LeaderOperationsPage extends StatefulWidget {
@@ -191,6 +192,22 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
     if (saved == true) {
       await Future.wait([_loadAssignedMatches(), _loadRobotCounts()]);
     }
+  }
+
+  /// The event's shared plan (V2.2.1 beta, FRC).
+  Future<void> _openSharedPlan() async {
+    final event = _event;
+    if (event == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SharedPlanPage(
+          event: event,
+          matches: _matches,
+          members: _members,
+        ),
+      ),
+    );
+    await Future.wait([_loadAssignedMatches(), _loadRobotCounts()]);
   }
 
   Future<void> _openClearAssignments() async {
@@ -602,6 +619,12 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
                   icon: const Icon(Icons.event_busy_rounded),
                   label: const Text('Clear future assignments'),
                 ),
+                if (!_ftc)
+                  OutlinedButton.icon(
+                    onPressed: _openSharedPlan,
+                    icon: const Icon(Icons.groups_rounded),
+                    label: const Text('Shared plan (beta)'),
+                  ),
               ],
             ),
           const SizedBox(height: 8),

@@ -210,6 +210,24 @@ class MatchAssignmentService {
     return (user.id, password);
   }
 
+  /// The assignments overview rows of [competitionId] (with names). A
+  /// coordinator of the event gets every team's, with `shared` (V2.2.1).
+  Future<List<Map<String, dynamic>>> overview(String competitionId) async {
+    final account = await AuthService.instance.credentials();
+    if (account == null) throw StateError('Log in again.');
+    final result = await _client.rpc(
+      _fn('team_assignment_overview'),
+      params: {
+        'p_user_id': account.userId,
+        'p_password': account.password,
+        'p_competition_id': competitionId,
+      },
+    ).timeout(const Duration(seconds: 20));
+    return List<Map<String, dynamic>>.from(
+      (result as List).map((r) => Map<String, dynamic>.from(r as Map)),
+    );
+  }
+
   /// Every assignment at [competitionId], from all teams (V1.4.1).
   Future<List<EventAssignment>> loadEventAssignments(
       String competitionId) async {

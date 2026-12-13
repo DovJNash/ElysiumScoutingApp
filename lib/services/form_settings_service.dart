@@ -17,6 +17,10 @@ class FormItem {
   final String section;
 
   const FormItem(this.key, this.label, this.section);
+
+  /// Part of the core match form (V2.2.1): its answers go into the data of
+  /// every team, so no team can remove it.
+  bool get core => FormCatalog.core.contains(key);
 }
 
 enum FormKind { match, superScouting, pit }
@@ -28,7 +32,8 @@ class FormCatalog {
     FormItem('match.auto.cycles', 'Number of cycles', 'Autonomous'),
     FormItem('match.auto.ballsShot', 'Number of balls shot by the robot',
         'Autonomous'),
-    FormItem('match.auto.collected',
+    FormItem(
+        'match.auto.collected',
         'Did the robot collect balls during the autonomous period?',
         'Autonomous'),
     FormItem('match.auto.climbed', 'Did the robot climb?', 'Autonomous'),
@@ -38,8 +43,8 @@ class FormCatalog {
         'Where were the balls collected from?', 'Teleop'),
     FormItem('match.phase.defended',
         'Did the robot play defense while the Hub was active?', 'Teleop'),
-    FormItem('match.phase.facedDefense', 'Did the robot face defense?',
-        'Teleop'),
+    FormItem(
+        'match.phase.facedDefense', 'Did the robot face defense?', 'Teleop'),
     FormItem('match.inactive.actions',
         'What did the robot do while the Hub was inactive?', 'Teleop'),
     FormItem('match.endgame.actions',
@@ -53,21 +58,21 @@ class FormCatalog {
     FormItem('super.shooterType',
         'Does the robot have a turret or a static shooter?', 'Super Scouting'),
     FormItem('super.shooting', 'Does the robot shoot?', 'Super Scouting'),
-    FormItem('super.collectionTechnique', 'Collection technique',
-        'Super Scouting'),
+    FormItem(
+        'super.collectionTechnique', 'Collection technique', 'Super Scouting'),
     FormItem('super.climbing', 'Does the robot climb?', 'Super Scouting'),
-    FormItem('super.containerEmptied',
-        'Times the robot emptied its container', 'Super Scouting'),
+    FormItem('super.containerEmptied', 'Times the robot emptied its container',
+        'Super Scouting'),
     FormItem('super.defensiveRole',
         'Does the robot switch to a defensive role?', 'Super Scouting'),
-    FormItem('super.facesDefense', 'Does the robot face defense?',
-        'Super Scouting'),
+    FormItem(
+        'super.facesDefense', 'Does the robot face defense?', 'Super Scouting'),
     FormItem('super.defenseNotes', 'Defense notes', 'Super Scouting'),
     FormItem('super.driving', 'How is the robot driving?', 'Super Scouting'),
     FormItem('super.drivingNotes', 'Driving notes', 'Super Scouting'),
     FormItem('super.broke', 'Did the robot break?', 'Super Scouting'),
-    FormItem('super.fouls', 'Did the robot commit any fouls?',
-        'Super Scouting'),
+    FormItem(
+        'super.fouls', 'Did the robot commit any fouls?', 'Super Scouting'),
     FormItem('super.generalNotes', 'General notes', 'Super Scouting'),
     FormItem('super.conclusions', 'Conclusions', 'Super Scouting'),
   ];
@@ -78,6 +83,23 @@ class FormCatalog {
           if (field.showWhenKey == null)
             FormItem('pit.${field.key}', field.label, 'Pit Scouting'),
       ];
+
+  /// The match questions every team keeps (V2.2.1). Their answers are the
+  /// numbers of the shared data; a removed one would leave holes (zeros)
+  /// there. Only the number of cycles and the notes can still be removed.
+  static const Set<String> core = {
+    'match.auto.ballsShot',
+    'match.auto.collected',
+    'match.auto.climbed',
+    'match.phase.scored',
+    'match.phase.collectSources',
+    'match.phase.defended',
+    'match.phase.facedDefense',
+    'match.inactive.actions',
+    'match.endgame.actions',
+    'match.endgame.climbed',
+    'match.driverSkill',
+  };
 
   static List<FormItem> of(FormKind kind) => switch (kind) {
         FormKind.match => match,
@@ -98,10 +120,14 @@ class FormSettingsService extends ChangeNotifier {
   /// The account the settings were read for.
   String? _loadedFor;
 
-  Set<String> get hidden => Set.unmodifiable(_hidden);
+  /// The removed questions. Core questions are never in it, even if an
+  /// older version of the app saved them.
+  Set<String> get hidden =>
+      Set.unmodifiable(_hidden.difference(FormCatalog.core));
 
   /// Whether the question [key] is shown in the forms.
-  bool shows(String key) => !_hidden.contains(key);
+  bool shows(String key) =>
+      FormCatalog.core.contains(key) || !_hidden.contains(key);
 
   /// Pit: whether [field] (or the question it follows) was removed.
   bool showsPit(PitScoutingFieldSchema field) =>
@@ -143,6 +169,7 @@ class FormSettingsService extends ChangeNotifier {
 
   /// Leader: save [hidden] for the whole team. Throws when it fails.
   Future<void> save(Set<String> hidden) async {
+    hidden = hidden.difference(FormCatalog.core);
     final account = await AuthService.instance.credentials();
     if (account == null) throw StateError('Log in again.');
     await Supabase.instance.client.rpc(

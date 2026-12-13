@@ -3,11 +3,20 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/supabase_config.dart';
+import 'blob_store.dart';
 import 'local_db_service.dart';
 
-/// JSON-backed offline store (shared_preferences = localStorage on the web).
-/// Used on web, Windows and Linux. Same behaviour as the SQLite version.
+/// JSON-backed offline store. Used on web, Windows and Linux. Same behaviour
+/// as the SQLite version.
+///
+/// With [blobs] (the website, V2.2.1) the forms are kept in IndexedDB:
+/// localStorage holds only about 5 MB for the whole site. A copy left in
+/// shared_preferences by an older version is moved over once.
 class PrefsLocalDb extends LocalDbService {
+  PrefsLocalDb({this.blobs});
+
+  final BlobStore? blobs;
+
   final Map<LocalTable, Map<String, Map<String, dynamic>>> _rows = {
     LocalTable.scouting: {},
     LocalTable.superScouting: {},
@@ -22,7 +31,7 @@ class PrefsLocalDb extends LocalDbService {
   @override
   Future<void> initialize() async {
     _prefs = await SharedPreferences.getInstance();
-    final raw = _prefs!.getString(_key);
+    final raw = await blobs?.read(_key) ?? _prefs!.getString(_key);
     if (raw == null || raw.isEmpty) return;
     try {
       final m = json.decode(raw) as Map<String, dynamic>;
@@ -49,15 +58,23 @@ class PrefsLocalDb extends LocalDbService {
     final prefs = _prefs;
     if (prefs == null) return Future<void>.value();
     _saving = _saving.then((_) async {
+      final text = json.encode({
+        'scouting': _rows[LocalTable.scouting]!.values.toList(),
+        'superScouting': _rows[LocalTable.superScouting]!.values.toList(),
+        'deletions': _deletions.values.toList(),
+      });
+      final store = blobs;
+      if (store != null) {
+        try {
+          await store.write(_key, text);
+          if (prefs.containsKey(_key)) await prefs.remove(_key);
+          return;
+        } catch (_) {
+          // IndexedDB failed: keep the old place as the fallback.
+        }
+      }
       try {
-        await prefs.setString(
-          _key,
-          json.encode({
-            'scouting': _rows[LocalTable.scouting]!.values.toList(),
-            'superScouting': _rows[LocalTable.superScouting]!.values.toList(),
-            'deletions': _deletions.values.toList(),
-          }),
-        );
+        await prefs.setString(_key, text);
       } catch (_) {}
     });
     return _saving;
