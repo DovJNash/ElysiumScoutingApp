@@ -1556,6 +1556,148 @@ class LocaleService extends ChangeNotifier {
         'אין אינטרנט: זה יישלח ברגע שיהיה חיבור.',
     'Could not load the assignments. Check the internet connection and try again.':
         'לא הצלחנו לטעון את השיבוצים. בדקו את החיבור לאינטרנט ונסו שוב.',
+    // V2.2.1 (beta): the shared scouting network.
+    "All teams' data opens after your team sends match forms here.":
+        'הנתונים של כל הקבוצות נפתחים אחרי שהקבוצה שולחת כאן טפסי משחק.',
+    'Your team sent {sent} of {needed} match forms at this event.':
+        'הקבוצה שלחה {sent} מתוך {needed} טפסי משחק בתחרות הזאת.',
+    'No connection. Saved copy from {time}.':
+        'אין חיבור. עותק שמור מ-{time}.',
+    'The server needs an update for this version of the app.':
+        'השרת צריך עדכון לגרסה הזאת של האפליקציה.',
+    'Could not reach the server. Check your internet connection.':
+        'אין חיבור לשרת. כדאי לבדוק את החיבור לאינטרנט.',
+    'Shared plan (beta)': 'תוכנית משותפת (בטא)',
+    'Shared plan': 'תוכנית משותפת',
+    "One plan for all teams at this event. Each team gives some scouts, and the event's coordinators assign them. Super Scouting stays with each team.":
+        'תוכנית אחת לכל הקבוצות בתחרות. כל קבוצה נותנת כמה סקאוטרים, והרכזים של התחרות משבצים אותם. סופר סקאוטינג נשאר אצל כל קבוצה.',
+    'No coordinator yet. An admin names them.':
+        'עדיין אין רכז. אדמין ממנה רכזים.',
+    'Coordinators:': 'רכזים:',
+    "Your team's scouts": 'הסקאוטרים של הקבוצה',
+    'The event asks each team for {n} scouts. You give {x}.':
+        'התחרות מבקשת מכל קבוצה {n} סקאוטרים. הקבוצה נותנת {x}.',
+    'Save our scouts': 'שמירת הסקאוטרים שלנו',
+    'Your scouts were saved.': 'הסקאוטרים נשמרו.',
+    'Coordinator': 'רכז',
+    'Scouts each team gives': 'סקאוטרים מכל קבוצה',
+    '{n} scouts from {t} teams.': '{n} סקאוטרים מ-{t} קבוצות.',
+    'Gave no scouts:': 'לא נתנו סקאוטרים:',
+    'Make the shared plan': 'הכנת התוכנית המשותפת',
+    'No matches left to plan.': 'לא נשארו משחקים לתכנן.',
+    '{n} assignments in {m} matches.': '{n} שיבוצים ב-{m} משחקים.',
+    '{n} matches still have a robot with no scout.':
+        'ב-{n} משחקים עדיין יש רובוט בלי סקאוטר.',
+    'Save the shared plan': 'שמירת התוכנית המשותפת',
+    'Save the shared plan?': 'לשמור את התוכנית המשותפת?',
+    'The scouts the teams gave get these matches. Earlier assignments of the shared plan in these matches are replaced.':
+        'הסקאוטרים שהקבוצות נתנו מקבלים את המשחקים האלה. שיבוצים קודמים של התוכנית המשותפת במשחקים האלה מוחלפים.',
+    '{n} assignments saved.': '{n} שיבוצים נשמרו.',
+    "Only a Leader can choose the team's scouts":
+        'רק מנהל יכול לבחור את הסקאוטרים של הקבוצה',
+    'Invalid list of scouts': 'רשימת סקאוטרים לא תקינה',
+    'Only a coordinator of this event can do this':
+        'רק רכז של התחרות הזאת יכול לעשות את זה',
+    'Choose between 0 and 20 scouts': 'אפשר לבחור בין 0 ל-20 סקאוטרים',
+    'Invalid shared plan': 'תוכנית משותפת לא תקינה',
+    'Everyone in the plan must be one of the scouts the teams gave':
+        'כל מי שבתוכנית צריך להיות מהסקאוטרים שהקבוצות נתנו',
+    'Enter a valid team number': 'צריך להזין מספר קבוצה תקין',
+    'Fill in the team name and your name': 'צריך למלא את שם הקבוצה ואת השם שלך',
+    'Each code needs 4 to 40 characters, with no spaces':
+        'כל קוד צריך 4 עד 40 תווים, בלי רווחים',
+    'The three codes must be different': 'שלושת הקודים צריכים להיות שונים',
+    'This team is already set up. Ask your team Leader for the code':
+        'הקבוצה כבר רשומה. אפשר לבקש את הקוד מהמנהל של הקבוצה',
+    'This team was already asked for. Wait for an admin to approve it':
+        'כבר נשלחה בקשה לקבוצה הזאת. צריך לחכות לאישור של אדמין',
+    'Too many teams are waiting. Try again later':
+        'יותר מדי קבוצות מחכות. אפשר לנסות שוב מאוחר יותר',
+    'Only an admin can do this': 'רק אדמין יכול לעשות את זה',
+    'This request was already handled': 'הבקשה הזאת כבר טופלה',
+    'This team is already set up': 'הקבוצה כבר רשומה',
+    'Choose an event first': 'צריך לבחור תחרות קודם',
+    'No account has this name': 'אין משתמש בשם הזה',
+    'Only a Leader can be a coordinator': 'רק מנהל יכול להיות רכז',
+    'Questions with a lock go into the data of all teams, so every team keeps them.':
+        'שאלות עם מנעול נכנסות לנתונים של כל הקבוצות, ולכן כל הקבוצות משאירות אותן.',
+    'Every team keeps this question': 'כל הקבוצות משאירות את השאלה הזאת',
+    'What is shared':
+        'מה משותף',
+    'What other teams get':
+        'מה קבוצות אחרות מקבלות',
+    'The answers of your match forms at an event, marked only with your team number. No names are shared.':
+        'התשובות בטופסי המשחק של הקבוצה בתחרות, מסומנות רק במספר הקבוצה. שמות לא משותפים.',
+    'Only teams that sent 10 match forms at that event get the forms of all teams there.':
+        'רק קבוצות ששלחו 10 טופסי משחק בתחרות מקבלות את הטפסים של כל הקבוצות בה.',
+    'What stays with your team':
+        'מה נשאר בקבוצה',
+    "Super Scouting, pit scouting, the names of your scouts and your team's assignments.":
+        'סופר סקאוטינג, פיט סקאוטינג, שמות הסקאוטרים והשיבוצים של הקבוצה.',
+    'Coordinators and admins':
+        'רכזים ואדמינים',
+    'Coordinators are Leaders that an admin names for one event. They see the names of the scouts the teams gave to the shared plan, and their assignments at that event.':
+        'רכזים הם מנהלים שאדמין ממנה לתחרות אחת. הם רואים את שמות הסקאוטרים שהקבוצות נתנו לתוכנית המשותפת, ואת השיבוצים שלהם בתחרות.',
+    'Admins approve new teams and name the coordinators.':
+        'האדמינים מאשרים קבוצות חדשות וממנים את הרכזים.',
+    'Scouts are minors':
+        'הסקאוטרים קטינים',
+    'Use a first name or a nickname for each account.':
+        'כדאי להשתמש בשם פרטי או בכינוי לכל חשבון.',
+    'On this device':
+        'במכשיר הזה',
+    'The forms of all teams are saved on the device so they work without internet. They are removed when you log out.':
+        'הטפסים של כל הקבוצות נשמרים במכשיר כדי שיעבדו בלי אינטרנט. הם נמחקים ביציאה מהחשבון.',
+    'Add your team':
+        'הוספת הקבוצה',
+    'An admin checks the request. After it is approved, sign up with these codes.':
+        'אדמין בודק את הבקשה. אחרי האישור אפשר להירשם עם הקודים האלה.',
+    'Your name':
+        'השם שלך',
+    'Leader code':
+        'קוד מנהל',
+    'Strategy code':
+        'קוד אסטרטגיה',
+    'Scouter code':
+        'קוד סקאוטר',
+    'Each code needs 4 to 40 characters, with no spaces. The three codes must be different.':
+        'כל קוד צריך 4 עד 40 תווים, בלי רווחים. שלושת הקודים צריכים להיות שונים.',
+    'Request sent. An admin will check it.':
+        'הבקשה נשלחה. אדמין יבדוק אותה.',
+    'Sending...':
+        'שולחים...',
+    'Send the request':
+        'שליחת הבקשה',
+    'Admin tools':
+        'כלי אדמין',
+    'Teams waiting':
+        'קבוצות שמחכות',
+    'No teams are waiting.':
+        'אין קבוצות שמחכות.',
+    'Asked by':
+        'בקשה מאת',
+    'Approve':
+        'אישור',
+    'Decline':
+        'דחייה',
+    'Approve team {team}?':
+        'לאשר את קבוצה {team}?',
+    'Decline team {team}?':
+        'לדחות את קבוצה {team}?',
+    'Event coordinators':
+        'רכזי התחרות',
+    'Choose an event first.':
+        'צריך לבחור תחרות קודם.',
+    'No coordinators yet.':
+        'אין רכזים עדיין.',
+    'Remove {name} as a coordinator?':
+        'להסיר את {name} מהרכזים?',
+    'Account name of a Leader':
+        'שם החשבון של מנהל',
+    'Add':
+        'הוספה',
+    'Team not on the app yet? Ask to add it':
+        'הקבוצה עוד לא באפליקציה? אפשר לבקש להוסיף אותה',
   };
 
   String? _translateDynamic(String value) {

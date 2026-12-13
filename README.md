@@ -50,8 +50,21 @@ or by team. Match scouting and Super Scouting work the same way.
 **Assignments.** Leaders assign scouts to robots, by hand or automatically. Automatic
 assignment covers every robot and gives each scout shifts of a few matches in a row
 with breaks in between. *Schedule > Assignments* shows everyone in the team who scouts
-which robot in each match, or each person's shifts and breaks. Team 1937's Leaders
-see every team's scouts there, with a filter by team.
+which robot in each match, or each person's shifts and breaks. An event's
+coordinators see every team's scouts there, with a filter by team.
+
+**Shared network (V2.2.1, beta).** Teams scout an event together:
+- *Shared plan:* each team's Leader picks the scouts the team gives to the event
+  (Leader tools > Assignments > Shared plan). The event's coordinators, Leaders named
+  by an admin, make one plan for all of them. Super Scouting stays with each team.
+- *All teams' data:* a team gets every team's match forms at an event after its own
+  scouts send 10 match forms there. Names are never shared, only the team number.
+- *Core form:* every match question except the number of cycles and the notes is the
+  same for all teams, so the shared numbers have no holes.
+- *New teams:* a team that is not set up asks to be added from the sign-up screen,
+  with its own codes; an admin approves it in Admin tools.
+- *Admins* (table `app_admins`, added in the database) approve teams and name
+  coordinators. *What is shared* (account menu) explains all of this.
 
 **Schedule.** The event's matches from The Blue Alliance, with live queue times from
 Nexus and match13 predictions.
@@ -62,12 +75,16 @@ Blue Alliance, also from outside Israel. The app then makes a qualification sche
 
 **Data.** Per team: fuel scored in Autonomous and Teleop, fuel delivered, climb rate and
 level, where the robot collects fuel, defense and driving. Teams are ranked by estimated
-points per match. Forms can be filtered by who submitted them and by team, and opened
+points per match. When several scouts scouted the same robot in the same match, that
+match counts once, with the median of their answers; a team's numbers are the average
+of its matches. Forms can be filtered by who submitted them and by team, and opened
 in the form's own layout.
 
 **Offline.** Everything is saved on the device first and sent when there is a
-connection. Schedules, teams and the pit map are kept on the device. The website keeps
-a copy of itself in the browser, so it opens without internet too.
+connection. Schedules, teams, the pit map and all teams' forms of the last 3 events
+are kept on the device; after the first download, only changed forms are downloaded.
+The website keeps forms in the browser's IndexedDB (localStorage holds only about
+5 MB) and a copy of itself, so it opens without internet too.
 
 ## FTC
 

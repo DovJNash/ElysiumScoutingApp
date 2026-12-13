@@ -3023,3 +3023,603 @@ grant execute on function public.ftc_leader_set_match_assignments(text, text, te
 grant execute on function public.ftc_leader_clear_match_assignments(text, text, text, jsonb, text[]) to anon, authenticated;
 grant execute on function public.ftc_leader_set_match_assignment(text, text, text, text, text, integer, integer, boolean, integer, text) to anon, authenticated;
 grant execute on function public.ftc_team_assignment_overview(text, text, text) to anon, authenticated;
+
+-- ===================================================================
+-- V2.2.1 (beta): the shared scouting network.
+-- * Admins (app_admins) approve new teams and name the coordinators of
+--   each event. Admins are added by hand in the database.
+-- * Coordinators (event_coordinators) make one shared plan for an event
+--   from the scouts every team gives (event_pool), and see every team's
+--   assignments at that event. Team 1937 no longer has a built-in rule.
+-- * All teams' match forms open to a team after its scouts send
+--   network_forms_needed() match forms at that event.
+-- * New teams ask to be added (team_signup_requests); an admin approves.
+-- ===================================================================
+
+create table if not exists public.app_admins (
+  user_id text primary key references public.app_users(id) on delete cascade,
+  added_at timestamptz not null default now()
+);
+alter table public.app_admins enable row level security;
+revoke all on public.app_admins from anon, authenticated;
+
+-- competition_id: the competition's id or its TBA event key.
+create table if not exists public.event_coordinators (
+  competition_id text not null,
+  user_id text not null references public.app_users(id) on delete cascade,
+  added_by text,
+  added_at timestamptz not null default now(),
+  primary key (competition_id, user_id)
+);
+alter table public.event_coordinators enable row level security;
+revoke all on public.event_coordinators from anon, authenticated;
+
+create table if not exists public.event_settings (
+  competition_id text primary key,
+  scouts_per_team integer not null default 2
+    check (scouts_per_team between 0 and 20),
+  updated_by text,
+  updated_at timestamptz not null default now()
+);
+alter table public.event_settings enable row level security;
+revoke all on public.event_settings from anon, authenticated;
+
+-- The scouts each team gives to the shared plan of an event.
+create table if not exists public.event_pool (
+  competition_id text not null,
+  user_id text not null references public.app_users(id) on delete cascade,
+  team_number integer not null,
+  added_by text,
+  added_at timestamptz not null default now(),
+  primary key (competition_id, user_id)
+);
+create index if not exists event_pool_team_idx on public.event_pool(competition_id, team_number);
+alter table public.event_pool enable row level security;
+revoke all on public.event_pool from anon, authenticated;
+
+-- Assignments made by a coordinator's shared plan.
+alter table public.match_assignments
+  add column if not exists shared boolean not null default false;
+
+create table if not exists public.team_signup_requests (
+  id bigserial primary key,
+  team_number integer not null check (team_number between 1 and 99999),
+  team_name text not null,
+  contact_name text not null,
+  leader_code text not null,
+  strategy_code text not null,
+  scouter_code text not null,
+  status text not null default 'pending'
+    check (status in ('pending', 'approved', 'declined')),
+  created_at timestamptz not null default now(),
+  decided_by text,
+  decided_at timestamptz
+);
+create index if not exists team_signup_requests_status_idx on public.team_signup_requests(status, created_at);
+alter table public.team_signup_requests enable row level security;
+revoke all on public.team_signup_requests from anon, authenticated;
+
+create or replace function public.network_forms_needed()
+returns integer language sql immutable as $$ select 10 $$;
+
+create or replace function public.network_is_admin(p_user_id text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$ select exists (select 1 from public.app_admins where user_id = p_user_id) $$;
+
+-- A coordinator of the competition (by its id or TBA key), or an admin.
+create or replace function public.network_is_coordinator(p_user_id text, p_competition text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select public.network_is_admin(p_user_id) or exists (
+    select 1 from public.event_coordinators c
+    where c.user_id = p_user_id
+      and (c.competition_id = p_competition
+           or c.competition_id in (
+             select tba_event_key from public.competitions
+             where id = p_competition and tba_event_key is not null)
+           or c.competition_id in (
+             select id from public.competitions where tba_event_key = p_competition))
+  )
+$$;
+
+-- Match forms (not practice) the team's scouts sent at the competition.
+create or replace function public.network_team_forms(p_team integer, p_competition text)
+returns integer
+language sql stable security definer set search_path = public
+as $$
+  select count(*)::integer from public."Scouting" s
+  join public.app_users u on u.id = s."scouterId"
+  where u.team_number = p_team and s.competition = p_competition
+    and coalesce(s."matchLevel", 'qm') <> 'pm'
+$$;
+
+create or replace function public.network_data_open(p_user public.app_users, p_competition text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select public.network_is_coordinator(p_user.id, p_competition)
+      or public.network_team_forms(p_user.team_number, p_competition)
+         >= public.network_forms_needed()
+$$;
+
+revoke all on function public.network_is_admin(text) from public, anon, authenticated;
+revoke all on function public.network_is_coordinator(text, text) from public, anon, authenticated;
+revoke all on function public.network_team_forms(integer, text) from public, anon, authenticated;
+revoke all on function public.network_data_open(public.app_users, text) from public, anon, authenticated;
+
+-- What the account can do in the network at a competition (p_competition
+-- may be empty: then only admin).
+create or replace function public.network_status(
+  p_user_id text, p_password text, p_competition text default ''
+)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_comp text := coalesce(p_competition, '');
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return jsonb_build_object(
+    'admin', public.network_is_admin(v_user.id),
+    'coordinator', v_comp <> '' and public.network_is_coordinator(v_user.id, v_comp),
+    'team_forms', case when v_comp = '' then 0
+                  else public.network_team_forms(v_user.team_number, v_comp) end,
+    'forms_needed', public.network_forms_needed(),
+    'data_open', v_comp <> '' and public.network_data_open(v_user, v_comp),
+    'scouts_per_team', coalesce(
+      (select scouts_per_team from public.event_settings where competition_id = v_comp), 2),
+    'pool', coalesce((
+      select jsonb_agg(p.user_id order by p.user_id) from public.event_pool p
+      where p.competition_id = v_comp and p.team_number = v_user.team_number), '[]'::jsonb),
+    'coordinators', coalesce((
+      select jsonb_agg(jsonb_build_object('name', u.name, 'team', u.team_number)
+                       order by u.team_number, u.name)
+      from public.event_coordinators c join public.app_users u on u.id = c.user_id
+      where c.competition_id = v_comp), '[]'::jsonb)
+  );
+end;
+$$;
+
+-- All teams' match forms of a competition changed after p_since (null =
+-- all), p_limit at a time in (updated_at, ID) order. Scouter names and ids
+-- of other teams are not sent. Only for teams that sent enough forms.
+create or replace function public.all_teams_scouting_since(
+  p_user_id text,
+  p_password text,
+  p_competition text,
+  p_since timestamptz,
+  p_after_at timestamptz default null,
+  p_after_id text default null,
+  p_limit integer default 1000
+)
+returns setof jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_data_open(v_user, p_competition) then
+    raise exception 'Your team needs to send % match forms at this event first',
+      public.network_forms_needed() using errcode = '42501';
+  end if;
+  return query
+  select to_jsonb(s) || jsonb_build_object(
+    'scouterId', 'team:' || u.team_number,
+    'scouterName', 'Team ' || u.team_number,
+    'scoutingTeam', u.team_number
+  )
+  from public."Scouting" s
+  join public.app_users u on u.id = s."scouterId"
+  where s.competition = p_competition
+    and (p_since is null or s.updated_at > p_since)
+    and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
+  order by s.updated_at, s."ID"
+  limit least(greatest(coalesce(p_limit, 1000), 1), 1000);
+end;
+$$;
+
+-- Ids of match forms deleted after p_since (any team; ids only).
+create or replace function public.all_teams_deleted_since(
+  p_user_id text, p_password text, p_competition text, p_since timestamptz
+)
+returns table(record_id text, deleted_at timestamptz)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_data_open(v_user, p_competition) then
+    raise exception 'Your team needs to send % match forms at this event first',
+      public.network_forms_needed() using errcode = '42501';
+  end if;
+  return query
+  select d.record_id, d.deleted_at from public.deleted_forms d
+  where d.kind = 'scouting' and d.deleted_at > p_since
+  order by d.deleted_at, d.id;
+end;
+$$;
+
+-- The assignments overview: coordinators of the event (and admins) see
+-- every team's assignments there, instead of team 1937's Leaders.
+drop function if exists public.team_assignment_overview(text, text, text);
+create function public.team_assignment_overview(
+  p_user_id text,
+  p_password text,
+  p_competition_id text
+)
+returns table(
+  assigned_to text,
+  user_name text,
+  scout_team integer,
+  match_level text,
+  set_number integer,
+  match_number integer,
+  team_number integer,
+  kind text,
+  shared boolean
+)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_all boolean;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  v_all := public.network_is_coordinator(v_user.id, p_competition_id);
+  return query
+  select a.assigned_to, u.name, u.team_number, a.match_level, a.set_number,
+         a.match_number, a.team_number, a.kind, a.shared
+  from public.match_assignments a
+  join public.app_users u on u.id = a.assigned_to
+  where a.competition_id = p_competition_id
+    and (v_all or u.team_number = v_user.team_number)
+  order by a.match_level, a.set_number, a.match_number, u.team_number, u.name;
+end;
+$$;
+
+-- Leader: the team's scouts for the shared plan of an event (replaces the
+-- team's earlier list).
+create or replace function public.leader_set_event_pool(
+  p_user_id text, p_password text, p_competition text, p_user_ids jsonb
+)
+returns integer
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_id text;
+  v_count integer := 0;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can choose the team''s scouts';
+  end if;
+  if trim(coalesce(p_competition, '')) = '' or jsonb_typeof(p_user_ids) <> 'array'
+     or jsonb_array_length(p_user_ids) > 30 then
+    raise exception 'Invalid list of scouts';
+  end if;
+  delete from public.event_pool
+  where competition_id = p_competition and team_number = v_user.team_number;
+  for v_id in select jsonb_array_elements_text(p_user_ids) loop
+    if not exists (select 1 from public.app_users
+                   where id = v_id and team_number = v_user.team_number) then
+      raise exception 'Choose someone from your team';
+    end if;
+    insert into public.event_pool(competition_id, user_id, team_number, added_by)
+    values (p_competition, v_id, v_user.team_number, v_user.id)
+    on conflict do nothing;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+-- Coordinator: every team's scouts for the event's shared plan.
+create or replace function public.coordinator_event_pool(
+  p_user_id text, p_password text, p_competition text
+)
+returns table(user_id text, user_name text, team_number integer)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_coordinator(v_user.id, p_competition) then
+    raise exception 'Only a coordinator of this event can do this' using errcode = '42501';
+  end if;
+  return query
+  select p.user_id, u.name, p.team_number
+  from public.event_pool p join public.app_users u on u.id = p.user_id
+  where p.competition_id = p_competition
+  order by p.team_number, u.name;
+end;
+$$;
+
+create or replace function public.coordinator_set_scouts_per_team(
+  p_user_id text, p_password text, p_competition text, p_count integer
+)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_coordinator(v_user.id, p_competition) then
+    raise exception 'Only a coordinator of this event can do this' using errcode = '42501';
+  end if;
+  if p_count is null or p_count < 0 or p_count > 20 then
+    raise exception 'Choose between 0 and 20 scouts';
+  end if;
+  insert into public.event_settings(competition_id, scouts_per_team, updated_by, updated_at)
+  values (p_competition, p_count, v_user.id, now())
+  on conflict (competition_id) do update
+    set scouts_per_team = excluded.scouts_per_team,
+        updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+end;
+$$;
+
+-- Coordinator: save the shared plan. The plan's earlier assignments in the
+-- matches of p_clear ("qm_1_12") are removed first; each row is a match
+-- scouting assignment of a scout in the event's pool. All or nothing.
+create or replace function public.coordinator_save_shared_plan(
+  p_user_id text, p_password text, p_competition text, p_clear jsonb, p_rows jsonb
+)
+returns integer
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_row jsonb;
+  v_level text;
+  v_set integer;
+  v_match integer;
+  v_team integer;
+  v_count integer := 0;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_coordinator(v_user.id, p_competition) then
+    raise exception 'Only a coordinator of this event can do this' using errcode = '42501';
+  end if;
+  if jsonb_typeof(p_clear) <> 'array' or jsonb_typeof(p_rows) <> 'array'
+     or jsonb_array_length(p_rows) > 6000 or jsonb_array_length(p_clear) > 1000 then
+    raise exception 'Invalid shared plan';
+  end if;
+  delete from public.match_assignments a
+  where a.competition_id = p_competition and a.shared
+    and (a.match_level || '_' || a.set_number || '_' || a.match_number)
+        in (select jsonb_array_elements_text(p_clear));
+  for v_row in select * from jsonb_array_elements(p_rows) loop
+    if not exists (select 1 from public.event_pool p
+                   where p.competition_id = p_competition
+                     and p.user_id = v_row->>'assigned_to') then
+      raise exception 'Everyone in the plan must be one of the scouts the teams gave';
+    end if;
+    v_level := coalesce(v_row->>'match_level', 'qm');
+    v_set := coalesce((v_row->>'set_number')::integer, 1);
+    v_match := coalesce((v_row->>'match_number')::integer, 0);
+    v_team := coalesce((v_row->>'team_number')::integer, 0);
+    if v_match <= 0 or v_set <= 0 or v_team <= 0
+       or v_level not in ('pm', 'qm', 'ef', 'qf', 'sf', 'f') then
+      raise exception 'Invalid shared plan';
+    end if;
+    insert into public.match_assignments(
+      assigned_to, competition_id, match_level, set_number, match_number,
+      assigned_by, team_number, kind, shared
+    ) values (
+      v_row->>'assigned_to', p_competition, v_level, v_set, v_match,
+      v_user.id, v_team, 'scouting', true
+    )
+    on conflict (assigned_to, competition_id, match_level, set_number, match_number)
+    do update set assigned_by = excluded.assigned_by,
+                  team_number = excluded.team_number,
+                  kind = excluded.kind,
+                  shared = true,
+                  assigned_at = now();
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+-- Anyone: ask to add a team that is not set up yet. The codes are the
+-- team's sign-up codes once an admin approves.
+create or replace function public.request_team_signup(
+  p_team_number integer,
+  p_team_name text,
+  p_contact_name text,
+  p_leader_code text,
+  p_strategy_code text,
+  p_scouter_code text
+)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_codes text[] := array[trim(coalesce(p_leader_code, '')),
+                          trim(coalesce(p_strategy_code, '')),
+                          trim(coalesce(p_scouter_code, ''))];
+  v_code text;
+begin
+  if p_team_number is null or p_team_number < 1 or p_team_number > 99999 then
+    raise exception 'Enter a valid team number';
+  end if;
+  if length(trim(coalesce(p_team_name, ''))) not between 1 and 80
+     or length(trim(coalesce(p_contact_name, ''))) not between 2 and 60 then
+    raise exception 'Fill in the team name and your name';
+  end if;
+  foreach v_code in array v_codes loop
+    if length(v_code) not between 4 and 40 or v_code ~ '\s' then
+      raise exception 'Each code needs 4 to 40 characters, with no spaces';
+    end if;
+  end loop;
+  if v_codes[1] = v_codes[2] or v_codes[1] = v_codes[3] or v_codes[2] = v_codes[3] then
+    raise exception 'The three codes must be different';
+  end if;
+  if exists (select 1 from public.team_role_codes where team_number = p_team_number) then
+    raise exception 'This team is already set up. Ask your team Leader for the code';
+  end if;
+  if exists (select 1 from public.team_signup_requests
+             where team_number = p_team_number and status = 'pending') then
+    raise exception 'This team was already asked for. Wait for an admin to approve it';
+  end if;
+  if (select count(*) from public.team_signup_requests where status = 'pending') >= 200 then
+    raise exception 'Too many teams are waiting. Try again later';
+  end if;
+  insert into public.team_signup_requests(
+    team_number, team_name, contact_name, leader_code, strategy_code, scouter_code
+  ) values (
+    p_team_number, trim(p_team_name), trim(p_contact_name),
+    v_codes[1], v_codes[2], v_codes[3]
+  );
+end;
+$$;
+
+create or replace function public.admin_team_requests(p_user_id text, p_password text)
+returns table(id bigint, team_number integer, team_name text, contact_name text, created_at timestamptz)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  return query
+  select r.id, r.team_number, r.team_name, r.contact_name, r.created_at
+  from public.team_signup_requests r
+  where r.status = 'pending'
+  order by r.created_at;
+end;
+$$;
+
+create or replace function public.admin_decide_team_request(
+  p_user_id text, p_password text, p_id bigint, p_approve boolean
+)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_req public.team_signup_requests;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  select * into v_req from public.team_signup_requests
+  where id = p_id and status = 'pending' for update;
+  if not found then
+    raise exception 'This request was already handled';
+  end if;
+  if p_approve then
+    if exists (select 1 from public.team_role_codes where team_number = v_req.team_number) then
+      raise exception 'This team is already set up';
+    end if;
+    insert into public.team_catalog(team_number, team_name)
+    values (v_req.team_number, v_req.team_name)
+    on conflict (team_number) do nothing;
+    insert into public.team_role_codes(team_number, strategy_code, leader_code, scouter_code)
+    values (v_req.team_number, v_req.strategy_code, v_req.leader_code, v_req.scouter_code);
+  end if;
+  update public.team_signup_requests
+  set status = case when p_approve then 'approved' else 'declined' end,
+      decided_by = v_user.id, decided_at = now(),
+      -- The codes now live in team_role_codes (or are not needed).
+      leader_code = '', strategy_code = '', scouter_code = ''
+  where id = p_id;
+end;
+$$;
+
+create or replace function public.admin_event_coordinators(
+  p_user_id text, p_password text, p_competition text
+)
+returns table(user_id text, user_name text, team_number integer)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  return query
+  select c.user_id, u.name, u.team_number
+  from public.event_coordinators c join public.app_users u on u.id = c.user_id
+  where c.competition_id = p_competition
+  order by u.team_number, u.name;
+end;
+$$;
+
+-- Admin: make a Leader (by account name) a coordinator of the event, or
+-- remove them.
+create or replace function public.admin_set_coordinator(
+  p_user_id text, p_password text, p_competition text, p_name text, p_add boolean
+)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_target public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  if trim(coalesce(p_competition, '')) = '' then
+    raise exception 'Choose an event first';
+  end if;
+  select * into v_target from public.app_users
+  where lower(name) = lower(trim(coalesce(p_name, '')));
+  if not found then
+    raise exception 'No account has this name';
+  end if;
+  if p_add then
+    if v_target.role <> 'Leader' then
+      raise exception 'Only a Leader can be a coordinator';
+    end if;
+    insert into public.event_coordinators(competition_id, user_id, added_by)
+    values (p_competition, v_target.id, v_user.id)
+    on conflict do nothing;
+  else
+    delete from public.event_coordinators
+    where competition_id = p_competition and user_id = v_target.id;
+  end if;
+end;
+$$;
+
+revoke all on function public.network_status(text, text, text) from public;
+revoke all on function public.all_teams_scouting_since(text, text, text, timestamptz, timestamptz, text, integer) from public;
+revoke all on function public.all_teams_deleted_since(text, text, text, timestamptz) from public;
+revoke all on function public.team_assignment_overview(text, text, text) from public;
+revoke all on function public.leader_set_event_pool(text, text, text, jsonb) from public;
+revoke all on function public.coordinator_event_pool(text, text, text) from public;
+revoke all on function public.coordinator_set_scouts_per_team(text, text, text, integer) from public;
+revoke all on function public.coordinator_save_shared_plan(text, text, text, jsonb, jsonb) from public;
+revoke all on function public.request_team_signup(integer, text, text, text, text, text) from public;
+revoke all on function public.admin_team_requests(text, text) from public;
+revoke all on function public.admin_decide_team_request(text, text, bigint, boolean) from public;
+revoke all on function public.admin_event_coordinators(text, text, text) from public;
+revoke all on function public.admin_set_coordinator(text, text, text, text, boolean) from public;
+grant execute on function public.network_status(text, text, text) to anon, authenticated;
+grant execute on function public.all_teams_scouting_since(text, text, text, timestamptz, timestamptz, text, integer) to anon, authenticated;
+grant execute on function public.all_teams_deleted_since(text, text, text, timestamptz) to anon, authenticated;
+grant execute on function public.team_assignment_overview(text, text, text) to anon, authenticated;
+grant execute on function public.leader_set_event_pool(text, text, text, jsonb) to anon, authenticated;
+grant execute on function public.coordinator_event_pool(text, text, text) to anon, authenticated;
+grant execute on function public.coordinator_set_scouts_per_team(text, text, text, integer) to anon, authenticated;
+grant execute on function public.coordinator_save_shared_plan(text, text, text, jsonb, jsonb) to anon, authenticated;
+grant execute on function public.request_team_signup(integer, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.admin_team_requests(text, text) to anon, authenticated;
+grant execute on function public.admin_decide_team_request(text, text, bigint, boolean) to anon, authenticated;
+grant execute on function public.admin_event_coordinators(text, text, text) to anon, authenticated;
+grant execute on function public.admin_set_coordinator(text, text, text, text, boolean) to anon, authenticated;

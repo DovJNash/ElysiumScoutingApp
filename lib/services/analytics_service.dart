@@ -117,7 +117,8 @@ class FormFacts {
         climbLevel: '',
         driver: driver,
         playedDefense: e.doingDefence > 0,
-        defense: e.doingDefence > 0 ? (e.doingDefence / 2).round().clamp(1, 5) : 0,
+        defense:
+            e.doingDefence > 0 ? (e.doingDefence / 2).round().clamp(1, 5) : 0,
         facedDefense: false,
         handling: 0,
         collectedFrom: const {},
@@ -169,19 +170,23 @@ class AnalyticsService {
   /// Team averages and ratings, from the match forms only (Super Scouting
   /// reports are kept with each team to be read one by one, but do not
   /// change any number). Only teams with at least one match form are listed.
+  ///
+  /// V2.2.1: when several scouts scouted the same robot in the same match,
+  /// that match counts once, with the median of their answers (a yes/no
+  /// answer is the share of yes). The team's numbers are the average of its
+  /// matches, so one careless form cannot move them much, and a robot
+  /// scouted by five people counts as much as one scouted by one.
   static List<TeamStandingSummary> computeTeamStandings({
     required CompetitionInfo competition,
     required List<ScoutingEntry> scoutingEntries,
     required List<SuperScoutingEntry> superEntries,
   }) {
-    final compScouting =
-        scoutingEntries
-            .where((e) => e.competition == competition.id && !e.isPractice)
-            .toList();
-    final compSuper =
-        superEntries
-            .where((e) => e.competition == competition.id && !e.isPractice)
-            .toList();
+    final compScouting = scoutingEntries
+        .where((e) => e.competition == competition.id && !e.isPractice)
+        .toList();
+    final compSuper = superEntries
+        .where((e) => e.competition == competition.id && !e.isPractice)
+        .toList();
 
     final Map<int, TeamInfo> catalog = {
       for (final t in competition.teams) t.number: t
@@ -195,37 +200,35 @@ class AnalyticsService {
       final rows = compScouting.where((e) => e.teamNum == teamNum).toList();
       final supers = compSuper.where((e) => e.teamNum == teamNum).toList();
 
-      final facts = rows.map(FormFacts.of).toList();
-      double avg(num Function(FormFacts) f) => facts.isEmpty
-          ? 0.0
-          : facts.map(f).reduce((a, b) => a + b) / facts.length;
-      double rate(bool Function(FormFacts) f) =>
-          facts.isEmpty ? 0.0 : facts.where(f).length / facts.length;
-      // A 1..5 rating, averaged over the forms that gave one.
-      double rated(int Function(FormFacts) f) {
-        final values = facts.map(f).where((v) => v > 0).toList();
-        return values.isEmpty
-            ? 0.0
-            : values.reduce((a, b) => a + b) / values.length;
+      // The forms of each match of this robot.
+      final byMatch = <String, List<FormFacts>>{};
+      for (final e in rows) {
+        byMatch
+            .putIfAbsent(
+                '${e.matchLevel}_${e.matchSet}_${e.matchNum}', () => [])
+            .add(FormFacts.of(e));
       }
-
-      final levels = <String, int>{};
-      for (final f in facts) {
-        if (f.climbLevel.isNotEmpty) {
-          levels[f.climbLevel] = (levels[f.climbLevel] ?? 0) + 1;
-        }
-      }
-      final commonLevel = levels.isEmpty
-          ? ''
-          : (levels.entries.toList()
-                ..sort((a, b) => b.value != a.value
-                    ? b.value.compareTo(a.value)
-                    : b.key.compareTo(a.key)))
-              .first
-              .key;
-
+      final matches = byMatch.values.toList();
       double meanOf(List<double> v) =>
           v.isEmpty ? 0.0 : v.reduce((a, b) => a + b) / v.length;
+      double avg(num Function(FormFacts) f) =>
+          meanOf([for (final m in matches) _median(m.map(f))]);
+      double rate(bool Function(FormFacts) f) => avg((x) => f(x) ? 1 : 0);
+      // A 1..5 rating: the median of the forms that gave one in each match,
+      // averaged over the matches that have one.
+      double rated(int Function(FormFacts) f) => meanOf([
+            for (final m in matches)
+              if (m.any((x) => f(x) > 0)) _median(m.map(f).where((v) => v > 0)),
+          ]);
+
+      final levels = <String, int>{};
+      for (final m in matches) {
+        final level = _mostCommon(m.map((f) => f.climbLevel));
+        if (level.isNotEmpty) levels[level] = (levels[level] ?? 0) + 1;
+      }
+      final commonLevel = _mostCommon(
+        levels.entries.expand((e) => List.filled(e.value, e.key)),
+      );
 
       // Shown next to the Super Scouting reports only (not in the rating).
       final estBps = meanOf(
@@ -239,7 +242,7 @@ class AnalyticsService {
         teamNum: teamNum,
         teamName: info.name,
         logoUrl: info.logoUrl,
-        matchesScouted: rows.length,
+        matchesScouted: matches.length,
         superReportsCount: supers.length,
         avgAutoFuel: avg((f) => f.autoFuel),
         avgTeleopFuel: avg((f) => f.teleopFuel),
@@ -279,21 +282,20 @@ class AnalyticsService {
     required List<ScoutingEntry> scoutingEntries,
     required List<SuperScoutingEntry> superEntries,
   }) {
-    final compScouting =
-        scoutingEntries
-            .where((e) => e.competition == competitionId && !e.isPractice)
-            .toList();
-    final compSuper =
-        superEntries
-            .where((e) => e.competition == competitionId && !e.isPractice)
-            .toList();
+    final compScouting = scoutingEntries
+        .where((e) => e.competition == competitionId && !e.isPractice)
+        .toList();
+    final compSuper = superEntries
+        .where((e) => e.competition == competitionId && !e.isPractice)
+        .toList();
 
     final matchGroups = <String, List<ScoutingEntry>>{};
     final teamGroups = <int, List<ScoutingEntry>>{};
     for (final e in compScouting) {
       matchGroups
           .putIfAbsent(
-              '${e.matchLevel}_${e.matchSet}_${e.matchNum}_${e.teamNum}', () => [])
+              '${e.matchLevel}_${e.matchSet}_${e.matchNum}_${e.teamNum}',
+              () => [])
           .add(e);
       teamGroups.putIfAbsent(e.teamNum, () => []).add(e);
     }
@@ -349,11 +351,11 @@ class AnalyticsService {
         var sum = 0.0;
         var judged = 0;
         for (final sub in mine) {
-          final samematch =
-              (matchGroups['${sub.matchLevel}_${sub.matchSet}_${sub.matchNum}_${sub.teamNum}'] ??
-                      [])
-                  .where((e) => e.scouterId != sId)
-                  .toList();
+          final samematch = (matchGroups[
+                      '${sub.matchLevel}_${sub.matchSet}_${sub.matchNum}_${sub.teamNum}'] ??
+                  [])
+              .where((e) => e.scouterId != sId)
+              .toList();
           List<ScoutingEntry> ref = samematch;
           if (samematch.isNotEmpty) {
             peerVerified++;
@@ -413,6 +415,21 @@ class AnalyticsService {
 
     results.sort((a, b) => b.performanceScore.compareTo(a.performanceScore));
     return results;
+  }
+
+  /// The most common value; a tie goes to the highest (L3 over L2 over '').
+  static String _mostCommon(Iterable<String> values) {
+    final counts = <String, int>{};
+    for (final v in values) {
+      counts[v] = (counts[v] ?? 0) + 1;
+    }
+    if (counts.isEmpty) return '';
+    return (counts.entries.toList()
+          ..sort((a, b) => b.value != a.value
+              ? b.value.compareTo(a.value)
+              : b.key.compareTo(a.key)))
+        .first
+        .key;
   }
 
   static double _median(Iterable<num> values) {

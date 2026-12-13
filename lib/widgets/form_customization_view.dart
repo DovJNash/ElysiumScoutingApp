@@ -73,6 +73,14 @@ class _FormCustomizationViewState extends State<FormCustomizationView> {
                 'to every member of the team.',
                 style: TextStyle(color: Elysium.muted),
               ),
+              if (_kind == FormKind.match) ...[
+                const SizedBox(height: 6),
+                const Text(
+                  'Questions with a lock go into the data of all teams, so '
+                  'every team keeps them.',
+                  style: TextStyle(color: Elysium.muted),
+                ),
+              ],
               const SizedBox(height: 12),
               SegmentedButton<FormKind>(
                 showSelectedIcon: false,
@@ -123,9 +131,8 @@ class _FormCustomizationViewState extends State<FormCustomizationView> {
                   TextButton(
                     onPressed: _saving
                         ? null
-                        : () => setState(() => _hidden = {
-                              ...FormSettingsService.instance.hidden
-                            }),
+                        : () => setState(() =>
+                            _hidden = {...FormSettingsService.instance.hidden}),
                     child: const Text('Undo changes'),
                   ),
                   const SizedBox(width: 8),
@@ -166,18 +173,27 @@ class _FormCustomizationViewState extends State<FormCustomizationView> {
         child: ListTile(
           dense: true,
           title: Text(item.label),
-          trailing: removedList
-              ? TextButton.icon(
-                  onPressed: () => setState(() => _hidden.remove(item.key)),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Add back'),
+          trailing: item.core
+              ? Tooltip(
+                  message: LocaleService.instance
+                      .text('Every team keeps this question'),
+                  child: Icon(
+                    Icons.lock_outline_rounded,
+                    color: Elysium.mutedOf(context),
+                  ),
                 )
-              : IconButton(
-                  tooltip: LocaleService.instance.text('Remove'),
-                  onPressed: () => setState(() => _hidden.add(item.key)),
-                  icon: const Icon(Icons.remove_circle_outline_rounded),
-                  color: Theme.of(context).colorScheme.error,
-                ),
+              : removedList
+                  ? TextButton.icon(
+                      onPressed: () => setState(() => _hidden.remove(item.key)),
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('Add back'),
+                    )
+                  : IconButton(
+                      tooltip: LocaleService.instance.text('Remove'),
+                      onPressed: () => setState(() => _hidden.add(item.key)),
+                      icon: const Icon(Icons.remove_circle_outline_rounded),
+                      color: Theme.of(context).colorScheme.error,
+                    ),
         ),
       ));
     }
