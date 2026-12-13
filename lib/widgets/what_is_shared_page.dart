@@ -23,7 +23,7 @@ class WhatIsSharedPage extends StatelessWidget {
           ),
           gap,
           Text(
-            'Only teams that sent 10 match forms at that event get the '
+            'Only teams that sent 4 match forms at that event get the '
             'forms of all teams there.',
           ),
           SizedBox(height: 16),

@@ -3100,7 +3100,7 @@ alter table public.team_signup_requests enable row level security;
 revoke all on public.team_signup_requests from anon, authenticated;
 
 create or replace function public.network_forms_needed()
-returns integer language sql immutable as $$ select 10 $$;
+returns integer language sql immutable as $$ select 4 $$;
 
 create or replace function public.network_is_admin(p_user_id text)
 returns boolean

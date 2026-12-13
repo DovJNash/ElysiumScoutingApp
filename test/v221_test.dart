@@ -204,7 +204,7 @@ void main() {
       final status = NetworkStatus.fromJson(const {});
       expect(status.admin, isFalse);
       expect(status.dataOpen, isFalse);
-      expect(status.formsNeeded, 10);
+      expect(status.formsNeeded, 4);
       expect(status.scoutsPerTeam, 2);
       expect(status.pool, isEmpty);
       expect(status.coordinators, isEmpty);

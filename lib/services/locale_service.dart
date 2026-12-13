@@ -1627,8 +1627,8 @@ class LocaleService extends ChangeNotifier {
         'מה קבוצות אחרות מקבלות',
     'The answers of your match forms at an event, marked only with your team number. No names are shared.':
         'התשובות בטופסי המשחק של הקבוצה בתחרות, מסומנות רק במספר הקבוצה. שמות לא משותפים.',
-    'Only teams that sent 10 match forms at that event get the forms of all teams there.':
-        'רק קבוצות ששלחו 10 טופסי משחק בתחרות מקבלות את הטפסים של כל הקבוצות בה.',
+    'Only teams that sent 4 match forms at that event get the forms of all teams there.':
+        'רק קבוצות ששלחו 4 טופסי משחק בתחרות מקבלות את הטפסים של כל הקבוצות בה.',
     'What stays with your team':
         'מה נשאר בקבוצה',
     "Super Scouting, pit scouting, the names of your scouts and your team's assignments.":

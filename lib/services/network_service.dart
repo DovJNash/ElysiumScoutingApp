@@ -31,7 +31,7 @@ class NetworkStatus {
     this.admin = false,
     this.coordinator = false,
     this.teamForms = 0,
-    this.formsNeeded = 10,
+    this.formsNeeded = 4,
     this.dataOpen = false,
     this.scoutsPerTeam = 2,
     this.pool = const {},
@@ -42,7 +42,7 @@ class NetworkStatus {
         admin: m['admin'] == true,
         coordinator: m['coordinator'] == true,
         teamForms: (m['team_forms'] as num?)?.toInt() ?? 0,
-        formsNeeded: (m['forms_needed'] as num?)?.toInt() ?? 10,
+        formsNeeded: (m['forms_needed'] as num?)?.toInt() ?? 4,
         dataOpen: m['data_open'] == true,
         scoutsPerTeam: (m['scouts_per_team'] as num?)?.toInt() ?? 2,
         pool: {

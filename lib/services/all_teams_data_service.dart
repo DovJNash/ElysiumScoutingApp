@@ -119,7 +119,7 @@ class AllTeamsDataService {
       if (error.code == '42501' && error.message.contains('match forms')) {
         final needed =
             int.tryParse(RegExp(r'\d+').firstMatch(error.message)?[0] ?? '') ??
-                10;
+                4;
         throw AllTeamsNotOpen(await _teamForms(competitionId, account), needed);
       }
       if (error.code == 'PGRST202' || error.code == '42883') {

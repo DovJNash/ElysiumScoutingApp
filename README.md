@@ -58,7 +58,7 @@ coordinators see every team's scouts there, with a filter by team.
   (Leader tools > Assignments > Shared plan). The event's coordinators, Leaders named
   by an admin, make one plan for all of them. Super Scouting stays with each team.
 - *All teams' data:* a team gets every team's match forms at an event after its own
-  scouts send 10 match forms there. Names are never shared, only the team number.
+  scouts send 4 match forms there. Names are never shared, only the team number.
 - *Core form:* every match question except the number of cycles and the notes is the
   same for all teams, so the shared numbers have no holes.
 - *New teams:* a team that is not set up asks to be added from the sign-up screen,
