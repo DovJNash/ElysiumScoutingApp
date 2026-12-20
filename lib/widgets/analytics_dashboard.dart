@@ -1,9 +1,6 @@
 import 'dart:async';
-import 'dart:math';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart' hide Text;
 import '../models/scouting_entry.dart';
-import '../models/scouting_form_config.dart';
 import '../models/team_model.dart';
 import '../models/user_model.dart';
 import '../services/all_teams_data_service.dart';
@@ -16,7 +13,7 @@ import '../theme/elysium_theme.dart';
 import 'data_export_sheet.dart';
 import 'event_bar.dart';
 import 'form_blocks.dart';
-import 'team_picker.dart';
+import 'team_numbers_view.dart';
 import 'localized_text.dart';
 import 'match13_data_view.dart';
 import 'official_data_view.dart';
@@ -49,6 +46,9 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
 
   /// Match forms of: false = this team, true = every team at the event.
   bool _allTeams = false;
+
+  /// Sorting, match and search of the teams list.
+  final _choice = TeamListChoice();
   Future<AllTeamsData>? _allTeamsLoad;
   String? _allTeamsEvent;
 
@@ -151,7 +151,12 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                           )
                           .toList(),
                       onChanged: (v) {
-                        if (v != null) setState(() => _selected = v);
+                        if (v != null) {
+                          setState(() {
+                            _selected = v;
+                            _choice.match = null;
+                          });
+                        }
                       },
                     ),
             ),
@@ -222,14 +227,21 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
           Expanded(
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: SegmentedButton<bool>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Our team')),
-                  ButtonSegment(value: true, label: Text('All teams')),
-                ],
-                selected: {_allTeams},
-                onSelectionChanged: (v) => setState(() => _allTeams = v.first),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                // The full width: a width measured before the Hebrew font
+                // loads is too small and cuts the labels.
+                child: SegmentedButton<bool>(
+                  expandedInsets: EdgeInsets.zero,
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Our forms')),
+                    ButtonSegment(value: true, label: Text('All forms')),
+                  ],
+                  selected: {_allTeams},
+                  onSelectionChanged: (v) =>
+                      setState(() => _allTeams = v.first),
+                ),
               ),
             ),
           ),
@@ -335,8 +347,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       scoutingEntries: forms,
       superEntries: DataRepository.instance.superScouting,
     );
-    // Nothing scouted yet: one message instead of six empty charts and
-    // tables.
+    // Nothing scouted yet: one message instead of an empty list.
     if (standings.isEmpty) {
       return ListView(
         children: const [
@@ -344,347 +355,28 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
           EmptyState(
             icon: Icons.bar_chart_rounded,
             title: 'No scouting data yet',
-            message: 'Charts and tables appear here after the '
+            message: 'The teams appear here after the '
                 'first match forms are submitted.',
           ),
         ],
       );
     }
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (savedAt != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              LocaleService.instance
-                  .text('No connection. Saved copy from {time}.')
-                  .replaceAll('{time}', _savedTime(savedAt)),
-              style: TextStyle(color: Elysium.mutedOf(context)),
-            ),
-          ),
-        _chart(standings),
-        const SizedBox(height: 16),
-        _ratingChart(standings),
-        const SizedBox(height: 16),
-        _ranking(standings),
-        const SizedBox(height: 16),
-        _telemetryTable(standings),
-        const SizedBox(height: 16),
-        _zoneTable(standings),
-      ],
+    final formCount =
+        forms.where((e) => e.competition == comp.id && !e.isPractice).length;
+    final source = LocaleService.instance
+        .text(_allTeams
+            ? '{teams} teams, from {forms} match forms by the scouts of every team.'
+            : '{teams} teams, from {forms} match forms by our scouts.')
+        .replaceAll('{teams}', '${standings.length}')
+        .replaceAll('{forms}', '$formCount');
+    return TeamNumbersView(
+      key: ValueKey('${comp.id}-$_allTeams'),
+      competition: comp,
+      standings: standings,
+      choice: _choice,
+      source: savedAt == null
+          ? source
+          : '$source ${LocaleService.instance.text('No connection. Saved copy from {time}.').replaceAll('{time}', _savedTime(savedAt))}',
     );
   }
-
-  Text _axisText(String v) => Text(v,
-      style: const TextStyle(
-          fontSize: 11, fontWeight: FontWeight.w700, color: Elysium.muted));
-
-  FlTitlesData _titles(List<TeamStandingSummary> top) => FlTitlesData(
-        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-        rightTitles:
-            const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-        leftTitles: AxisTitles(
-          sideTitles: SideTitles(
-            showTitles: true,
-            reservedSize: 38,
-            getTitlesWidget: (value, meta) => _axisText(meta.formattedValue),
-          ),
-        ),
-        bottomTitles: AxisTitles(
-          sideTitles: SideTitles(
-            showTitles: true,
-            getTitlesWidget: (value, meta) {
-              final i = value.toInt();
-              if (i < 0 || i >= top.length || value != i.toDouble()) {
-                return const SizedBox.shrink();
-              }
-              return Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text('${top[i].teamNum}',
-                    style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Elysium.navy)),
-              );
-            },
-          ),
-        ),
-      );
-
-  FlGridData get _grid => FlGridData(
-        show: true,
-        drawVerticalLine: false,
-        getDrawingHorizontalLine: (v) =>
-            FlLine(color: Elysium.border, strokeWidth: 1),
-      );
-
-  Widget _emptyChart() => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 36),
-        child: Center(
-          child: Text('No scouted matches for this competition yet.',
-              style: TextStyle(color: Elysium.muted)),
-        ),
-      );
-
-  Widget _chart(List<TeamStandingSummary> standings) {
-    final top = standings.where((t) => t.matchesScouted > 0).take(6).toList();
-    final peak = top.fold<double>(
-        0, (m, t) => max(m, max(t.avgAutoFuel, t.avgTeleopFuel)));
-    return ElysiumCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SectionTitle('Fuel scored: Autonomous vs Teleop (top teams)'),
-          const SizedBox(height: 8),
-          Row(children: [
-            _legend(Elysium.primary, 'Autonomous (average)'),
-            const SizedBox(width: 16),
-            _legend(Elysium.accent, 'Teleop + Endgame (average)'),
-          ]),
-          const SizedBox(height: 16),
-          if (top.isEmpty)
-            _emptyChart()
-          else
-            SizedBox(
-              height: 220,
-              child: BarChart(
-                BarChartData(
-                  alignment: BarChartAlignment.spaceAround,
-                  maxY: peak <= 0 ? 1 : peak * 1.2,
-                  gridData: _grid,
-                  borderData: FlBorderData(show: false),
-                  titlesData: _titles(top),
-                  barGroups: List.generate(top.length, (i) {
-                    final t = top[i];
-                    return BarChartGroupData(x: i, barRods: [
-                      BarChartRodData(
-                          toY: t.avgAutoFuel,
-                          color: Elysium.primary,
-                          width: 12,
-                          borderRadius: BorderRadius.circular(4)),
-                      BarChartRodData(
-                          toY: t.avgTeleopFuel,
-                          color: Elysium.accent,
-                          width: 12,
-                          borderRadius: BorderRadius.circular(4)),
-                    ]);
-                  }),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _ratingChart(List<TeamStandingSummary> standings) {
-    final top = standings.where((t) => t.matchesScouted > 0).take(10).toList();
-    final peak = top.fold<double>(0, (m, t) => max(m, t.compositeRating));
-    return ElysiumCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionTitle('Estimated points per match (top 10)',
-              subtitle: _anyClimb(standings)
-                  ? 'Fuel scored and climbs, from the match forms'
-                  : 'Fuel scored, from the match forms'),
-          const SizedBox(height: 16),
-          if (top.isEmpty)
-            _emptyChart()
-          else
-            SizedBox(
-              height: 220,
-              child: BarChart(
-                BarChartData(
-                  alignment: BarChartAlignment.spaceAround,
-                  maxY: peak <= 0 ? 1 : peak * 1.15,
-                  gridData: _grid,
-                  borderData: FlBorderData(show: false),
-                  titlesData: _titles(top),
-                  barGroups: List.generate(top.length, (i) {
-                    return BarChartGroupData(x: i, barRods: [
-                      BarChartRodData(
-                          toY: top[i].compositeRating,
-                          color: i == 0 ? Elysium.navy : Elysium.primary,
-                          width: 18,
-                          borderRadius: BorderRadius.circular(4)),
-                    ]);
-                  }),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _legend(Color c, String text) => Row(children: [
-        Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
-        const SizedBox(width: 6),
-        Text(text,
-            style: TextStyle(fontSize: 12, color: Elysium.mutedOf(context))),
-      ]);
-
-  /// V1.5: climbing is left out while no team climbed at all.
-  static bool _anyClimb(List<TeamStandingSummary> s) =>
-      s.any((t) => t.climbRate > 0 || t.autoClimbRate > 0);
-
-  Widget _ranking(List<TeamStandingSummary> standings) {
-    final climbs = _anyClimb(standings);
-    return ElysiumCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionTitle('Overall Team Standing',
-              subtitle: climbs
-                  ? 'Estimated points per match: fuel scored, Autonomous climb (15) and Endgame climb (L1 10, L2 20, L3 30)'
-                  : 'Estimated points per match: fuel scored'),
-          const SizedBox(height: 12),
-          ...List.generate(standings.length, (i) {
-            final t = standings[i];
-            final first = i == 0 && t.compositeRating > 0;
-            return ListTile(
-              contentPadding: EdgeInsets.zero,
-              minLeadingWidth: 20,
-              leading: SizedBox(
-                width: 20,
-                child: Text('${i + 1}',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: first
-                            ? Elysium.primary
-                            : Elysium.mutedOf(context))),
-              ),
-              title: Row(children: [
-                TeamLogo(
-                    team: TeamInfo(
-                        number: t.teamNum,
-                        name: t.teamName,
-                        logoUrl: t.logoUrl),
-                    size: 28),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text('${t.teamNum} — ${t.teamName}',
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                ),
-              ]),
-              subtitle: Text(
-                  '${LocaleService.instance.text('Matches')} ${t.matchesScouted}'
-                  '${climbs ? ' • ${LocaleService.instance.text('Climb')} ${_pct(t.climbRate)}' : ''}'
-                  '${t.avgDriver > 0 ? ' • ${LocaleService.instance.text('Driver')} ${t.avgDriver.toStringAsFixed(1)}/5' : ''}'),
-              trailing: Text('${t.compositeRating.toStringAsFixed(1)} pts',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: [FontFeature.tabularFigures()])),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-
-  Widget _tableCard(String title, Widget table) => ElysiumCard(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SectionTitle(title),
-            const SizedBox(height: 10),
-            SingleChildScrollView(
-                scrollDirection: Axis.horizontal, child: table),
-          ],
-        ),
-      );
-
-  Text _b(String s) =>
-      Text(s, style: const TextStyle(fontWeight: FontWeight.w700));
-
-  Color _tableHeaderColor(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-          ? Elysium.darkRaisedNow
-          : Elysium.surface2;
-
-  /// 0.42 -> "42%".
-  static String _pct(double share) => '${(share * 100).round()}%';
-
-  /// A 1..5 average ("-" when nobody rated it).
-  static String _of5(double v) => v <= 0 ? '-' : '${v.toStringAsFixed(1)}/5';
-
-  Widget _telemetryTable(List<TeamStandingSummary> s) {
-    final climbs = _anyClimb(s);
-    return _tableCard(
-      climbs
-          ? 'Scoring and climbing (averages per match)'
-          : 'Scoring (averages per match)',
-      DataTable(
-        headingRowColor: WidgetStatePropertyAll(_tableHeaderColor(context)),
-        columnSpacing: 18,
-        columns: [
-          const DataColumn(label: Text('Team')),
-          const DataColumn(label: Text('Matches')),
-          const DataColumn(label: Text('Auto fuel')),
-          const DataColumn(label: Text('Teleop fuel')),
-          const DataColumn(label: Text('Delivered')),
-          if (climbs) ...const [
-            DataColumn(label: Text('Auto climb')),
-            DataColumn(label: Text('Endgame climb')),
-            DataColumn(label: Text('Level')),
-          ],
-        ],
-        rows: s
-            .map((t) => DataRow(cells: [
-                  DataCell(_b('${t.teamNum}')),
-                  DataCell(Text('${t.matchesScouted}')),
-                  DataCell(Text(t.avgAutoFuel.toStringAsFixed(1))),
-                  DataCell(Text(t.avgTeleopFuel.toStringAsFixed(1))),
-                  DataCell(Text(t.avgDelivered.toStringAsFixed(1))),
-                  if (climbs) ...[
-                    DataCell(Text(_pct(t.autoClimbRate))),
-                    DataCell(Text(_pct(t.climbRate))),
-                    DataCell(Text(
-                        t.commonClimbLevel.isEmpty ? '-' : t.commonClimbLevel)),
-                  ],
-                ]))
-            .toList(),
-      ),
-    );
-  }
-
-  Widget _zoneTable(List<TeamStandingSummary> s) => _tableCard(
-        'Collecting, defense and driving',
-        DataTable(
-          headingRowColor: WidgetStatePropertyAll(_tableHeaderColor(context)),
-          columnSpacing: 18,
-          columns: [
-            const DataColumn(label: Text('Team')),
-            for (final source in ScoutingFormConfig.collectSources)
-              DataColumn(label: Text(source)),
-            const DataColumn(label: Text('Played defense')),
-            const DataColumn(label: Text('Defense')),
-            const DataColumn(label: Text('Faced defense')),
-            const DataColumn(label: Text('Handling')),
-            const DataColumn(label: Text('Driver')),
-          ],
-          rows: s
-              .map((t) => DataRow(cells: [
-                    DataCell(_b('${t.teamNum}')),
-                    for (final source in ScoutingFormConfig.collectSources)
-                      DataCell(Text(_pct(t.collectRates[source] ?? 0))),
-                    DataCell(Text(_pct(t.defenseRate))),
-                    DataCell(Text(_of5(t.avgDefense))),
-                    DataCell(Text(_pct(t.facedDefenseRate))),
-                    DataCell(Text(_of5(t.avgHandling))),
-                    DataCell(Text(_of5(t.avgDriver))),
-                  ]))
-              .toList(),
-        ),
-      );
 }

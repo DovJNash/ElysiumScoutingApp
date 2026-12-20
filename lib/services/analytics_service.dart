@@ -4,6 +4,49 @@ import '../models/scouting_form_config.dart';
 import '../models/super_scouting_entry.dart';
 import '../models/team_model.dart';
 
+/// One scouted match of a robot: the median of its forms.
+class TeamMatchNumbers {
+  final String level;
+  final int set;
+  final int number;
+
+  /// How many scouts sent a form for this robot in this match.
+  final int forms;
+  final double autoFuel;
+  final double teleopFuel;
+  final double delivered;
+  final bool autoClimbed;
+  final String climbLevel; // '' = did not climb
+  final bool playedDefense;
+  final bool facedDefense;
+  final double points;
+
+  const TeamMatchNumbers({
+    required this.level,
+    required this.set,
+    required this.number,
+    required this.forms,
+    required this.autoFuel,
+    required this.teleopFuel,
+    required this.delivered,
+    required this.autoClimbed,
+    required this.climbLevel,
+    required this.playedDefense,
+    required this.facedDefense,
+    required this.points,
+  });
+
+  static const _levels = ['pm', 'qm', 'ef', 'qf', 'sf', 'f'];
+
+  /// The order the matches are played in.
+  static int inOrder(TeamMatchNumbers a, TeamMatchNumbers b) {
+    final level = _levels.indexOf(a.level).compareTo(_levels.indexOf(b.level));
+    if (level != 0) return level;
+    final set = a.set.compareTo(b.set);
+    return set != 0 ? set : a.number.compareTo(b.number);
+  }
+}
+
 class TeamStandingSummary {
   final int teamNum;
   final String teamName;
@@ -42,6 +85,9 @@ class TeamStandingSummary {
   final double compositeRating;
   final List<SuperScoutingEntry> superEntries;
 
+  /// Every scouted match, in the order they were played.
+  final List<TeamMatchNumbers> matches;
+
   const TeamStandingSummary({
     required this.teamNum,
     required this.teamName,
@@ -64,6 +110,7 @@ class TeamStandingSummary {
     required this.estimatedMissPercent,
     required this.compositeRating,
     required this.superEntries,
+    this.matches = const [],
   });
 }
 
@@ -201,12 +248,10 @@ class AnalyticsService {
       final supers = compSuper.where((e) => e.teamNum == teamNum).toList();
 
       // The forms of each match of this robot.
-      final byMatch = <String, List<FormFacts>>{};
+      final byMatch = <(String, int, int), List<FormFacts>>{};
       for (final e in rows) {
-        byMatch
-            .putIfAbsent(
-                '${e.matchLevel}_${e.matchSet}_${e.matchNum}', () => [])
-            .add(FormFacts.of(e));
+        byMatch.putIfAbsent((e.matchLevel, e.matchSet, e.matchNum),
+            () => []).add(FormFacts.of(e));
       }
       final matches = byMatch.values.toList();
       double meanOf(List<double> v) =>
@@ -263,6 +308,27 @@ class AnalyticsService {
         estimatedMissPercent: estMiss,
         compositeRating: max(0.0, avg((f) => f.points)),
         superEntries: supers, // already newest-first
+        matches: [
+          for (final MapEntry(key: (level, set, number), value: forms)
+              in byMatch.entries)
+            TeamMatchNumbers(
+              level: level,
+              set: set,
+              number: number,
+              forms: forms.length,
+              autoFuel: _median(forms.map((f) => f.autoFuel)),
+              teleopFuel: _median(forms.map((f) => f.teleopFuel)),
+              delivered: _median(forms.map((f) => f.delivered)),
+              // Yes when at least half of the scouts saw it.
+              autoClimbed: _median(forms.map((f) => f.autoClimbed ? 1 : 0)) > 0,
+              climbLevel: _mostCommon(forms.map((f) => f.climbLevel)),
+              playedDefense:
+                  _median(forms.map((f) => f.playedDefense ? 1 : 0)) > 0,
+              facedDefense:
+                  _median(forms.map((f) => f.facedDefense ? 1 : 0)) > 0,
+              points: max(0.0, _median(forms.map((f) => f.points))),
+            ),
+        ]..sort(TeamMatchNumbers.inOrder),
       ));
     }
 

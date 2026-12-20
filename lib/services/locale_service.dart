@@ -602,8 +602,7 @@ class LocaleService extends ChangeNotifier {
         'בחירת המשחקים שחבר הצוות יכול לסקור. משחקים שלא שובצו יוסתרו ממנו.',
     'No Scouter or Strategy accounts are configured for your team.':
         'לא מוגדרים חשבונות סקאוטר או אסטרטגיה לצוות שלך.',
-    'No accounts of your team were found.':
-        'לא נמצאו חשבונות של הקבוצה.',
+    'No accounts of your team were found.': 'לא נמצאו חשבונות של הקבוצה.',
     'No Israeli TBA events are available for this year.':
         'אין אירועי TBA ישראליים זמינים לשנה זו.',
     'No matches found for this event.': 'לא נמצאו משחקים באירוע זה.',
@@ -630,8 +629,7 @@ class LocaleService extends ChangeNotifier {
         'לא הוגדרו קודי גישה לצוות זה.',
     'Choose a Scouter or Strategy user from your team':
         'יש לבחור משתמש סקאוטר או אסטרטגיה מהצוות שלך.',
-    'Choose someone from your team':
-        'צריך לבחור מישהו מהקבוצה.',
+    'Choose someone from your team': 'צריך לבחור מישהו מהקבוצה.',
     'Super Scouting is assigned to a Strategy member or a Leader, for one robot':
         'סופר סקאוטינג משובץ ל-Strategy או ל-Leader, על רובוט אחד.',
     '1. Pre-Match': '1. לפני המשחק',
@@ -1090,137 +1088,91 @@ class LocaleService extends ChangeNotifier {
         'מקום צפוי: המקום הסופי הממוצע בסימולציה של match13 לשאר התחרות.',
     'The number next to a robot: how many people, from all teams, already scout it in that match (match scouts + Super Scouts).':
         'המספר ליד רובוט: כמה אנשים, מכל הקבוצות, כבר עושים עליו סקאוטינג במשחק הזה (סקאוטרים + סופר סקאוטינג).',
-    'Auto-assign':
-        'שיבוץ אוטומטי',
+    'Auto-assign': 'שיבוץ אוטומטי',
     'In every match, everyone who is here (and not on a break) is assigned, spread evenly over the robots: first 1 match scout and 1 Super Scout on every robot, then a 2nd and 3rd match scout, then a 2nd Super Scout, then more match scouts. People already assigned by any team count. Existing assignments are kept.':
         'בכל משחק, כל מי שנמצא כאן (ולא בהפסקה) משובץ, באופן שווה בין הרובוטים: קודם סקאוטר 1 ו-1 בסופר סקאוטינג על כל רובוט, אחר כך סקאוטר שני ושלישי, אחר כך שני בסופר סקאוטינג, ואז עוד סקאוטרים. אנשים שכבר שובצו, מכל קבוצה, נספרים. שיבוצים קיימים נשארים.',
-    'Start over in these matches':
-        'להתחיל מחדש במשחקים האלה',
+    'Start over in these matches': 'להתחיל מחדש במשחקים האלה',
     "On: your team's current assignments in these matches are replaced by the new plan. Off: they are kept, and only people who are free are added.":
         'פועל: השיבוצים הנוכחיים של הקבוצה במשחקים האלה מוחלפים בתוכנית החדשה. כבוי: הם נשארים, ורק מי שפנוי מתווסף.',
     "Your team's current assignments in these matches are removed and the new plan is saved instead.":
         'השיבוצים הנוכחיים של הקבוצה במשחקים האלה יימחקו, והתוכנית החדשה תישמר במקומם.',
-    'Qualifications':
-        'מוקדמות',
-    'Playoffs':
-        'פלייאוף',
-    'Breaks':
-        'הפסקות',
-    'No breaks':
-        'אין הפסקות',
-    'Shifts with breaks':
-        'משמרות עם הפסקות',
+    'Qualifications': 'מוקדמות',
+    'Playoffs': 'פלייאוף',
+    'Breaks': 'הפסקות',
+    'No breaks': 'אין הפסקות',
+    'Shifts with breaks': 'משמרות עם הפסקות',
     'Everyone works a few matches in a row, then has a break. The breaks are spread, so every match keeps about the same number of people.':
         'כל אחד עובד כמה משחקים ברצף ואז יש הפסקה. ההפסקות מפוזרות, כך שבכל משחק יש בערך אותו מספר אנשים.',
-    'Matches in a row':
-        'משחקים ברצף',
-    'Break (matches)':
-        'הפסקה (משחקים)',
-    'Shifts':
-        'משמרות',
-    'Break':
-        'הפסקה',
+    'Matches in a row': 'משחקים ברצף',
+    'Break (matches)': 'הפסקה (משחקים)',
+    'Shifts': 'משמרות',
+    'Break': 'הפסקה',
     'Super Scouting goes to Strategy members and Leaders. They can also be match scouts.':
         'סופר סקאוטינג משובץ לחברי Strategy ול-Leaders. הם יכולים גם לעשות סקאוטינג רגיל.',
-    'Clear future assignments':
-        'ניקוי שיבוצים עתידיים',
-    'Everyone':
-        'כולם',
+    'Clear future assignments': 'ניקוי שיבוצים עתידיים',
+    'Everyone': 'כולם',
     'Only matches that have not started yet. This cannot be undone.':
         'רק משחקים שעוד לא התחילו. אי אפשר לבטל את זה.',
-    'Clearing...':
-        'מנקה...',
+    'Clearing...': 'מנקה...',
     'Could not clear. Check the connection and try again.':
         'הניקוי לא הצליח. כדאי לבדוק את החיבור ולנסות שוב.',
     'The number next to each person: their assignments in matches that have not started yet.':
         'המספר ליד כל שם: כמה שיבוצים יש לו או לה במשחקים שעוד לא התחילו.',
     'On every robot, at least (match scouts + Super Scouts):':
         'על כל רובוט, לפחות (סקאוטרים + סופר סקאוטינג):',
-    'From':
-        'ממשחק',
-    'To':
-        'עד משחק',
-    'Assign everyone in every match':
-        'לשבץ את כולם בכל משחק',
+    'From': 'ממשחק',
+    'To': 'עד משחק',
+    'Assign everyone in every match': 'לשבץ את כולם בכל משחק',
     'Off: only what is missing is filled, and the others rest.':
         'כבוי: משובץ רק מה שחסר, והשאר נחים.',
-    'Who is here?':
-        'מי נמצא כאן?',
+    'Who is here?': 'מי נמצא כאן?',
     'Could not load the assignments. Check the connection and try again.':
         'לא הצלחנו לטעון את השיבוצים. כדאי לבדוק את החיבור ולנסות שוב.',
-    'Preview':
-        'תצוגה מקדימה',
-    'Assign':
-        'לשבץ',
+    'Preview': 'תצוגה מקדימה',
+    'Assign': 'לשבץ',
     'The number next to each person is how many matches they will have at this event.':
         'המספר ליד כל שם: כמה משחקים יהיו לאותו אדם בתחרות.',
-    'Every robot reaches the goal.':
-        'כל הרובוטים מגיעים ליעד.',
+    'Every robot reaches the goal.': 'כל הרובוטים מגיעים ליעד.',
     // V1.4
-    'Assigned':
-        'משובצים',
-    'By match':
-        'לפי משחק',
-    'By team':
-        'לפי קבוצה',
+    'Assigned': 'משובצים',
+    'By match': 'לפי משחק',
+    'By team': 'לפי קבוצה',
     'This team has no matches in the schedule yet. Type the match number instead.':
         'לקבוצה הזו עוד אין משחקים בלוח. אפשר להקליד את מספר המשחק.',
-    'Defense notes':
-        'הערות על הגנה',
-    'Driving notes':
-        'הערות על נהיגה',
+    'Defense notes': 'הערות על הגנה',
+    'Driving notes': 'הערות על נהיגה',
     'Anything else about defense, in your own words...':
         'עוד משהו על ההגנה, במילים שלך...',
     'Anything else about the driving, in your own words...':
         'עוד משהו על הנהיגה, במילים שלך...',
-    'Left blank':
-        'לא מולא',
-    'Filled in by':
-        'מולא על ידי',
-    'Editing: changes are saved for everyone':
-        'עריכה: השינויים נשמרים לכולם',
-    'Edit':
-        'עריכה',
-    'Edit form':
-        'עריכת טופס',
-    'Match form':
-        'טופס משחק',
-    'Super Scouting report':
-        'דוח סופר סקאוטינג',
-    'Pit Scouting form':
-        'טופס פיט סקאוטינג',
-    'The form was saved.':
-        'הטופס נשמר.',
-    'Leave without saving?':
-        'לצאת בלי לשמור?',
-    'Your changes to this form will be lost.':
-        'השינויים בטופס הזה יימחקו.',
-    'Open form':
-        'פתיחת הטופס',
+    'Left blank': 'לא מולא',
+    'Filled in by': 'מולא על ידי',
+    'Editing: changes are saved for everyone': 'עריכה: השינויים נשמרים לכולם',
+    'Edit': 'עריכה',
+    'Edit form': 'עריכת טופס',
+    'Match form': 'טופס משחק',
+    'Super Scouting report': 'דוח סופר סקאוטינג',
+    'Pit Scouting form': 'טופס פיט סקאוטינג',
+    'The form was saved.': 'הטופס נשמר.',
+    'Leave without saving?': 'לצאת בלי לשמור?',
+    'Your changes to this form will be lost.': 'השינויים בטופס הזה יימחקו.',
+    'Open form': 'פתיחת הטופס',
     'You can only edit forms of your own team.':
         'אפשר לערוך רק טפסים של הקבוצה שלך.',
-    'Only a Leader can edit forms.':
-        'רק Leader יכול לערוך טפסים.',
+    'Only a Leader can edit forms.': 'רק Leader יכול לערוך טפסים.',
     'The form was not found. It may have been deleted.':
         'הטופס לא נמצא. ייתכן שהוא נמחק.',
     'Could not save. Check the connection and try again.':
         'השמירה נכשלה. כדאי לבדוק את החיבור ולנסות שוב.',
-    'Log in again.':
-        'צריך להתחבר מחדש.',
-    'Prediction':
-        'תחזית',
-    'Team ratings':
-        'דירוג קבוצות',
+    'Log in again.': 'צריך להתחבר מחדש.',
+    'Prediction': 'תחזית',
+    'Team ratings': 'דירוג קבוצות',
     'Source: match13 · xP = points the team is expected to add to its alliance':
         'מקור: match13 · xP = הנקודות שהקבוצה צפויה להוסיף לברית שלה',
-    'xP':
-        'xP',
-    'Auto':
-        'אוטונומי',
-    'Teleop':
-        'טלאופ',
-    'Expected rank':
-        'מקום צפוי',
+    'xP': 'xP',
+    'Auto': 'אוטונומי',
+    'Teleop': 'טלאופ',
+    'Expected rank': 'מקום צפוי',
     // V1.3.1
     'Live times from Nexus (frc.nexus)': 'זמנים עדכניים מ-Nexus (frc.nexus)',
     'Live times from Nexus (ftc.nexus)': 'זמנים עדכניים מ-Nexus (ftc.nexus)',
@@ -1248,7 +1200,8 @@ class LocaleService extends ChangeNotifier {
         'צריך לאשר לאפליקציה להתקין עדכונים (בהגדרות אנדרואיד) ולנסות שוב.',
     'The update could not be installed.': 'לא הצלחנו להתקין את העדכון.',
     'The update could not be downloaded.': 'לא הצלחנו להוריד את העדכון.',
-    'The update file is not a Windows app.': 'קובץ העדכון אינו אפליקציית Windows.',
+    'The update file is not a Windows app.':
+        'קובץ העדכון אינו אפליקציית Windows.',
     'Form Customization': 'התאמת טפסים',
     'Remove questions your team does not need. Removed questions stay in the list below and can be added back. Changes apply to every member of the team.':
         'אפשר להסיר שאלות שהקבוצה לא צריכה. שאלות שהוסרו נשארות ברשימה למטה ואפשר להחזיר אותן. השינויים חלים על כל חברי הקבוצה.',
@@ -1265,78 +1218,52 @@ class LocaleService extends ChangeNotifier {
     'Active shifts': 'שיפטים פעילים',
     'Inactive shifts': 'שיפטים לא פעילים',
     // V1.3.0
-    'Collected balls':
-        'איסוף Fuel',
-    'Scout Ratings':
-        'דירוג סקאוטרים',
+    'Collected balls': 'איסוף Fuel',
+    'Scout Ratings': 'דירוג סקאוטרים',
     'Every question is optional. Skip what you did not see.':
         'כל השאלות לא חובה. דלגו על מה שלא ראיתם.',
     'Does the robot have a turret or a static shooter?':
         'לרובוט יש צריח או שוטר סטטי?',
-    'Static shooter':
-        'שוטר סטטי',
-    'Shooter':
-        'שוטר',
-    'Collection technique':
-        'טכניקת איסוף',
+    'Static shooter': 'שוטר סטטי',
+    'Shooter': 'שוטר',
+    'Collection technique': 'טכניקת איסוף',
     'How does it collect? For example: drives through the balls, from the outpost...':
         'איך הוא אוסף? למשל: נוסע דרך ה-Fuel, מה-Outpost...',
-    'Not rated':
-        'לא דורג',
+    'Not rated': 'לא דורג',
     'Move the slider to rate, or skip it.':
         'הזיזו את הסליידר כדי לדרג, או דלגו.',
-    'The match started: start the timer':
-        'המשחק התחיל: הפעילו את הטיימר',
-    'Match over':
-        'המשחק נגמר',
-    'Stop the timer':
-        'עצירת הטיימר',
-    'Your match is starting':
-        'המשחק שלכם מתחיל',
-    'at':
-        'בשעה',
-    'Later':
-        'אחר כך',
-    'Start scouting':
-        'להתחיל סקאוטינג',
-    'Our team':
-        'הקבוצה שלנו',
-    'All teams':
-        'כל הקבוצות',
-    'Download data':
-        'הורדת נתונים',
+    'The match started: start the timer': 'המשחק התחיל: הפעילו את הטיימר',
+    'Match over': 'המשחק נגמר',
+    'Stop the timer': 'עצירת הטיימר',
+    'Your match is starting': 'המשחק שלכם מתחיל',
+    'at': 'בשעה',
+    'Later': 'אחר כך',
+    'Start scouting': 'להתחיל סקאוטינג',
+    'Our team': 'הקבוצה שלנו',
+    'All teams': 'כל הקבוצות',
+    'Download data': 'הורדת נתונים',
     'Could not load the forms of all teams.':
         'לא ניתן לטעון את הטפסים של כל הקבוצות.',
     'Could not load the forms of all teams. Check your internet connection.':
         'לא ניתן לטעון את הטפסים של כל הקבוצות. בדקו את החיבור לאינטרנט.',
     'Weighted index of auto, teleop, driver and defense from the match forms':
         'מדד משוקלל של אוטונומי, טלאופ, נהיגה והגנה מטופסי המשחקים',
-    'Super Scouting reports':
-        'דוחות סופר סקאוטינג',
+    'Super Scouting reports': 'דוחות סופר סקאוטינג',
     'Read each report. They are not part of the data analysis.':
         'אפשר לקרוא כל דוח. הדוחות לא נכללים בניתוח הנתונים.',
-    'report':
-        'דוח',
-    'reports':
-        'דוחות',
-    'Tap a report to read it.':
-        'לחצו על דוח כדי לקרוא אותו.',
-    'No match':
-        'ללא משחק',
+    'report': 'דוח',
+    'reports': 'דוחות',
+    'Tap a report to read it.': 'לחצו על דוח כדי לקרוא אותו.',
+    'No match': 'ללא משחק',
     'Only forms written by your team. Choose the fields to include.':
         'רק טפסים שהקבוצה שלכם מילאה. בחרו אילו שדות לכלול.',
     'No forms of this type for this competition yet.':
         'אין עדיין טפסים מהסוג הזה בתחרות.',
-    'fields':
-        'שדות',
-    'Clear all':
-        'ניקוי הכול',
-    'Download CSV':
-        'הורדת CSV',
-    'Saved':
-        'נשמר',
-    'Could not save the file.':
-        'לא ניתן לשמור את הקובץ.',
+    'fields': 'שדות',
+    'Clear all': 'ניקוי הכול',
+    'Download CSV': 'הורדת CSV',
+    'Saved': 'נשמר',
+    'Could not save the file.': 'לא ניתן לשמור את הקובץ.',
     // V1.2.4
     'What kind exactly?': 'איזה סוג בדיוק?',
     'For example: double turret, double shooter...':
@@ -1347,8 +1274,7 @@ class LocaleService extends ChangeNotifier {
         'נוצר על ידי אליסיום 1937 💙🐇',
     'Made by team 1937 for FRC and FTC teams in Israel.':
         'נוצר על ידי אליסיום 1937 עבור קבוצות FRC ו-FTC בישראל 💙🐇',
-    'FRC or FTC?':
-        'FRC או FTC?',
+    'FRC or FTC?': 'FRC או FTC?',
     "Your account stays in the program you choose. You can't change it later.":
         'החשבון נשאר בתוכנית שבוחרים. אי אפשר לשנות את זה אחר כך.',
     'Israeli FTC teams — 2026/27 season':
@@ -1357,41 +1283,27 @@ class LocaleService extends ChangeNotifier {
         'לא הצלחנו לטעון את רשימת קבוצות ה-FTC בישראל. אפשר להקליד את מספר הקבוצה במקום.',
     "Runs the team's scouting and gives out the access codes.":
         'ניהול הסקאוטינג של הקבוצה וחלוקת קודי הגישה.',
-    'Coming soon':
-        'בקרוב',
-    'FTC scouting is on its way.':
-        'הסקאוטינג ל-FTC בדרך.',
-    'Your account':
-        'החשבון שלך',
-    'team':
-        'קבוצה',
+    'Coming soon': 'בקרוב',
+    'FTC scouting is on its way.': 'הסקאוטינג ל-FTC בדרך.',
+    'Your account': 'החשבון שלך',
+    'team': 'קבוצה',
     "When the forms are ready, Leaders will run the team's scouting from here.":
         'כשהטפסים יהיו מוכנים, ניהול הסקאוטינג של הקבוצה יהיה מכאן.',
     'When the forms are ready, they will be filled in here.':
         'כשהטפסים יהיו מוכנים, ממלאים אותם כאן.',
-    'Upcoming forms':
-        'טפסים שבדרך',
-    'Pit scouting':
-        'פיט סקאוטינג',
-    'Change name or password':
-        'שינוי שם או סיסמה',
+    'Upcoming forms': 'טפסים שבדרך',
+    'Pit scouting': 'פיט סקאוטינג',
+    'Change name or password': 'שינוי שם או סיסמה',
     'Also: Google sign-in, delete account':
         'וגם: התחברות עם Google ומחיקת החשבון',
-    'e.g. 13452':
-        'לדוגמה, 13452',
-    'e.g. BTJ':
-        'לדוגמה, BTJ',
-    'Team logo':
-        'הלוגו של הקבוצה',
-    'Shown for your team in the FTC app':
-        'מוצג ליד הקבוצה באפליקציית FTC',
+    'e.g. 13452': 'לדוגמה, 13452',
+    'e.g. BTJ': 'לדוגמה, BTJ',
+    'Team logo': 'הלוגו של הקבוצה',
+    'Shown for your team in the FTC app': 'מוצג ליד הקבוצה באפליקציית FTC',
     // V2.1: FTC like FRC
-    'Teams not published yet':
-        'הקבוצות עוד לא פורסמו',
-    'Teams not listed':
-        'הקבוצות לא מפורסמות',
-    'Access codes of team':
-        'קודי הגישה של קבוצה',
+    'Teams not published yet': 'הקבוצות עוד לא פורסמו',
+    'Teams not listed': 'הקבוצות לא מפורסמות',
+    'Access codes of team': 'קודי הגישה של קבוצה',
     'No events are available for this season yet.':
         'עוד אין אירועים בעונה הזאת.',
     "The data from your team's forms will show here.":
@@ -1400,8 +1312,7 @@ class LocaleService extends ChangeNotifier {
         'הטפסים שהקבוצה שלחה יופיעו כאן.',
     'Scouter ratings are worked out from the forms, so they will show here once the forms are ready.':
         'הדירוג של הסקאוטרים מחושב מהטפסים, ולכן יופיע כאן כשהטפסים יהיו מוכנים.',
-    'The forms you send will show here.':
-        'הטפסים שלך יופיעו כאן אחרי השליחה.',
+    'The forms you send will show here.': 'הטפסים שלך יופיעו כאן אחרי השליחה.',
     'Until then, the event, its schedule and the assignments already work. Members and access codes are in Leader tools (account menu).':
         'עד אז, האירוע, לוח המשחקים והשיבוצים כבר עובדים. חברי הקבוצה וקודי הגישה נמצאים בכלי מנהל (בתפריט החשבון).',
     'Until then, the event and its schedule already work.':
@@ -1414,28 +1325,18 @@ class LocaleService extends ChangeNotifier {
         'קוד הסקאוטר וקוד המנהל צריכים להיות שונים.',
     'The Scouter, Strategy and Leader codes must all be different':
         'קודי הסקאוטר, האסטרטגיה והמנהל צריכים להיות שונים זה מזה.',
-    'Ranking Points':
-        'נקודות דירוג',
-    'High Score':
-        'הניקוד הגבוה',
-    'Ranking Score':
-        'ציון דירוג',
-    'Choose an image':
-        'בחירת תמונה',
-    'It is cut to a square':
-        'התמונה נחתכת לריבוע',
-    'Remove logo':
-        'הסרת הלוגו',
-    'Team logo removed':
-        'הלוגו הוסר',
-    'Team logo saved':
-        'הלוגו נשמר',
-    'That file is not an image.':
-        'הקובץ הזה הוא לא תמונה.',
+    'Ranking Points': 'נקודות דירוג',
+    'High Score': 'הניקוד הגבוה',
+    'Ranking Score': 'ציון דירוג',
+    'Choose an image': 'בחירת תמונה',
+    'It is cut to a square': 'התמונה נחתכת לריבוע',
+    'Remove logo': 'הסרת הלוגו',
+    'Team logo removed': 'הלוגו הוסר',
+    'Team logo saved': 'הלוגו נשמר',
+    'That file is not an image.': 'הקובץ הזה הוא לא תמונה.',
     'Only a Leader can change the team logo':
         'רק מנהל יכול לשנות את הלוגו של הקבוצה',
-    'The logo image is not valid':
-        'תמונת הלוגו לא תקינה',
+    'The logo image is not valid': 'תמונת הלוגו לא תקינה',
     'Log in': 'התחברות',
     'Use the name and password you signed up with.':
         'השתמשו באותו שם וסיסמה שנרשמתם איתם',
@@ -1493,10 +1394,8 @@ class LocaleService extends ChangeNotifier {
     'Handling': 'התמודדות',
     'Fuel scored, from the match forms': 'דלק שנקלע, מטופסי המקצים',
     'Scoring (averages per match)': 'קליעה (ממוצע למקצה)',
-    'Estimated points per match: fuel scored':
-        'הערכת נקודות למקצה: דלק שנקלע',
-    'Scoring and climbing (averages per match)':
-        'קליעה וטיפוס (ממוצע למקצה)',
+    'Estimated points per match: fuel scored': 'הערכת נקודות למקצה: דלק שנקלע',
+    'Scoring and climbing (averages per match)': 'קליעה וטיפוס (ממוצע למקצה)',
     'Collecting, defense and driving': 'איסוף, הגנה ונהיגה',
     'Autonomous (average)': 'אוטונומי (ממוצע)',
     'Teleop + Endgame (average)': 'טלאופ וסוף המשחק (ממוצע)',
@@ -1536,8 +1435,7 @@ class LocaleService extends ChangeNotifier {
     'Pit visit needed': 'צריך לבקר בפיט',
     'Please wait...': 'רגע...',
     'Perform Pit Scouting': 'ביצוע פיט סקאוטינג',
-    'Could not reach the server. Try again.':
-        'אין חיבור לשרת. נסו שוב.',
+    'Could not reach the server. Try again.': 'אין חיבור לשרת. נסו שוב.',
     'Send to Pit Scouting': 'שליחה לפיט סקאוטינג',
     'Sent to Pit Scouting': 'נשלח לפיט סקאוטינג',
     'Send to Pit Scouting?': 'לשלוח לפיט סקאוטינג?',
@@ -1547,8 +1445,7 @@ class LocaleService extends ChangeNotifier {
     'Pit visit after': 'ביקור בפיט אחרי',
     'What malfunctioned': 'מה התקלקל',
     'By person': 'לפי אדם',
-    'Nobody is assigned at this event yet.':
-        'עדיין אף אחד לא שובץ בתחרות הזו.',
+    'Nobody is assigned at this event yet.': 'עדיין אף אחד לא שובץ בתחרות הזו.',
     'Nobody': 'אף אחד',
     'No internet: showing the copy saved on this device.':
         'אין אינטרנט: מוצג העותק שנשמר במכשיר.',
@@ -1561,8 +1458,7 @@ class LocaleService extends ChangeNotifier {
         'הנתונים של כל הקבוצות נפתחים אחרי שהקבוצה שולחת כאן טפסי משחק.',
     'Your team sent {sent} of {needed} match forms at this event.':
         'הקבוצה שלחה {sent} מתוך {needed} טפסי משחק בתחרות הזאת.',
-    'No connection. Saved copy from {time}.':
-        'אין חיבור. עותק שמור מ-{time}.',
+    'No connection. Saved copy from {time}.': 'אין חיבור. עותק שמור מ-{time}.',
     'The server needs an update for this version of the app.':
         'השרת צריך עדכון לגרסה הזאת של האפליקציה.',
     'Could not reach the server. Check your internet connection.':
@@ -1621,82 +1517,105 @@ class LocaleService extends ChangeNotifier {
     'Questions with a lock go into the data of all teams, so every team keeps them.':
         'שאלות עם מנעול נכנסות לנתונים של כל הקבוצות, ולכן כל הקבוצות משאירות אותן.',
     'Every team keeps this question': 'כל הקבוצות משאירות את השאלה הזאת',
-    'What is shared':
-        'מה משותף',
-    'What other teams get':
-        'מה קבוצות אחרות מקבלות',
+    'What is shared': 'מה משותף',
+    'What other teams get': 'מה קבוצות אחרות מקבלות',
     'The answers of your match forms at an event, marked only with your team number. No names are shared.':
         'התשובות בטופסי המשחק של הקבוצה בתחרות, מסומנות רק במספר הקבוצה. שמות לא משותפים.',
     'Only teams that sent 4 match forms at that event get the forms of all teams there.':
         'רק קבוצות ששלחו 4 טופסי משחק בתחרות מקבלות את הטפסים של כל הקבוצות בה.',
-    'What stays with your team':
-        'מה נשאר בקבוצה',
+    'What stays with your team': 'מה נשאר בקבוצה',
     "Super Scouting, pit scouting, the names of your scouts and your team's assignments.":
         'סופר סקאוטינג, פיט סקאוטינג, שמות הסקאוטרים והשיבוצים של הקבוצה.',
-    'Coordinators and admins':
-        'רכזים ואדמינים',
+    'Coordinators and admins': 'רכזים ואדמינים',
     'Coordinators are Leaders that an admin names for one event. They see the names of the scouts the teams gave to the shared plan, and their assignments at that event.':
         'רכזים הם מנהלים שאדמין ממנה לתחרות אחת. הם רואים את שמות הסקאוטרים שהקבוצות נתנו לתוכנית המשותפת, ואת השיבוצים שלהם בתחרות.',
     'Admins approve new teams and name the coordinators.':
         'האדמינים מאשרים קבוצות חדשות וממנים את הרכזים.',
-    'Scouts are minors':
-        'הסקאוטרים קטינים',
+    'Scouts are minors': 'הסקאוטרים קטינים',
     'Use a first name or a nickname for each account.':
         'כדאי להשתמש בשם פרטי או בכינוי לכל חשבון.',
-    'On this device':
-        'במכשיר הזה',
+    'On this device': 'במכשיר הזה',
     'The forms of all teams are saved on the device so they work without internet. They are removed when you log out.':
         'הטפסים של כל הקבוצות נשמרים במכשיר כדי שיעבדו בלי אינטרנט. הם נמחקים ביציאה מהחשבון.',
-    'Add your team':
-        'הוספת הקבוצה',
+    'Add your team': 'הוספת הקבוצה',
     'An admin checks the request. After it is approved, sign up with these codes.':
         'אדמין בודק את הבקשה. אחרי האישור אפשר להירשם עם הקודים האלה.',
-    'Your name':
-        'השם שלך',
-    'Leader code':
-        'קוד מנהל',
-    'Strategy code':
-        'קוד אסטרטגיה',
-    'Scouter code':
-        'קוד סקאוטר',
+    'Your name': 'השם שלך',
+    'Leader code': 'קוד מנהל',
+    'Strategy code': 'קוד אסטרטגיה',
+    'Scouter code': 'קוד סקאוטר',
     'Each code needs 4 to 40 characters, with no spaces. The three codes must be different.':
         'כל קוד צריך 4 עד 40 תווים, בלי רווחים. שלושת הקודים צריכים להיות שונים.',
-    'Request sent. An admin will check it.':
-        'הבקשה נשלחה. אדמין יבדוק אותה.',
-    'Sending...':
-        'שולחים...',
-    'Send the request':
-        'שליחת הבקשה',
-    'Admin tools':
-        'כלי אדמין',
-    'Teams waiting':
-        'קבוצות שמחכות',
-    'No teams are waiting.':
-        'אין קבוצות שמחכות.',
-    'Asked by':
-        'בקשה מאת',
-    'Approve':
-        'אישור',
-    'Decline':
-        'דחייה',
-    'Approve team {team}?':
-        'לאשר את קבוצה {team}?',
-    'Decline team {team}?':
-        'לדחות את קבוצה {team}?',
-    'Event coordinators':
-        'רכזי התחרות',
-    'Choose an event first.':
-        'צריך לבחור תחרות קודם.',
-    'No coordinators yet.':
-        'אין רכזים עדיין.',
-    'Remove {name} as a coordinator?':
-        'להסיר את {name} מהרכזים?',
-    'Account name of a Leader':
-        'שם החשבון של מנהל',
-    'Add':
-        'הוספה',
+    'Request sent. An admin will check it.': 'הבקשה נשלחה. אדמין יבדוק אותה.',
+    'Sending...': 'שולחים...',
+    'Send the request': 'שליחת הבקשה',
+    'Admin tools': 'כלי אדמין',
+    'Teams waiting': 'קבוצות שמחכות',
+    'No teams are waiting.': 'אין קבוצות שמחכות.',
+    'Asked by': 'בקשה מאת',
+    'Approve': 'אישור',
+    'Decline': 'דחייה',
+    'Approve team {team}?': 'לאשר את קבוצה {team}?',
+    'Decline team {team}?': 'לדחות את קבוצה {team}?',
+    'Event coordinators': 'רכזי התחרות',
+    'Choose an event first.': 'צריך לבחור תחרות קודם.',
+    'No coordinators yet.': 'אין רכזים עדיין.',
+    'Remove {name} as a coordinator?': 'להסיר את {name} מהרכזים?',
+    'Account name of a Leader': 'שם החשבון של מנהל',
+    'Add': 'הוספה',
     'Team not on the app yet? Ask to add it':
         'הקבוצה עוד לא באפליקציה? אפשר לבקש להוסיף אותה',
+
+    // The Data page: one list of teams, and a page for each team.
+    'Points': 'נקודות',
+    'Handling defense': 'התמודדות עם הגנה',
+    'Our estimate of the points the robot scores in a match: fuel scored and climbs. Not an official score.':
+        'ההערכה שלנו לנקודות שהרובוט משיג במשחק: דלק שנקלע וטיפוסים. זה לא ניקוד רשמי.',
+    'Average fuel scored in Autonomous, per match.':
+        'ממוצע הדלק שנקלע באוטונומי, למשחק.',
+    'Average fuel scored in Teleop and Endgame, per match.':
+        'ממוצע הדלק שנקלע בטלאופ ובסוף המשחק, למשחק.',
+    'Average fuel passed to the alliance\'s zone, per match.':
+        'ממוצע הדלק שהועבר לאזור הברית, למשחק.',
+    'In how many of its matches the robot climbed in Endgame.':
+        'בכמה מהמשחקים שלו הרובוט טיפס בסוף המשחק.',
+    'How well it defended, from 1 to 5. Only matches in which it played defense count.':
+        'כמה טובה הייתה ההגנה, מ-1 עד 5. נספרים רק משחקים שבהם הרובוט שיחק הגנה.',
+    'How well it coped with robots defending against it, from 1 to 5.':
+        'כמה טוב הרובוט התמודד עם הגנה עליו, מ-1 עד 5.',
+    'How well it was driven, from 1 to 5, as the scouts saw.':
+        'כמה טובה הייתה הנהיגה, מ-1 עד 5, לפי הסקאוטרים.',
+    'Only 1 match scouted': 'נצפה רק משחק אחד',
+    '{n} matches scouted': 'נצפו {n} משחקים',
+    'Did not play defense': 'לא שיחק הגנה',
+    'Nobody defended against it': 'לא שיחקו נגדו הגנה',
+    'Not rated in the forms': 'אין דירוג בטפסים',
+    'Did not score, played defense': 'לא קלע, שיחק הגנה',
+    'Did not score in the forms': 'לפי הטפסים לא קלע',
+    'No scouted team matches the search.': 'אין קבוצה כזו בטפסים.',
+    'Sort by': 'מיון לפי',
+    'Show all teams': 'הצגת כל הקבוצות',
+    'Team number or name': 'מספר או שם קבוצה',
+    'Not scouted yet': 'עוד לא נצפתה',
+    'Your next match': 'המשחק הבא שלכם',
+    '{count} of {n} matches': '{count} מתוך {n} משחקים',
+    'Only 1 match scouted, so these numbers can change a lot.':
+        'נצפה רק משחק אחד, אז המספרים האלה יכולים להשתנות הרבה.',
+    'Averages of {n} scouted matches.': 'ממוצעים של {n} משחקים שנצפו.',
+    'Points per match (our estimate)': 'נקודות למשחק (הערכה שלנו)',
+    'Collects from': 'אוסף מ',
+    'Every scouted match': 'כל המשחקים שנצפו',
+    'Estimated points in each match': 'הערכת הנקודות בכל משחק',
+    'rating {rating}/5': 'ציון {rating}/5',
+    '{n} scouts': '{n} סקאוטרים',
+    'Our forms': 'הטפסים שלנו',
+    'All forms': 'כל הטפסים',
+    '{teams} teams, from {forms} match forms by our scouts.':
+        '{teams} קבוצות, מתוך {forms} טופסי משחק של הסקאוטרים שלנו.',
+    '{teams} teams, from {forms} match forms by the scouts of every team.':
+        '{teams} קבוצות, מתוך {forms} טופסי משחק של הסקאוטרים מכל הקבוצות.',
+    'The teams appear here after the first match forms are submitted.':
+        'הקבוצות יופיעו כאן אחרי שליחת טופסי המשחק הראשונים.',
   };
 
   String? _translateDynamic(String value) {
@@ -1711,23 +1630,23 @@ class LocaleService extends ChangeNotifier {
     if (savedAssignments != null) {
       return '${savedAssignments.group(1)} שיבוצים נשמרו.';
     }
-    final perRobot = RegExp(r'^(\d+) \+ (\d+) per robot: (\d+) matches$')
-        .firstMatch(value);
+    final perRobot =
+        RegExp(r'^(\d+) \+ (\d+) per robot: (\d+) matches$').firstMatch(value);
     if (perRobot != null) {
       return '${perRobot.group(1)} + ${perRobot.group(2)} לכל רובוט: '
           '${perRobot.group(3)} משחקים';
     }
-    final replaceAsk = RegExp(r'^Replace (\d+) current assignments\?$')
-        .firstMatch(value);
+    final replaceAsk =
+        RegExp(r'^Replace (\d+) current assignments\?$').firstMatch(value);
     if (replaceAsk != null) {
       return 'להחליף ${replaceAsk.group(1)} שיבוצים נוכחיים?';
     }
-    final clearAsk = RegExp(r'^Clear (\d+) assignments(\?)?$').firstMatch(value);
+    final clearAsk =
+        RegExp(r'^Clear (\d+) assignments(\?)?$').firstMatch(value);
     if (clearAsk != null) {
       return 'לנקות ${clearAsk.group(1)} שיבוצים${clearAsk.group(2) ?? ''}';
     }
-    final cleared =
-        RegExp(r'^(\d+) assignments cleared\.$').firstMatch(value);
+    final cleared = RegExp(r'^(\d+) assignments cleared\.$').firstMatch(value);
     if (cleared != null) return '${cleared.group(1)} שיבוצים נוקו.';
     final clearIntro = RegExp(
       r"^Removes your team's assignments in the (\d+) matches that have not "
@@ -1899,8 +1818,8 @@ class LocaleService extends ChangeNotifier {
     }
     final signInAs = RegExp(r'^Sign in as (.+)$').firstMatch(value);
     if (signInAs != null) return 'התחברות בתור ${signInAs.group(1)}';
-    final teleopRow =
-        RegExp(r'^Teleop · (Hub active|Hub inactive) · (.+)$').firstMatch(value);
+    final teleopRow = RegExp(r'^Teleop · (Hub active|Hub inactive) · (.+)$')
+        .firstMatch(value);
     if (teleopRow != null) {
       return 'טלאופ · ${_he[teleopRow.group(1)]} · ${text(teleopRow.group(2)!)}';
     }
