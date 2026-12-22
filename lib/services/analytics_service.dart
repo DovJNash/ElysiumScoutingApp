@@ -10,8 +10,9 @@ class TeamMatchNumbers {
   final int set;
   final int number;
 
-  /// How many scouts sent a form for this robot in this match.
-  final int forms;
+  /// The forms the scouts sent for this robot in this match.
+  final List<ScoutingEntry> entries;
+  int get forms => entries.length;
   final double autoFuel;
   final double teleopFuel;
   final double delivered;
@@ -25,7 +26,7 @@ class TeamMatchNumbers {
     required this.level,
     required this.set,
     required this.number,
-    required this.forms,
+    required this.entries,
     required this.autoFuel,
     required this.teleopFuel,
     required this.delivered,
@@ -248,12 +249,14 @@ class AnalyticsService {
       final supers = compSuper.where((e) => e.teamNum == teamNum).toList();
 
       // The forms of each match of this robot.
-      final byMatch = <(String, int, int), List<FormFacts>>{};
+      final byMatch = <(String, int, int), List<(ScoutingEntry, FormFacts)>>{};
       for (final e in rows) {
         byMatch.putIfAbsent((e.matchLevel, e.matchSet, e.matchNum),
-            () => []).add(FormFacts.of(e));
+            () => []).add((e, FormFacts.of(e)));
       }
-      final matches = byMatch.values.toList();
+      final matches = [
+        for (final m in byMatch.values) [for (final (_, facts) in m) facts],
+      ];
       double meanOf(List<double> v) =>
           v.isEmpty ? 0.0 : v.reduce((a, b) => a + b) / v.length;
       double avg(num Function(FormFacts) f) =>
@@ -309,25 +312,27 @@ class AnalyticsService {
         compositeRating: max(0.0, avg((f) => f.points)),
         superEntries: supers, // already newest-first
         matches: [
-          for (final MapEntry(key: (level, set, number), value: forms)
-              in byMatch.entries)
-            TeamMatchNumbers(
-              level: level,
-              set: set,
-              number: number,
-              forms: forms.length,
-              autoFuel: _median(forms.map((f) => f.autoFuel)),
-              teleopFuel: _median(forms.map((f) => f.teleopFuel)),
-              delivered: _median(forms.map((f) => f.delivered)),
-              // Yes when at least half of the scouts saw it.
-              autoClimbed: _median(forms.map((f) => f.autoClimbed ? 1 : 0)) > 0,
-              climbLevel: _mostCommon(forms.map((f) => f.climbLevel)),
-              playedDefense:
-                  _median(forms.map((f) => f.playedDefense ? 1 : 0)) > 0,
-              facedDefense:
-                  _median(forms.map((f) => f.facedDefense ? 1 : 0)) > 0,
-              points: max(0.0, _median(forms.map((f) => f.points))),
-            ),
+          for (final (i, MapEntry(key: (level, set, number), :value))
+              in byMatch.entries.indexed)
+            if (matches[i] case final forms)
+              TeamMatchNumbers(
+                level: level,
+                set: set,
+                number: number,
+                entries: [for (final (entry, _) in value) entry],
+                autoFuel: _median(forms.map((f) => f.autoFuel)),
+                teleopFuel: _median(forms.map((f) => f.teleopFuel)),
+                delivered: _median(forms.map((f) => f.delivered)),
+                // Yes when at least half of the scouts saw it.
+                autoClimbed:
+                    _median(forms.map((f) => f.autoClimbed ? 1 : 0)) > 0,
+                climbLevel: _mostCommon(forms.map((f) => f.climbLevel)),
+                playedDefense:
+                    _median(forms.map((f) => f.playedDefense ? 1 : 0)) > 0,
+                facedDefense:
+                    _median(forms.map((f) => f.facedDefense ? 1 : 0)) > 0,
+                points: max(0.0, _median(forms.map((f) => f.points))),
+              ),
         ]..sort(TeamMatchNumbers.inOrder),
       ));
     }

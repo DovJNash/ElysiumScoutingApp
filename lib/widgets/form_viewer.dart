@@ -12,22 +12,24 @@ import 'super_scouting_page.dart';
 
 /// Opens a submitted form. A Leader sees it in the form's own layout, exactly
 /// as it was filled in, and can edit it; everyone else gets the list of
-/// answers.
+/// answers. [canEdit]: false for a form of another team, which a Leader can
+/// only read.
 Future<void> openSubmittedForm(
   BuildContext context, {
   ScoutingEntry? match,
   SuperScoutingEntry? superEntry,
   PitScoutingEntry? pit,
+  bool canEdit = true,
 }) {
   final leader = AuthService.instance.currentUser?.role == UserRole.leader;
   if (leader) {
     if (match != null) {
-      return ScouterHomeScreen.openForm(context, match, canEdit: true);
+      return ScouterHomeScreen.openForm(context, match, canEdit: canEdit);
     }
     if (superEntry != null) {
-      return SuperScoutingPage.openForm(context, superEntry, canEdit: true);
+      return SuperScoutingPage.openForm(context, superEntry, canEdit: canEdit);
     }
-    return PitScoutingForm.openForm(context, pit!, canEdit: true);
+    return PitScoutingForm.openForm(context, pit!, canEdit: canEdit);
   }
   if (match != null) {
     return showEntryDetails(

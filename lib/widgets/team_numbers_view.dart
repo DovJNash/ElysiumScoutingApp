@@ -2,14 +2,18 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart' hide Text;
 import '../models/match_title.dart';
+import '../models/scouting_entry.dart';
 import '../models/team_model.dart';
 import '../services/analytics_service.dart';
 import '../services/auth_service.dart';
+import '../services/data_repository.dart';
 import '../services/locale_service.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'alliance_text.dart';
+import 'entry_detail_dialog.dart';
+import 'form_viewer.dart';
 import 'localized_text.dart';
 import 'team_picker.dart';
 
@@ -153,6 +157,9 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
   List<TbaMatch> _matches = const [];
   late final _search = TextEditingController(text: widget.choice.search);
 
+  /// For the open team page, so its numbers follow a corrected form.
+  late final _standings = ValueNotifier(widget.standings);
+
   @override
   void initState() {
     super.initState();
@@ -160,8 +167,19 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
   }
 
   @override
+  void didUpdateWidget(TeamNumbersView old) {
+    super.didUpdateWidget(old);
+    // After this frame: the team page is another route, and cannot be
+    // rebuilt in the middle of this build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _standings.value = widget.standings;
+    });
+  }
+
+  @override
   void dispose() {
     _search.dispose();
+    _standings.dispose();
     super.dispose();
   }
 
@@ -199,8 +217,16 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
     }
   }
 
-  void _open(int? place, TeamStandingSummary team) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => TeamNumbersPage(team)));
+  void _open(int? place, TeamStandingSummary team) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ValueListenableBuilder(
+          valueListenable: _standings,
+          builder: (_, standings, __) => TeamNumbersPage(
+            standings.where((t) => t.teamNum == team.teamNum).firstOrNull ??
+                team,
+          ),
+        ),
+      ));
 
   @override
   Widget build(BuildContext context) {
@@ -619,12 +645,35 @@ class TeamNumbersPage extends StatelessWidget {
           if (from.isNotEmpty) line('Collects from', from.join(', ')),
           const SizedBox(height: 24),
           const SectionTitle('Every scouted match',
-              subtitle: 'Estimated points in each match'),
+              subtitle:
+                  'Estimated points in each match. Tap a match to see its form.'),
           const SizedBox(height: 4),
           for (final m in t.matches) _matchRow(context, m, peak),
         ],
       ),
     );
+  }
+
+  /// The form of the match; with several scouts, first choose whose.
+  static Future<void> _openMatch(
+      BuildContext context, TeamMatchNumbers m) async {
+    var form = m.entries.first;
+    if (m.entries.length > 1) {
+      final picked = await showModalBottomSheet<ScoutingEntry>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => _FormSheet(m),
+      );
+      if (picked == null || !context.mounted) return;
+      form = picked;
+    }
+    // Our own form is opened from this team's forms: the newest version, and
+    // a Leader can correct it. Forms of other teams can only be read.
+    final own = DataRepository.instance.scouting
+        .where((e) => e.id == form.id)
+        .firstOrNull;
+    await openSubmittedForm(context, match: own ?? form, canEdit: own != null);
   }
 
   Widget _matchRow(BuildContext context, TeamMatchNumbers m, double peak) {
@@ -637,32 +686,74 @@ class TeamNumbersPage extends StatelessWidget {
       if (m.playedDefense) _t('Played defense'),
       if (m.forms > 1) _t('{n} scouts', {'n': m.forms}),
     ];
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Expanded(
-              child: Text(fullMatchTitle(m.level, m.set, m.number),
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
+    return InkWell(
+      onTap: () => _openMatch(context, m),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          border:
+              Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
+        ),
+        child: Row(children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Expanded(
+                    child: Text(fullMatchTitle(m.level, m.set, m.number),
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ),
+                  Text(shortNumber(m.points),
+                      style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: [FontFeature.tabularFigures()])),
+                ]),
+                const SizedBox(height: 5),
+                _Bar(share: peak <= 0 ? 0 : m.points / peak),
+                const SizedBox(height: 4),
+                Text(details.join(' • '),
+                    style: TextStyle(
+                        color: Elysium.mutedOf(context), fontSize: 13)),
+              ],
             ),
-            Text(shortNumber(m.points),
-                style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()])),
-          ]),
-          const SizedBox(height: 5),
-          _Bar(share: peak <= 0 ? 0 : m.points / peak),
-          const SizedBox(height: 4),
-          Text(details.join(' • '),
-              style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13)),
-        ],
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.chevron_right_rounded, color: Elysium.mutedOf(context)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Several scouts watched the robot in this match: choose whose form to open.
+class _FormSheet extends StatelessWidget {
+  final TeamMatchNumbers match;
+  const _FormSheet(this.match);
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final e in match.entries)
+              ListTile(
+                onTap: () => Navigator.of(context).pop(e),
+                title: Text(e.scouterName),
+                // The direction marks keep the date readable in Hebrew.
+                subtitle: e.createdAt.isEmpty
+                    ? null
+                    : Text(
+                        '\u2066${FilledByBanner.formatTime(e.createdAt)}\u2069'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+              ),
+          ],
+        ),
       ),
     );
   }

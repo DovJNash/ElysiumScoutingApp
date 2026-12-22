@@ -1605,7 +1605,8 @@ class LocaleService extends ChangeNotifier {
     'Points per match (our estimate)': 'נקודות למשחק (הערכה שלנו)',
     'Collects from': 'אוסף מ',
     'Every scouted match': 'כל המשחקים שנצפו',
-    'Estimated points in each match': 'הערכת הנקודות בכל משחק',
+    'Estimated points in each match. Tap a match to see its form.':
+        'הערכת הנקודות בכל משחק. לחצו על משחק כדי לראות את הטופס שלו.',
     'rating {rating}/5': 'ציון {rating}/5',
     '{n} scouts': '{n} סקאוטרים',
     'Our forms': 'הטפסים שלנו',
