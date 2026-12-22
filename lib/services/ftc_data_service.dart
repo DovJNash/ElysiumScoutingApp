@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/ftc_team_numbers.dart';
 import 'tba_service.dart';
 
 /// An FTC team (V2.0).
@@ -13,7 +14,15 @@ class FtcTeam {
   final String name;
   final String city;
 
-  const FtcTeam({required this.number, required this.name, this.city = ''});
+  /// Where FTCScout keeps the team's logo; empty when it has none.
+  final String logoUrl;
+
+  const FtcTeam({
+    required this.number,
+    required this.name,
+    this.city = '',
+    this.logoUrl = '',
+  });
 
   /// A team as FTCScout sends it (through `ftcscout-proxy`).
   factory FtcTeam.fromScout(Map<String, dynamic> json) {
@@ -22,10 +31,12 @@ class FtcTeam {
         0;
     final name = '${json['name'] ?? ''}'.trim();
     final city = '${json['city'] ?? ''}'.trim();
+    final logo = '${json['avatar'] ?? ''}'.trim();
     return FtcTeam(
       number: number,
       name: name.isEmpty || name == 'null' ? 'Team $number' : name,
       city: city == 'null' ? '' : city,
+      logoUrl: logo.startsWith('https://') ? logo : '',
     );
   }
 
@@ -165,6 +176,20 @@ class FtcDataService {
     return _names!;
   }
 
+  /// The logos FTCScout has now ({team number: address}).
+  Future<Map<int, String>> scoutLogoUrls() async =>
+      _logoUrls((await _teamNames()).values);
+
+  static Map<int, String> _logoUrls(Iterable<FtcTeam> teams) => {
+        for (final team in teams)
+          if (team.logoUrl.isNotEmpty) team.number: team.logoUrl,
+      };
+
+  /// The logo addresses of the bundled team list: the ones the app has
+  /// built in.
+  static Future<Map<int, String>> bundledLogoUrls() async =>
+      _logoUrls(_byNumber(await FtcOfflineBundle.list('teams')).values);
+
   static Map<int, FtcTeam> _byNumber(List<Map<String, dynamic>> rows) => {
         for (final row in rows)
           if (FtcTeam.fromScout(row) case final team when team.number > 0)
@@ -260,7 +285,7 @@ class FtcDataService {
             TbaTeam(
               number: number,
               name: names[number]?.name ?? 'Team $number',
-              // FTC teams show their uploaded logo or their number.
+              // FtcTeamBadge finds an FTC team's logo by its number.
               logoUrl: '',
             ),
     ]..sort((a, b) => a.number.compareTo(b.number));
@@ -459,6 +484,26 @@ class FtcDataService {
     );
   }
 
+  /// The official numbers of [eventKey]'s teams (V2.2.4). Teams without a
+  /// result yet are left out.
+  Future<List<FtcTeamNumbers>> numbersAtEvent(String eventKey) async =>
+      FtcTeamNumbers.fromRows(
+        await _eventTeams(eventKey),
+        {for (final t in (await _teamNames()).values) t.number: t.name},
+      );
+
+  /// The same from this device or the app itself, without the internet.
+  Future<List<FtcTeamNumbers>> cachedNumbers(String eventKey) async {
+    final saved = await _read('teams');
+    final names = _byNumber(
+      saved.isNotEmpty ? saved : await FtcOfflineBundle.list('teams'),
+    );
+    return FtcTeamNumbers.fromRows(
+      await _cachedEventTeams(eventKey),
+      {for (final t in names.values) t.number: t.name},
+    );
+  }
+
   Future<TbaRankings?> rankingsAtEvent(String eventKey) async {
     try {
       final rankings = rankingsFromScout(await _eventTeams(eventKey));
@@ -533,8 +578,13 @@ class FtcOfflineBundle {
   static void debugSet(Map<String, dynamic>? data) => _data = data;
 
   /// The FTC team logos bundled in the app ({team number: base64 PNG}).
-  static Future<Map<String, dynamic>> logos() async {
-    final part = (await _load())['logos'];
+  static Future<Map<String, dynamic>> logos() => _images('logos');
+
+  /// The teams' own FIRST logos, from FTCScout ({team number: base64 PNG}).
+  static Future<Map<String, dynamic>> scoutLogos() => _images('scout_logos');
+
+  static Future<Map<String, dynamic>> _images(String section) async {
+    final part = (await _load())[section];
     return part is Map ? Map<String, dynamic>.from(part) : {};
   }
 

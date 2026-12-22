@@ -101,6 +101,10 @@ or FTC.
 - **Home (V2.1):** the same tabs as FRC. Leader: Data, Scout, Forms, Scout Ratings,
   Schedule. Scouter: Scout, Schedule, My forms. The tabs built on the forms say
   "Coming soon" until the FTC forms (match, pit and Super Scouting) are ready.
+- **Data (V2.2.4):** FRC's tabs. Official shows each team's numbers from FTCScout (OPR
+  and its Autonomous and Teleop parts, the robot's own leave and park averages, its
+  alliance's scores). The other tabs wait for the FTC forms.
+- **Logos (V2.2.4):** the logo a Leader uploaded, else the team's logo on FTCScout.
 - **Events and schedule (V2.2):** the Israeli FTC events, their teams, matches
   (playoff alliances too) and rankings (Ranking Score, TB1, TB2, OPR), from
   [FTCScout](https://ftcscout.org) through `ftcscout-proxy`. FTC event keys are the

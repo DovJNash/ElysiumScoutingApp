@@ -1,7 +1,8 @@
 """Builds assets/offline/ftc_snapshot.json (V2.2): the FTC data the app has
 built in, from FTCScout (https://ftcscout.org): the Israeli teams, the
 Israeli FTC events of every season the app shows, each event's teams (with
-their rankings) and matches, and the FTC team logos Leaders uploaded.
+their rankings) and matches, the FTC team logos Leaders uploaded, and the
+teams' own FIRST logos from FTCScout.
 The app reads it when it is offline and this device has no saved copy, so
 FTC works on a phone that was never online.
 
@@ -13,6 +14,7 @@ exactly what the app gets online.
 Run it before building a release, so the bundle is up to date.
 """
 
+import base64
 import json
 import pathlib
 import sys
@@ -78,6 +80,27 @@ def team_logos():
     return {str(r["team_number"]): r["image"] for r in rows if r.get("image")}
 
 
+def scout_logos(teams):
+    """The teams' FIRST logos from FTCScout ({team: base64 PNG})."""
+    logos = {}
+    for team in teams:
+        url = team.get("avatar") or ""
+        if not url.startswith("https://cdn.ftcscout.org/"):
+            continue
+        request = urllib.request.Request(url, headers={"User-Agent": "scouting-app"})
+        try:
+            with urllib.request.urlopen(request, timeout=40) as response:
+                image = response.read(200_000)
+        except urllib.error.URLError as error:
+            print(f"  logo of {team['number']} failed: {error}", flush=True)
+            continue
+        if image.startswith(b"\x89PNG"):
+            logos[str(team["number"])] = base64.b64encode(image).decode()
+        else:
+            print(f"  logo of {team['number']} is not a PNG", flush=True)
+    return logos
+
+
 def main():
     teams = ask({"kind": "teams"})
     if not isinstance(teams, list) or not teams:
@@ -90,8 +113,13 @@ def main():
         "event_teams": {},
         "event_matches": {},
         "logos": team_logos(),
+        "scout_logos": scout_logos(teams),
     }
-    print(f"{len(teams)} teams, {len(snapshot['logos'])} team logos", flush=True)
+    print(
+        f"{len(teams)} teams, {len(snapshot['logos'])} uploaded logos, "
+        f"{len(snapshot['scout_logos'])} FTCScout logos",
+        flush=True,
+    )
     for year in SEASONS:
         season = year - 1
         events = ask({"kind": "events", "season": season})

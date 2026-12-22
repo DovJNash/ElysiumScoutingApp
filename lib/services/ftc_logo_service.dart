@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
@@ -8,9 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_service.dart';
-import 'ftc_data_service.dart' show FtcOfflineBundle;
+import 'ftc_data_service.dart';
 
-/// FTC team logos (V2.0). A team's Leader uploads its logo.
+/// FTC team logos (V2.0). A team's Leader uploads its logo; a team without
+/// one shows its FIRST logo from FTCScout (V2.2.4).
 /// They are kept on the device too, so they show offline.
 class FtcLogoService extends ChangeNotifier {
   FtcLogoService._();
@@ -25,7 +25,54 @@ class FtcLogoService extends ChangeNotifier {
   bool _loadedSaved = false;
   Future<void>? _refreshing;
 
+  /// The logo the team's Leader uploaded.
   Uint8List? logoOf(int teamNumber) => _logos[teamNumber];
+
+  Map<int, Uint8List> _scoutLogos = {};
+  Map<int, String> _newScoutUrls = {};
+
+  /// The team's FTCScout logo that is built into the app.
+  Uint8List? scoutLogoOf(int teamNumber) => _scoutLogos[teamNumber];
+
+  /// Where the team's FTCScout logo is, when it is not the one built into
+  /// the app (a new or changed logo).
+  String? newScoutUrlOf(int teamNumber) => _newScoutUrls[teamNumber];
+
+  /// FTCScout logos: the ones built in at once, then any newer ones.
+  Future<void> loadScoutLogos() async {
+    try {
+      if (_scoutLogos.isEmpty) {
+        _scoutLogos = decodeAll(await FtcOfflineBundle.scoutLogos());
+        if (_scoutLogos.isNotEmpty) notifyListeners();
+      }
+      setScoutUrls(
+        now: await FtcDataService.instance.scoutLogoUrls(),
+        bundled: await FtcDataService.bundledLogoUrls(),
+      );
+    } catch (_) {
+      // The built-in logos and the numbers still show.
+    }
+  }
+
+  @visibleForTesting
+  void setScoutUrls({
+    required Map<int, String> now,
+    required Map<int, String> bundled,
+  }) {
+    _newScoutUrls = {
+      for (final e in now.entries)
+        if (bundled[e.key] != e.value || !_scoutLogos.containsKey(e.key))
+          e.key: e.value,
+    };
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  void debugReset({Map<int, Uint8List> uploaded = const {}}) {
+    _logos = {...uploaded};
+    _scoutLogos = {};
+    _newScoutUrls = {};
+  }
 
   Future<void> _loadSaved() async {
     if (_loadedSaved) return;
@@ -48,7 +95,10 @@ class FtcLogoService extends ChangeNotifier {
         _refreshing = null;
       });
 
-  Future<void> _refresh() async {
+  Future<void> _refresh() =>
+      Future.wait([_refreshUploaded(), loadScoutLogos()]);
+
+  Future<void> _refreshUploaded() async {
     await _loadSaved();
     try {
       final rows = await Supabase.instance.client

@@ -12,6 +12,8 @@ import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
 import '../widgets/assignments_overview.dart';
 import '../widgets/event_bar.dart';
+import '../widgets/form_blocks.dart' show TextTabs;
+import '../widgets/ftc_official_numbers_view.dart';
 import '../widgets/ftc_team_badge.dart';
 import '../widgets/localized_text.dart';
 import '../widgets/role_shell.dart';
@@ -58,8 +60,8 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
       icon: Icons.bar_chart_outlined,
       selectedIcon: Icons.bar_chart_rounded,
       label: 'Data',
-      builder: (_) => const FtcComingSoonPage(
-        message: 'The data from your team\'s forms will show here.',
+      builder: (_) => WithCurrentEvent(
+        builder: (_, competition) => FtcDataPage(eventKey: competition.id),
       ),
     ),
     ShellDestination(
@@ -117,6 +119,54 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
       ),
     ),
   ];
+}
+
+/// FTC's Data page (V2.2.4): the same tabs, in the same order, as FRC's
+/// (match13 only knows FRC). It opens on "Official", the only one with data
+/// until the FTC forms are ready.
+class FtcDataPage extends StatefulWidget {
+  final String eventKey;
+  const FtcDataPage({super.key, required this.eventKey});
+
+  @override
+  State<FtcDataPage> createState() => _FtcDataPageState();
+}
+
+class _FtcDataPageState extends State<FtcDataPage> {
+  int _view = 3;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        children: [
+          TextTabs<int>(
+            tabs: const [
+              (0, 'Scouting'),
+              (1, 'Super'),
+              (2, 'Pit'),
+              (3, 'Official'),
+            ],
+            selected: _view,
+            onSelected: (v) => setState(() => _view = v),
+          ),
+          Expanded(
+            child: switch (_view) {
+              0 => const FtcComingSoonPage(
+                  message: 'The data from your team\'s forms will show here.',
+                ),
+              1 => const FtcComingSoonPage(
+                  message: 'Your Super Scouting forms will show here.',
+                ),
+              2 => const FtcComingSoonPage(
+                  message: 'Your pit scouting forms will show here.',
+                ),
+              _ => FtcOfficialNumbersView(
+                  key: ValueKey(widget.eventKey),
+                  eventKey: widget.eventKey,
+                ),
+            },
+          ),
+        ],
+      );
 }
 
 /// A tab whose FTC version waits for the FTC forms: "Coming soon", what will

@@ -117,7 +117,8 @@ String _t(String key, [Map<String, Object> values = const {}]) {
 String _matchCount(int n) =>
     n == 1 ? _t('Only 1 match scouted') : _t('{n} matches scouted', {'n': n});
 
-Color _warningOf(BuildContext context) =>
+/// Warning text that reads well in light and dark mode.
+Color warningOf(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
         ? const Color(0xFFF0A955)
         : Elysium.warning;
@@ -443,14 +444,14 @@ class _TeamRow extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 5),
-                  _Bar(share: peak <= 0 ? 0 : (value ?? 0) / peak),
+                  ShareBar(share: peak <= 0 ? 0 : (value ?? 0) / peak),
                   const SizedBox(height: 4),
                   Wrap(spacing: 10, children: [
                     Text(
                       _matchCount(team.matchesScouted),
                       style: team.matchesScouted == 1
                           ? muted.copyWith(
-                              color: _warningOf(context),
+                              color: warningOf(context),
                               fontWeight: FontWeight.w600)
                           : muted,
                     ),
@@ -496,9 +497,9 @@ class _NotScoutedRow extends StatelessWidget {
 }
 
 /// A thin bar, [share] of the full width, from the side the text starts.
-class _Bar extends StatelessWidget {
+class ShareBar extends StatelessWidget {
   final double share;
-  const _Bar({required this.share});
+  const ShareBar({super.key, required this.share});
 
   @override
   Widget build(BuildContext context) => ClipRRect(
@@ -616,7 +617,7 @@ class TeamNumbersPage extends StatelessWidget {
             Text(
               'Only 1 match scouted, so these numbers can change a lot.',
               style: TextStyle(
-                  color: _warningOf(context), fontWeight: FontWeight.w600),
+                  color: warningOf(context), fontWeight: FontWeight.w600),
             )
           else
             Text(_t('Averages of {n} scouted matches.', {'n': n}),
@@ -711,7 +712,7 @@ class TeamNumbersPage extends StatelessWidget {
                           fontFeatures: [FontFeature.tabularFigures()])),
                 ]),
                 const SizedBox(height: 5),
-                _Bar(share: peak <= 0 ? 0 : m.points / peak),
+                ShareBar(share: peak <= 0 ? 0 : m.points / peak),
                 const SizedBox(height: 4),
                 Text(details.join(' • '),
                     style: TextStyle(

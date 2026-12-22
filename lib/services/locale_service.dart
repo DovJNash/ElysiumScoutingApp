@@ -1566,6 +1566,57 @@ class LocaleService extends ChangeNotifier {
     'Team not on the app yet? Ask to add it':
         'הקבוצה עוד לא באפליקציה? אפשר לבקש להוסיף אותה',
 
+    // FTC's Data tab: official numbers from FTCScout (V2.2.4).
+    'How many points the robot adds to its alliance in a match, worked out from the results. Without fouls.':
+        'כמה נקודות הרובוט תורם לברית במשחק, לפי חישוב מהתוצאות. בלי עבירות.',
+    'Auto OPR': 'OPR באוטונומי',
+    'How many points the robot adds in Autonomous.':
+        'כמה נקודות הרובוט תורם באוטונומי.',
+    'Teleop OPR': 'OPR בטלאופ',
+    'How many points the robot adds in Teleop.':
+        'כמה נקודות הרובוט תורם בטלאופ.',
+    'Average alliance score': 'ניקוד ברית ממוצע',
+    "How many points the robot's alliance gets in a match, on average. Without fouls.":
+        'כמה נקודות הברית של הרובוט עושה במשחק, בממוצע. בלי עבירות.',
+    'Average RP': 'RP ממוצע',
+    'How many ranking points the team gets in a match, on average. This decides the official rank.':
+        'כמה נקודות דירוג הקבוצה מקבלת במשחק, בממוצע. לפי זה נקבע המקום הרשמי.',
+    'What the robot adds to its alliance': 'כמה הרובוט תורם לברית',
+    'Worked out from the results of all its matches, not counted.':
+        'מחושב מהתוצאות של כל המשחקים שלו, זו לא ספירה מדויקת.',
+    'Both robots together, without fouls.': 'שני הרובוטים ביחד, בלי עבירות.',
+    'Distance from the average': 'סטייה מהממוצע',
+    'Official results of {n} teams, from FTCScout.':
+        'התוצאות הרשמיות של {n} קבוצות, מ-FTCScout.',
+    'Could not load the official results. Check your internet connection.':
+        'לא ניתן לטעון את התוצאות הרשמיות. בדקו את החיבור לאינטרנט.',
+    'No official results yet. They will show here after the first matches.':
+        'עוד אין תוצאות רשמיות. הן יופיעו כאן אחרי המשחקים הראשונים.',
+    'No team matches the search.': 'אין קבוצה שמתאימה לחיפוש.',
+    'Your Super Scouting forms will show here.':
+        'טופסי הסופר סקאוטינג שלכם יופיעו כאן.',
+    'Your pit scouting forms will show here.':
+        'טופסי הפיט סקאוטינג שלכם יופיעו כאן.',
+    '1 official match': 'משחק רשמי אחד',
+    '{n} official matches': '{n} משחקים רשמיים',
+    '{points} of {max} points': '{points} מתוך {max} נקודות',
+    'Only 1 official match, so these numbers can change a lot.':
+        'היה רק משחק רשמי אחד, אז המספרים האלה יכולים להשתנות הרבה.',
+    'Averages of {n} official matches.': 'ממוצעים של {n} משחקים רשמיים.',
+    'Official rank': 'מקום רשמי',
+    'Hive in Autonomous': 'כוורת באוטונומי',
+    'Hive in Teleop': 'כוורת בטלאופ',
+    'Artifacts in Autonomous': 'ארטיפקטים באוטונומי',
+    'Artifacts in Teleop': 'ארטיפקטים בטלאופ',
+    'What the robot did itself': 'מה הרובוט עשה בעצמו',
+    'Recorded for each robot, average per match.':
+        'נרשם לכל רובוט בנפרד, ממוצע למשחק.',
+    'Leaving in Autonomous': 'יציאה באוטונומי',
+    'Parking in Autonomous': 'חניה באוטונומי',
+    'Parking at the end': 'חניה בסוף המשחק',
+    "Its alliance's scores": 'הניקוד של הברית שלו',
+    'Best match': 'המשחק הטוב ביותר',
+    'Worst match': 'המשחק החלש ביותר',
     // The Data page: one list of teams, and a page for each team.
     'Points': 'נקודות',
     'Handling defense': 'התמודדות עם הגנה',

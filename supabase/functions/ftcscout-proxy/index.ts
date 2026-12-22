@@ -66,6 +66,50 @@ function event(row: Row) {
   };
 }
 
+// The official numbers of a team that the app shows (V2.2.4): what it adds to
+// its alliance (opr), what the robot did itself (…Individual), and its
+// alliance's scores without penalties. The names differ between games: hive,
+// garden and park are 2026/27; artifacts, pattern and base are 2025/26.
+const numbersShown: Record<string, string[]> = {
+  opr: [
+    "autoPoints",
+    "dcPoints",
+    "autoHivePoints",
+    "dcHivePoints",
+    "dcGardenPoints",
+    "dcFlowerPoints",
+    "autoArtifactPoints",
+    "dcArtifactPoints",
+    "autoPatternPoints",
+    "dcPatternPoints",
+  ],
+  avg: [
+    "totalPointsNp",
+    "autoLeavePointsIndividual",
+    "autoParkPointsIndividual",
+    "dcParkPointsIndividual",
+    "dcBasePointsIndividual",
+  ],
+  min: ["totalPointsNp"],
+  max: ["totalPointsNp"],
+  dev: ["totalPointsNp"],
+};
+
+function numbers(stats: Row) {
+  const out: Record<string, Record<string, number>> = {};
+  for (const [group, keys] of Object.entries(numbersShown)) {
+    const from = (stats[group] ?? null) as Row | null;
+    out[group] = {};
+    for (const key of keys) {
+      const value = from?.[key];
+      if (typeof value === "number" && Number.isFinite(value)) {
+        out[group][key] = Math.round(value * 100) / 100;
+      }
+    }
+  }
+  return out;
+}
+
 function eventTeam(row: Row) {
   const stats = (row.stats ?? null) as Row | null;
   const opr = (stats?.opr ?? null) as Row | null;
@@ -83,6 +127,7 @@ function eventTeam(row: Row) {
         dqs: stats.dqs,
         played: stats.qualMatchesPlayed,
         opr: opr?.totalPointsNp ?? null,
+        numbers: numbers(stats),
       }
       : null,
   };
