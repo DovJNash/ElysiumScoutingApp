@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -73,7 +74,23 @@ class FtcDataService {
   int _running = 0;
   final List<Completer<void>> _waiting = [];
 
-  Future<Object?> _get(Map<String, dynamic> body) async {
+  /// For tests: answers instead of the server.
+  @visibleForTesting
+  static Future<Object?> Function(Map<String, dynamic> body)? debugAnswer;
+
+  /// Requests on their way. A screen asks for an event's teams, rankings and
+  /// numbers together, which is one and the same answer.
+  final Map<String, Future<Object?>> _onTheWay = {};
+
+  Future<Object?> _get(Map<String, dynamic> body) {
+    final key = json.encode(body);
+    return _onTheWay[key] ??= _ask(body).whenComplete(() {
+      // Not returned: it would wait for itself.
+      _onTheWay.remove(key);
+    });
+  }
+
+  Future<Object?> _ask(Map<String, dynamic> body) async {
     if (_running >= _maxAtOnce) {
       final turn = Completer<void>();
       _waiting.add(turn);
@@ -81,6 +98,7 @@ class FtcDataService {
     }
     _running++;
     try {
+      if (debugAnswer case final answer?) return await answer(body);
       for (var attempt = 0;; attempt++) {
         try {
           final response = await Supabase.instance.client.functions

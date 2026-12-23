@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
 import '../services/auth_service.dart';
+import '../services/ftc_data_service.dart';
 import '../services/tba_service.dart';
 
 class TeamInfo {
@@ -53,6 +54,19 @@ class CompetitionInfo {
 
   /// Account that created it in the app ('' for TBA events).
   final String createdBy;
+
+  /// Whether [other] shows the same as this one.
+  bool sameAs(CompetitionInfo other) =>
+      id == other.id &&
+      name == other.name &&
+      createdBy == other.createdBy &&
+      teams.length == other.teams.length &&
+      [
+        for (final (i, t) in teams.indexed)
+          t.number == other.teams[i].number &&
+              t.name == other.teams[i].name &&
+              t.logoUrl == other.teams[i].logoUrl,
+      ].every((same) => same);
 
   const CompetitionInfo({
     required this.id,
@@ -128,13 +142,16 @@ class CompetitionRepository {
     required String requesterPassword,
     required CompetitionInfo competition,
   }) async {
-    await _rpcWithNames('create_competition', {
-      'p_requester_id': requesterId,
-      'p_password': requesterPassword,
-      'p_id': competition.id,
-      'p_name': competition.name,
-      'p_team_numbers': competition.teams.map((t) => t.number).toList(),
-    }, competition.teams);
+    await _rpcWithNames(
+        'create_competition',
+        {
+          'p_requester_id': requesterId,
+          'p_password': requesterPassword,
+          'p_id': competition.id,
+          'p_name': competition.name,
+          'p_team_numbers': competition.teams.map((t) => t.number).toList(),
+        },
+        competition.teams);
     addCompetition(
       CompetitionInfo(
         id: competition.id,
@@ -193,13 +210,16 @@ class CompetitionRepository {
     required String requesterPassword,
     required CompetitionInfo competition,
   }) async {
-    await _rpcWithNames('leader_update_competition', {
-      'p_requester_id': requesterId,
-      'p_password': requesterPassword,
-      'p_id': competition.id,
-      'p_name': competition.name,
-      'p_team_numbers': competition.teams.map((t) => t.number).toList(),
-    }, competition.teams);
+    await _rpcWithNames(
+        'leader_update_competition',
+        {
+          'p_requester_id': requesterId,
+          'p_password': requesterPassword,
+          'p_id': competition.id,
+          'p_name': competition.name,
+          'p_team_numbers': competition.teams.map((t) => t.number).toList(),
+        },
+        competition.teams);
     final createdBy =
         _custom.where((c) => c.id == competition.id).firstOrNull?.createdBy ??
             requesterId;
@@ -350,13 +370,19 @@ class CompetitionRepository {
 
   static Future<List<CompetitionInfo>> _fromTbaEvents(
     List<TbaEvent> events, {
-    required int year,
+    required int cacheKey,
+    bool saved = false,
   }) async {
     final competitions = await Future.wait(
       events.map((event) async {
         List<TbaTeam> teams;
         try {
-          teams = await TbaService.instance.teamsAtEvent(event.key);
+          // FTC has over 20 events a season: asking for the teams of each
+          // one kept the list waiting (V2.2.5). CurrentEvent brings the
+          // chosen event's newest teams.
+          teams = saved || FtcDataService.isFtcEventKey(event.key)
+              ? await TbaService.instance.cachedTeams(event.key)
+              : await TbaService.instance.teamsAtEvent(event.key);
         } catch (_) {
           teams = await TbaService.instance.cachedTeams(event.key);
         }
@@ -375,18 +401,59 @@ class CompetitionRepository {
         );
       }),
     );
-    _baseCache[_cacheKey(year)] = competitions;
-    _fetchedAt[_cacheKey(year)] = DateTime.now();
+    if (!saved) {
+      _baseCache[cacheKey] = competitions;
+      _fetchedAt[cacheKey] = DateTime.now();
+    }
     return competitions;
   }
+
+  /// The season's events as saved on this device, or else in the app itself,
+  /// without asking a server: shown while [loadCompetitions] brings the news.
+  static Future<List<CompetitionInfo>> savedCompetitions({
+    int year = 2027,
+  }) async {
+    final ftc = _ftc;
+    final cacheKey = _cacheKey(year);
+    final base = _baseCache[cacheKey] ??
+        await _fromTbaEvents(
+          _only(
+            await TbaService.instance.cachedIsraeliEvents(year: year),
+            ftc: ftc,
+          ),
+          cacheKey: cacheKey,
+          saved: true,
+        );
+    if (ftc) return base;
+    final ids = base.map((c) => c.id).toSet();
+    return [...base, ..._custom.where((c) => !ids.contains(c.id))];
+  }
+
+  /// Newer teams of an event of the list.
+  static void updateEvent(CompetitionInfo competition) {
+    for (final entry in _baseCache.entries.toList()) {
+      if (entry.value.any((c) => c.id == competition.id)) {
+        _baseCache[entry.key] = [
+          for (final c in entry.value) c.id == competition.id ? competition : c,
+        ];
+      }
+    }
+  }
+
+  /// The events of one program. The account can change while they load.
+  static List<TbaEvent> _only(List<TbaEvent> events, {required bool ftc}) => [
+        for (final e in events)
+          if (FtcDataService.isFtcEventKey(e.key) == ftc) e,
+      ];
 
   /// TBA events (or the bundled list) plus the competitions Leaders created.
   static Future<List<CompetitionInfo>> loadCompetitions({
     int year = 2027,
   }) async {
+    final ftc = _ftc;
     final base = await _loadBase(year: year);
     // V2.1: FTC has FTCScout's events only (Leader-made competitions are FRC's).
-    if (_ftc) return base;
+    if (ftc) return base;
     try {
       await _refreshCustom();
     } catch (_) {}
@@ -395,8 +462,12 @@ class CompetitionRepository {
   }
 
   static Future<List<CompetitionInfo>> _loadBase({int year = 2027}) async {
-    final fetchedAt = _fetchedAt[_cacheKey(year)];
-    final cached = _baseCache[_cacheKey(year)];
+    // Kept from the start: signing out of FTC and in to FRC while the list
+    // was loading saved the FTC events as FRC's (V2.2.5).
+    final ftc = _ftc;
+    final cacheKey = _cacheKey(year);
+    final fetchedAt = _fetchedAt[cacheKey];
+    final cached = _baseCache[cacheKey];
     if (fetchedAt != null &&
         cached != null &&
         cached.isNotEmpty &&
@@ -410,16 +481,17 @@ class CompetitionRepository {
       events = await TbaService.instance.cachedIsraeliEvents(year: year);
     }
 
-    if (events.isNotEmpty) return _fromTbaEvents(events, year: year);
+    events = _only(events, ftc: ftc);
+    if (events.isNotEmpty) return _fromTbaEvents(events, cacheKey: cacheKey);
     if (cached != null && cached.isNotEmpty) return cached;
-    if (year != 2027 || _ftc) return [];
+    if (year != 2027 || ftc) return [];
     final jsonString = await rootBundle.loadString('assets/competitions.json');
     final decoded = json.decode(jsonString) as Map<String, dynamic>;
     final list = decoded['competitions'] as List<dynamic>;
     final fallback = list
         .map((c) => CompetitionInfo.fromJson(c as Map<String, dynamic>))
         .toList();
-    _baseCache[_cacheKey(year)] = fallback;
+    _baseCache[cacheKey] = fallback;
     return fallback;
   }
 

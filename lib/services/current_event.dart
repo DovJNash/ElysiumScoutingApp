@@ -31,6 +31,10 @@ class CurrentEvent extends ChangeNotifier {
   CompetitionInfo? get competition => _competition;
   bool get loading => _loading;
 
+  /// Whether [competitions] are the ones of [year] (while a newly chosen
+  /// season still loads, they are the last season's).
+  bool get listed => _listYear == _year && _competitions.isNotEmpty;
+
   /// True once the event list was loaded at least once.
   bool get loaded => _loaded;
 
@@ -61,6 +65,7 @@ class CurrentEvent extends ChangeNotifier {
     _program = program;
     _competition = null;
     _competitions = [];
+    _listYear = null;
     _loaded = false;
     _firstLoad = reload();
     _openLiveEvent();
@@ -79,22 +84,34 @@ class CurrentEvent extends ChangeNotifier {
   /// An Israeli event is happening today: open it when the app starts
   /// (event days are what the app is for).
   Future<void> _openLiveEvent() async {
+    final program = _program;
+    _chosen = false;
     await _firstLoad;
     final today = DateTime.now();
-    for (final year in CompetitionRepository.seasons) {
-      List<TbaEvent> events;
-      try {
-        events = await TbaService.instance.israeliEvents(year: year);
-      } catch (_) {
-        events = await TbaService.instance.cachedIsraeliEvents(year: year);
-      }
-      final live = events.where((e) => e.isOn(today)).firstOrNull;
-      if (live != null) {
-        if (_competition?.id != live.key) await openById(live.key);
-        return;
+    // What is saved first, so it opens at once; then the newest lists.
+    for (final saved in [true, false]) {
+      for (final year in CompetitionRepository.seasons) {
+        List<TbaEvent> events;
+        try {
+          events = saved
+              ? await TbaService.instance.cachedIsraeliEvents(year: year)
+              : await TbaService.instance.israeliEvents(year: year);
+        } catch (_) {
+          continue;
+        }
+        // Another account, or an event chosen by hand, in the meantime.
+        if (program != _program || _chosen) return;
+        final live = events.where((e) => e.isOn(today)).firstOrNull;
+        if (live != null) {
+          if (_competition?.id != live.key) await openById(live.key);
+          return;
+        }
       }
     }
   }
+
+  /// An event or a season was chosen by hand since the app opened.
+  bool _chosen = false;
 
   /// No event chosen yet but a Leader assigned matches: open the event of
   /// the first one, so a scouter starts on their to-do list.
@@ -120,12 +137,12 @@ class CurrentEvent extends ChangeNotifier {
       if (year != null &&
           year != _year &&
           CompetitionRepository.seasons.contains(year)) {
-        await setYear(year);
+        await _setYear(year);
         found = _competitions.where((c) => c.id == id).firstOrNull;
       }
     }
     if (found == null) return false;
-    await select(found);
+    await _select(found);
     return true;
   }
 
@@ -135,10 +152,22 @@ class CurrentEvent extends ChangeNotifier {
     final year = _year;
     _loading = true;
     notifyListeners();
+    // Nothing to show yet for this season: the saved copy first.
+    if (!listed) {
+      try {
+        final saved = await CompetitionRepository.savedCompetitions(year: year);
+        if (token != _loadToken) return;
+        if (saved.isNotEmpty) _showSaved(saved, year);
+      } catch (_) {
+        if (token != _loadToken) return;
+      }
+    }
     List<CompetitionInfo> list;
     var failed = false;
     try {
-      list = await CompetitionRepository.loadCompetitions(year: year);
+      list = _keepSame(
+        await CompetitionRepository.loadCompetitions(year: year),
+      );
     } catch (_) {
       failed = true;
       // Keep what is shown, unless it belongs to another season.
@@ -159,12 +188,68 @@ class CurrentEvent extends ChangeNotifier {
     _loading = false;
     _loaded = true;
     notifyListeners();
+    _refreshTeams();
+  }
+
+  void _showSaved(List<CompetitionInfo> saved, int year) {
+    _competitions = saved;
+    _listYear = year;
+    final wanted = _competition?.id ?? _savedId;
+    final found = saved.where((c) => c.id == wanted).firstOrNull;
+    if (found != null) _competition = found;
+    // An event missing here may still come from the server.
+    if (found != null || wanted == null) _loaded = true;
+    notifyListeners();
+  }
+
+  /// [list], with the events that did not change left as they are, so the
+  /// screens showing one do not load it again.
+  List<CompetitionInfo> _keepSame(List<CompetitionInfo> list) {
+    final shown = {for (final c in _competitions) c.id: c};
+    return [
+      for (final c in list)
+        if (shown[c.id] case final old? when old.sameAs(c)) old else c,
+    ];
+  }
+
+  /// The FTC list comes with the saved teams of each event; the chosen one
+  /// gets its newest teams here.
+  Future<void> _refreshTeams() async {
+    final event = _competition;
+    if (event == null || !FtcDataService.isFtcEventKey(event.id)) return;
+    try {
+      final teams = await TbaService.instance.teamsAtEvent(event.id);
+      final now = _competition;
+      if (teams.isEmpty || now == null || now.id != event.id) return;
+      final updated = CompetitionInfo(
+        id: now.id,
+        name: now.name,
+        teams: [
+          for (final t in teams)
+            TeamInfo.fromTba(
+              number: t.number,
+              name: t.name,
+              logoUrl: t.logoUrl,
+            ),
+        ],
+      );
+      if (updated.sameAs(now)) return;
+      CompetitionRepository.updateEvent(updated);
+      upsert(updated);
+    } catch (_) {
+      // No connection: the saved teams stay.
+    }
   }
 
   /// The season [_competitions] was loaded for.
   int? _listYear;
 
-  Future<void> setYear(int year) async {
+  Future<void> setYear(int year) {
+    _chosen = true;
+    return _setYear(year);
+  }
+
+  Future<void> _setYear(int year) async {
     if (year == _year) return;
     _year = year;
     try {
@@ -174,7 +259,12 @@ class CurrentEvent extends ChangeNotifier {
     await reload();
   }
 
-  Future<void> select(CompetitionInfo? competition) async {
+  Future<void> select(CompetitionInfo? competition) {
+    if (competition != null) _chosen = true;
+    return _select(competition);
+  }
+
+  Future<void> _select(CompetitionInfo? competition) async {
     _competition = competition;
     _savedId = competition?.id;
     notifyListeners();
@@ -186,6 +276,7 @@ class CurrentEvent extends ChangeNotifier {
         await prefs.setString(_idKey, competition.id);
       }
     } catch (_) {}
+    _refreshTeams();
   }
 
   /// A competition was created or edited in the app: show it right away.
@@ -211,6 +302,7 @@ class CurrentEvent extends ChangeNotifier {
   @visibleForTesting
   void debugSet(List<CompetitionInfo> competitions, CompetitionInfo? current) {
     _competitions = competitions;
+    _listYear = null;
     _competition = current;
     _loaded = true;
     notifyListeners();

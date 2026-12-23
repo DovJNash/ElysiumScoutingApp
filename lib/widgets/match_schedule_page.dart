@@ -129,15 +129,18 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
       _loadingEvents = false;
       _error = null;
     });
-    if (!_isLeader) {
-      try {
-        _assignments = await MatchAssignmentService.instance.loadMine();
-      } catch (_) {}
-    }
-    if (!mounted) return;
+    // Not awaited: they only mark "your" matches.
+    if (!_isLeader) _loadAssignments();
     final event = TbaEvent(key: competition.id, name: competition.name);
     _events = [event];
     await _load(event);
+  }
+
+  Future<void> _loadAssignments() async {
+    try {
+      final mine = await MatchAssignmentService.instance.loadMine();
+      if (mounted) setState(() => _assignments = mine);
+    } catch (_) {}
   }
 
   @override
@@ -244,16 +247,36 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   Future<void> _load(TbaEvent event) async {
     final token = ++_loadToken;
     bool current() => mounted && token == _loadToken;
+    // The same event again: its matches stay until the new ones are here.
+    final again = _selectedEvent?.key == event.key && _matches.isNotEmpty;
     setState(() {
       _selectedEvent = event;
-      _loading = true;
+      _loading = !again;
       _error = null;
+      if (again) return;
       _matches.clear();
       _teams.clear();
       _nexus = [];
     });
     _loadNexus();
     final custom = CompetitionRepository.isCustom(event.key);
+    // First what is saved on the device, then the news from the internet.
+    if (!again) {
+      try {
+        final matches =
+            await ScheduleService.instance.cachedMatchesFor(event.key);
+        final teams = custom
+            ? const <TbaTeam>[]
+            : await TbaService.instance.cachedTeams(event.key);
+        if (current() && matches.isNotEmpty) {
+          setState(() {
+            _matches.addAll(matches);
+            _teams.addAll(teams);
+            _loading = false;
+          });
+        }
+      } catch (_) {}
+    }
     try {
       final matches = await ScheduleService.instance.matchesFor(event.key);
       final teams = custom

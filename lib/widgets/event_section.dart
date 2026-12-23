@@ -247,16 +247,16 @@ class RankingSort {
   });
 
   /// From the best to the worst; teams without the number last.
-  List<TbaRankingRow> sorted(List<TbaRankingRow> rows) => [...rows]
-    ..sort((a, b) {
-      final x = value(a), y = value(b);
-      if (x == null || y == null) {
-        if (x != y) return x == null ? 1 : -1;
-      } else if (x != y) {
-        return y.compareTo(x);
-      }
-      return a.rank.compareTo(b.rank);
-    });
+  List<TbaRankingRow> sorted(List<TbaRankingRow> rows) =>
+      [...rows]..sort((a, b) {
+          final x = value(a), y = value(b);
+          if (x == null || y == null) {
+            if (x != y) return x == null ? 1 : -1;
+          } else if (x != y) {
+            return y.compareTo(x);
+          }
+          return a.rank.compareTo(b.rank);
+        });
 }
 
 /// The Event section (V2.2.5, before: the schedule): the event's matches,
@@ -288,7 +288,8 @@ class _EventSectionState extends State<EventSection> {
   void didUpdateWidget(covariant EventSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.competition != oldWidget.competition) {
-      _info = null;
+      // Only its teams changed: keep showing what is there.
+      if (widget.competition.id != oldWidget.competition.id) _info = null;
       _load();
     }
   }

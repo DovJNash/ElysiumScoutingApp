@@ -177,7 +177,7 @@ class _EventPicker extends StatelessWidget {
                   CurrentEvent.instance.setYear(selection.first),
             ),
             const SizedBox(height: 12),
-            if (events.loading)
+            if (events.loading && !events.listed)
               const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: CircularProgressIndicator()),
