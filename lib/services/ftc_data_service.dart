@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/ftc_team_numbers.dart';
+import '../models/playoffs.dart';
 import 'tba_service.dart';
 
 /// An FTC team (V2.0).
@@ -481,6 +482,57 @@ class FtcDataService {
           ? saved
           : await FtcOfflineBundle.rows('event_matches', eventKey),
       eventKey,
+    );
+  }
+
+  /// The playoff alliances, captain first, from the playoff matches: only
+  /// when every robot's role is known (V2.2.5).
+  static List<PlayoffAlliance> alliancesFromScout(
+    Iterable<Map<String, dynamic>> rows,
+    String eventKey,
+    int teamCount,
+  ) {
+    const order = {'Captain': 0, 'FirstPick': 1, 'SecondPick': 2};
+    final roles = <int, int>{
+      for (final row in rows)
+        if (row['level'] != 'Quals')
+          for (final t in (row['teams'] as List?) ?? const [])
+            if (t is Map && t['team'] is num && order[t['role']] != null)
+              (t['team'] as num).toInt(): order[t['role']]!,
+    };
+    if (roles.isEmpty) return const [];
+    final found = Playoffs.of(matchesFromScout(rows, eventKey),
+            ftc: true, teamCount: teamCount)
+        .alliances;
+    if (found.any((a) => a.number == 0 || !a.teams.any((t) => roles[t] == 0))) {
+      return const [];
+    }
+    return [
+      for (final a in found)
+        PlayoffAlliance(
+          number: a.number,
+          places: {
+            for (final t in a.teams)
+              if (roles[t] != null) t: roles[t]!,
+          },
+          teams: [...a.teams]
+            ..sort((x, y) => (roles[x] ?? 9).compareTo(roles[y] ?? 9)),
+        ),
+    ];
+  }
+
+  /// From the matches just loaded, so this asks the server nothing.
+  Future<List<PlayoffAlliance>> alliancesAtEvent(String eventKey) =>
+      cachedAlliances(eventKey);
+
+  Future<List<PlayoffAlliance>> cachedAlliances(String eventKey) async {
+    final saved = await _read('matches_$eventKey');
+    return alliancesFromScout(
+      saved.isNotEmpty
+          ? saved
+          : await FtcOfflineBundle.rows('event_matches', eventKey),
+      eventKey,
+      (await cachedTeams(eventKey)).length,
     );
   }
 

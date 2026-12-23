@@ -10,10 +10,9 @@ import '../services/auth_service.dart';
 import '../services/ftc_logo_service.dart';
 import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
-import '../widgets/assignments_overview.dart';
+import '../widgets/event_section.dart';
 import '../widgets/event_bar.dart';
 import '../widgets/form_blocks.dart' show TextTabs;
-import '../widgets/ftc_official_numbers_view.dart';
 import '../widgets/ftc_team_badge.dart';
 import '../widgets/localized_text.dart';
 import '../widgets/role_shell.dart';
@@ -51,7 +50,7 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
   }
 
   static Widget _schedule(BuildContext _) => WithCurrentEvent(
-        builder: (_, competition) => ScheduleSection(competition: competition),
+        builder: (_, competition) => EventSection(competition: competition),
       );
 
   // The same tabs, in the same order, as FRC's Leader screen.
@@ -61,7 +60,7 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
       selectedIcon: Icons.bar_chart_rounded,
       label: 'Data',
       builder: (_) => WithCurrentEvent(
-        builder: (_, competition) => FtcDataPage(eventKey: competition.id),
+        builder: (_, __) => const FtcDataPage(),
       ),
     ),
     ShellDestination(
@@ -90,7 +89,7 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
     const ShellDestination(
       icon: Icons.calendar_month_outlined,
       selectedIcon: Icons.calendar_month_rounded,
-      label: 'Schedule',
+      label: 'Event',
       builder: _schedule,
     ),
   ];
@@ -106,7 +105,7 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
     const ShellDestination(
       icon: Icons.calendar_month_outlined,
       selectedIcon: Icons.calendar_month_rounded,
-      label: 'Schedule',
+      label: 'Event',
       builder: _schedule,
     ),
     ShellDestination(
@@ -122,18 +121,17 @@ class _FtcHomeScreenState extends State<FtcHomeScreen> {
 }
 
 /// FTC's Data page (V2.2.4): the same tabs, in the same order, as FRC's
-/// (match13 only knows FRC). It opens on "Official", the only one with data
-/// until the FTC forms are ready.
+/// (match13 only knows FRC). They wait for the FTC forms; the official
+/// numbers are in the Event section (V2.2.5).
 class FtcDataPage extends StatefulWidget {
-  final String eventKey;
-  const FtcDataPage({super.key, required this.eventKey});
+  const FtcDataPage({super.key});
 
   @override
   State<FtcDataPage> createState() => _FtcDataPageState();
 }
 
 class _FtcDataPageState extends State<FtcDataPage> {
-  int _view = 3;
+  int _view = 0;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -143,7 +141,6 @@ class _FtcDataPageState extends State<FtcDataPage> {
               (0, 'Scouting'),
               (1, 'Super'),
               (2, 'Pit'),
-              (3, 'Official'),
             ],
             selected: _view,
             onSelected: (v) => setState(() => _view = v),
@@ -156,12 +153,8 @@ class _FtcDataPageState extends State<FtcDataPage> {
               1 => const FtcComingSoonPage(
                   message: 'Your Super Scouting forms will show here.',
                 ),
-              2 => const FtcComingSoonPage(
+              _ => const FtcComingSoonPage(
                   message: 'Your pit scouting forms will show here.',
-                ),
-              _ => FtcOfficialNumbersView(
-                  key: ValueKey(widget.eventKey),
-                  eventKey: widget.eventKey,
                 ),
             },
           ),

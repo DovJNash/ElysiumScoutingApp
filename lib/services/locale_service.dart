@@ -123,8 +123,6 @@ class LocaleService extends ChangeNotifier {
         'חבר אסטרטגיה יכול לבצע סקאוטינג משחק או סופר סקאוטינג. יש לבחור את הסוג ואז ללחוץ על רובוט.',
     'This person can do match scouting or Super Scouting. Choose the type, then tap a robot.':
         'אפשר לשבץ את האדם הזה לסקאוטינג רגיל או לסופר סקאוטינג. בוחרים את הסוג ואז לוחצים על רובוט.',
-    'Official data comes from The Blue Alliance, so it is only available for TBA events, not for competitions created in the app.':
-        'הנתונים הרשמיים מגיעים מ-The Blue Alliance, ולכן הם זמינים רק לאירועי TBA ולא לתחרויות שנוצרו באפליקציה.',
     'Choose the match you are watching': 'על איזה משחק אתם עושים סקאוט?',
     'Your assigned matches': 'המשחקים שהוקצו לך',
     'All matches': 'כל המשחקים',
@@ -810,18 +808,7 @@ class LocaleService extends ChangeNotifier {
         'תארו את שגרות האוטונומי, המסלולים והאמינות...',
     'Scouting data': 'נתוני סקאוטינג',
     'Official data': 'נתונים רשמיים',
-    'Official ranking': 'דירוג רשמי',
-    'Source: The Blue Alliance': 'מקור: The Blue Alliance',
-    'Showing the last saved copy.': 'מוצג העותק האחרון ששמור.',
-    '* Extra statistic reported by The Blue Alliance.':
-        '* נתון נוסף שמדווח על ידי The Blue Alliance.',
     'Retry': 'נסו שוב',
-    'The Blue Alliance has no ranking for this competition yet.':
-        'ל-The Blue Alliance אין עדיין דירוג לתחרות הזו.',
-    'Could not load the official ranking. Check your internet connection.':
-        'לא ניתן לטעון את הדירוג הרשמי. בדקו את החיבור לאינטרנט.',
-    'The official ranking is not available yet. It appears once qualification matches have been played.':
-        'הדירוג הרשמי עדיין לא זמין. הוא מופיע לאחר שמשחקי הקוואל נערכו.',
     'Home': 'בית',
     'Refresh TBA data': 'רענון נתוני TBA',
     'TBA data refreshed.': 'נתוני TBA רועננו.',
@@ -1327,7 +1314,7 @@ class LocaleService extends ChangeNotifier {
         'קודי הסקאוטר, האסטרטגיה והמנהל צריכים להיות שונים זה מזה.',
     'Ranking Points': 'נקודות דירוג',
     'High Score': 'הניקוד הגבוה',
-    'Ranking Score': 'ציון דירוג',
+    'Ranking Score': 'RP ממוצע',
     'Choose an image': 'בחירת תמונה',
     'It is cut to a square': 'התמונה נחתכת לריבוע',
     'Remove logo': 'הסרת הלוגו',
@@ -1566,6 +1553,40 @@ class LocaleService extends ChangeNotifier {
     'Team not on the app yet? Ask to add it':
         'הקבוצה עוד לא באפליקציה? אפשר לבקש להוסיף אותה',
 
+    // The Event section (V2.2.5).
+    'Avg Match': 'ניקוד ממוצע במשחק',
+    'Avg Auto Fuel': 'דלק ממוצע באוטונומי',
+    'Avg Tower': 'טיפוס ממוצע (Tower)',
+    'Total Ranking Points': 'סך כל ה-RP',
+    'Captain': 'קפטן',
+    'Choice': 'בחירה',
+    'Place in the alliance': 'מקום בברית',
+    'Match forms': 'טפסי משחק',
+    'No forms were sent for this team yet.': 'עדיין לא נשלחו טפסים על הקבוצה הזו.',
+    'matches': 'משחקים',
+    'Teams': 'קבוצות',
+    'Alliances': 'בריתות',
+    'Bracket': 'עץ הפלייאוף',
+    'Upper bracket': 'בית עליון',
+    'Lower bracket': 'בית תחתון',
+    'Final': 'גמר',
+    'Winner of match': 'המנצחת של משחק',
+    'Loser of match': 'המפסידה של משחק',
+    'Playoff match': 'משחק פלייאוף',
+    'Tiebreaker': 'שובר שוויון',
+    'Playoff matches': 'משחקי הפלייאוף',
+    'The first team is the captain.': 'הקבוצה הראשונה היא הקפטן.',
+    'The teams are not out yet': 'רשימת הקבוצות עוד לא פורסמה',
+    'No rankings yet': 'עדיין אין דירוג',
+    'They show here after the first qualification matches.':
+        'הדירוג יופיע כאן אחרי הקוואלים הראשונים.',
+    'No playoffs yet': 'עדיין אין פלייאוף',
+    'The alliances and the bracket show here once the playoffs are set.':
+        'הבריתות ועץ הפלייאוף יופיעו כאן כשהפלייאוף ייקבע.',
+    'Could not load the event': 'לא הצלחנו לטעון את התחרות',
+    'Check the internet connection and pull down to try again.':
+        'בדקו את החיבור לאינטרנט ומשכו למטה כדי לנסות שוב.',
+    'No matches in the schedule yet': 'עדיין אין משחקים בלוח',
     // FTC's Data tab: official numbers from FTCScout (V2.2.4).
     'How many points the robot adds to its alliance in a match, worked out from the results. Without fouls.':
         'כמה נקודות הרובוט תורם לברית במשחק, לפי חישוב מהתוצאות. בלי עבירות.',
@@ -1578,27 +1599,15 @@ class LocaleService extends ChangeNotifier {
     'Average alliance score': 'ניקוד ברית ממוצע',
     "How many points the robot's alliance gets in a match, on average. Without fouls.":
         'כמה נקודות הברית של הרובוט עושה במשחק, בממוצע. בלי עבירות.',
-    'Average RP': 'RP ממוצע',
-    'How many ranking points the team gets in a match, on average. This decides the official rank.':
-        'כמה נקודות דירוג הקבוצה מקבלת במשחק, בממוצע. לפי זה נקבע המקום הרשמי.',
     'What the robot adds to its alliance': 'כמה הרובוט תורם לברית',
     'Worked out from the results of all its matches, not counted.':
         'מחושב מהתוצאות של כל המשחקים שלו, זו לא ספירה מדויקת.',
     'Both robots together, without fouls.': 'שני הרובוטים ביחד, בלי עבירות.',
     'Distance from the average': 'סטייה מהממוצע',
-    'Official results of {n} teams, from FTCScout.':
-        'התוצאות הרשמיות של {n} קבוצות, מ-FTCScout.',
-    'Could not load the official results. Check your internet connection.':
-        'לא ניתן לטעון את התוצאות הרשמיות. בדקו את החיבור לאינטרנט.',
-    'No official results yet. They will show here after the first matches.':
-        'עוד אין תוצאות רשמיות. הן יופיעו כאן אחרי המשחקים הראשונים.',
-    'No team matches the search.': 'אין קבוצה שמתאימה לחיפוש.',
     'Your Super Scouting forms will show here.':
         'טופסי הסופר סקאוטינג שלכם יופיעו כאן.',
     'Your pit scouting forms will show here.':
         'טופסי הפיט סקאוטינג שלכם יופיעו כאן.',
-    '1 official match': 'משחק רשמי אחד',
-    '{n} official matches': '{n} משחקים רשמיים',
     '{points} of {max} points': '{points} מתוך {max} נקודות',
     'Only 1 official match, so these numbers can change a lot.':
         'היה רק משחק רשמי אחד, אז המספרים האלה יכולים להשתנות הרבה.',
@@ -2071,11 +2080,11 @@ class LocaleService extends ChangeNotifier {
     }
     final createdNoQuals = m(
       r'^Competition created, but the quals could not be generated \((.*)\)\. '
-      r'Generate them from the Schedule tab\.$',
+      r'Generate them from the Event tab\.$',
     );
     if (createdNoQuals != null) {
       return 'התחרות נוצרה, אבל לא הצלחנו ליצור את הקוואלים '
-          '(${text(createdNoQuals.group(1)!)}). צרו אותם מלשונית לוח המשחקים.';
+          '(${text(createdNoQuals.group(1)!)}). צרו אותם מלשונית התחרות.';
     }
     final updated = m(
       r'^Competition updated\. The teams changed, so (\d+) new qualification '
@@ -2087,11 +2096,11 @@ class LocaleService extends ChangeNotifier {
     }
     final updatedNoQuals = m(
       r'^Competition updated, but new quals could not be generated \((.*)\)\. '
-      r'Generate them from the Schedule tab\.$',
+      r'Generate them from the Event tab\.$',
     );
     if (updatedNoQuals != null) {
       return 'התחרות עודכנה, אבל לא הצלחנו ליצור קוואלים חדשים '
-          '(${text(updatedNoQuals.group(1)!)}). צרו אותם מלשונית לוח המשחקים.';
+          '(${text(updatedNoQuals.group(1)!)}). צרו אותם מלשונית התחרות.';
     }
     final competitionError =
         m(r'^Could not (create|update|delete) the competition: ([\s\S]*)$');

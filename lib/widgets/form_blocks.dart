@@ -71,8 +71,12 @@ class TextTabs<T> extends StatelessWidget {
   final T selected;
   final ValueChanged<T> onSelected;
 
+  /// For many tabs: each keeps its size, and the row scrolls on a phone.
+  final bool scrolls;
+
   const TextTabs({
     super.key,
+    this.scrolls = false,
     required this.tabs,
     required this.selected,
     required this.onSelected,
@@ -81,52 +85,71 @@ class TextTabs<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = Elysium.mutedOf(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         border: Border(bottom: BorderSide(color: theme.dividerColor)),
       ),
-      child: Row(
-        children: [
-          for (final (value, label) in tabs)
-            Expanded(
-              child: InkWell(
-                onTap: () => onSelected(value),
-                child: Container(
-                  height: 46,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        width: 3,
-                        color: value == selected
-                            ? theme.colorScheme.primary
-                            : Colors.transparent,
-                      ),
-                    ),
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: value == selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        color: value == selected
-                            ? theme.colorScheme.primary
-                            : muted,
-                      ),
-                    ),
+      child: scrolls
+          ? LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: box.maxWidth),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      for (final (value, label) in tabs)
+                        _tab(context, value, label),
+                    ],
                   ),
                 ),
               ),
+            )
+          : Row(
+              children: [
+                for (final (value, label) in tabs)
+                  Expanded(child: _tab(context, value, label)),
+              ],
             ),
-        ],
+    );
+  }
+
+  Widget _tab(BuildContext context, T value, String label) {
+    final theme = Theme.of(context);
+    final muted = Elysium.mutedOf(context);
+    return InkWell(
+      onTap: () => onSelected(value),
+      child: Container(
+        height: 46,
+        alignment: scrolls ? null : Alignment.center,
+        padding: EdgeInsets.symmetric(horizontal: scrolls ? 12 : 6),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              width: 3,
+              color: value == selected
+                  ? theme.colorScheme.primary
+                  : Colors.transparent,
+            ),
+          ),
+        ),
+        child: Center(
+          widthFactor: scrolls ? 1 : null,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight:
+                    value == selected ? FontWeight.w600 : FontWeight.w500,
+                color: value == selected ? theme.colorScheme.primary : muted,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

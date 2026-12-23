@@ -9,7 +9,7 @@ const corsHeaders = {
 // Seasons 2015-2029: a competition can take its teams from any TBA event
 // (V1.5.1), also of an earlier season.
 const allowedPath =
-  /^\/district\/(?:201[5-9]|202\d)isr\/(?:teams|events)\/simple$|^\/events\/(?:201[5-9]|202\d)\/simple$|^\/event\/(?:201[5-9]|202\d)[a-z0-9]+\/(?:(?:teams|matches|matches\/practice)\/simple|rankings)$|^\/team\/frc[1-9]\d*\/simple$/;
+  /^\/district\/(?:201[5-9]|202\d)isr\/(?:teams|events)\/simple$|^\/events\/(?:201[5-9]|202\d)\/simple$|^\/event\/(?:201[5-9]|202\d)[a-z0-9]+\/(?:(?:teams|matches|matches\/practice)\/simple|rankings|alliances)$|^\/team\/frc[1-9]\d*\/simple$/;
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

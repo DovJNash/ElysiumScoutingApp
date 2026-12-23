@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/tba_config.dart';
 import '../models/match_title.dart';
+import '../models/playoffs.dart';
 import 'auth_service.dart';
 import 'offline_bundle.dart';
 import 'ftc_data_service.dart';
@@ -700,6 +701,30 @@ class TbaService {
     } catch (_) {
       return null;
     }
+  }
+
+  /// The playoff alliances as the source lists them (V2.2.5). Empty when it
+  /// has none yet, or cannot say: the app then works them out from the
+  /// playoff matches.
+  Future<List<PlayoffAlliance>> alliancesAtEvent(String eventKey) async {
+    if (_ftcEvent(eventKey)) return _ftcData.alliancesAtEvent(eventKey);
+    try {
+      final result = await _get('/event/$eventKey/alliances');
+      final list = PlayoffAlliance.fromTba(result is List ? result : const []);
+      if (list.isNotEmpty) {
+        await _cache('alliances_$eventKey', [for (final a in list) a.toJson()]);
+        return list;
+      }
+    } catch (_) {}
+    return cachedAlliances(eventKey);
+  }
+
+  Future<List<PlayoffAlliance>> cachedAlliances(String eventKey) async {
+    if (_ftcEvent(eventKey)) return _ftcData.cachedAlliances(eventKey);
+    return [
+      for (final row in await _readCache('alliances_$eventKey'))
+        PlayoffAlliance.fromJson(row),
+    ];
   }
 
   Future<List<TbaTeam>> cachedTeams(String eventKey) async {

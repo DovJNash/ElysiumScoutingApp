@@ -152,6 +152,10 @@ function match(row: Row) {
       station: t.station,
       surrogate: t.surrogate ?? false,
       noShow: t.noShow ?? false,
+      // Playoffs only: Captain, FirstPick or SecondPick (V2.2.5).
+      ...(row.tournamentLevel !== "Quals" && t.allianceRole
+        ? { role: t.allianceRole }
+        : {}),
     })),
   };
 }

@@ -16,7 +16,6 @@ import 'form_blocks.dart';
 import 'team_numbers_view.dart';
 import 'localized_text.dart';
 import 'match13_data_view.dart';
-import 'official_data_view.dart';
 import 'pit_data_view.dart';
 import 'super_forms_view.dart';
 
@@ -40,8 +39,8 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   int _year = CompetitionRepository.seasons.last;
   bool _loadingCompetitions = true;
 
-  /// 0 = scouting data (match / super scouting analytics), 1 = pit scouting
-  /// forms, 2 = official data (the TBA ranking table).
+  /// 0 = match forms, 3 = Super Scouting, 1 = pit forms, 4 = match13. The
+  /// official ranking is in the Event section (V2.2.5).
   int _view = 0;
 
   /// Match forms of: false = this team, true = every team at the event.
@@ -197,7 +196,6 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             (0, 'Scouting'),
             (3, 'Super'),
             (1, 'Pit'),
-            (2, 'Official'),
             (4, 'match13'),
           ],
           selected: _view,
@@ -206,7 +204,6 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
         Expanded(
           child: switch (_view) {
             1 => PitDataView(key: ValueKey(comp.id), competition: comp),
-            2 => OfficialDataView(key: ValueKey(comp.id), competition: comp),
             3 => SuperFormsView(key: ValueKey(comp.id), competition: comp),
             4 => Match13DataView(key: ValueKey(comp.id), competition: comp),
             _ => _scoutingView(comp),

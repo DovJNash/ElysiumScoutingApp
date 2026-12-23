@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart' hide Text;
 
-import '../widgets/assignments_overview.dart';
+import '../widgets/event_section.dart';
 import '../widgets/analytics_dashboard.dart';
 import '../widgets/event_bar.dart';
-import '../widgets/match_schedule_page.dart';
 import '../widgets/role_shell.dart';
 import '../widgets/scout_hub.dart';
 
@@ -35,10 +34,10 @@ class StrategyHomeScreen extends StatelessWidget {
           ShellDestination(
             icon: Icons.calendar_month_outlined,
             selectedIcon: Icons.calendar_month_rounded,
-            label: 'Schedule',
+            label: 'Event',
             builder: (_) => WithCurrentEvent(
               builder: (_, competition) =>
-                  ScheduleSection(competition: competition),
+                  EventSection(competition: competition),
             ),
           ),
         ],

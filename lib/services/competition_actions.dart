@@ -92,7 +92,7 @@ class CompetitionActions {
             'qualification matches';
       } catch (error) {
         notice = 'Competition created, but the quals could not be generated '
-            '(${_errorText(error)}). Generate them from the Schedule tab.';
+            '(${_errorText(error)}). Generate them from the Event tab.';
       }
     }
     CurrentEvent.instance.upsert(competition);
@@ -134,7 +134,7 @@ class CompetitionActions {
         } catch (error) {
           notice = 'Competition updated, but new quals could not be '
               'generated (${_errorText(error)}). Generate them from the '
-              'Schedule tab.';
+              'Event tab.';
         }
       }
     } catch (error) {

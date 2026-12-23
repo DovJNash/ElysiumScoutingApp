@@ -13,9 +13,7 @@ import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
-import 'form_blocks.dart';
 import 'localized_text.dart';
-import 'match_schedule_page.dart';
 import 'shift_grid.dart';
 
 /// One assignment in the overview: who scouts which robot.
@@ -50,39 +48,6 @@ class OverviewRow {
         ),
         team: (m['team_number'] as num?)?.toInt() ?? 0,
         isSuper: m['kind'] == MatchAssignment.superScouting,
-      );
-}
-
-/// The Schedule section: the match schedule, and (V1.5) the assignments
-/// overview of the team.
-class ScheduleSection extends StatefulWidget {
-  final CompetitionInfo competition;
-  const ScheduleSection({super.key, required this.competition});
-
-  @override
-  State<ScheduleSection> createState() => _ScheduleSectionState();
-}
-
-class _ScheduleSectionState extends State<ScheduleSection> {
-  int _view = 0;
-
-  @override
-  Widget build(BuildContext context) => Column(
-        children: [
-          TextTabs<int>(
-            tabs: const [(0, 'Matches'), (1, 'Assignments')],
-            selected: _view,
-            onSelected: (v) => setState(() => _view = v),
-          ),
-          Expanded(
-            child: _view == 0
-                ? MatchSchedulePage(competition: widget.competition)
-                : AssignmentsOverview(
-                    key: ValueKey(widget.competition.id),
-                    competition: widget.competition,
-                  ),
-          ),
-        ],
       );
 }
 

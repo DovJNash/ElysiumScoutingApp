@@ -49,7 +49,7 @@ or by team. Match scouting and Super Scouting work the same way.
 
 **Assignments.** Leaders assign scouts to robots, by hand or automatically. Automatic
 assignment covers every robot and gives each scout shifts of a few matches in a row
-with breaks in between. *Schedule > Assignments* shows everyone in the team who scouts
+with breaks in between. *Event > Assignments* shows everyone in the team who scouts
 which robot in each match, or each person's shifts and breaks. An event's
 coordinators see every team's scouts there, with a filter by team.
 
@@ -66,8 +66,13 @@ coordinators see every team's scouts there, with a filter by team.
 - *Admins* (table `app_admins`, added in the database) approve teams and name
   coordinators. *What is shared* (account menu) explains all of this.
 
-**Schedule.** The event's matches from The Blue Alliance, with live queue times from
-Nexus and match13 predictions.
+**Event (V2.2.5, before: Schedule).** Everything official about the event, for FRC and
+FTC: the matches (with live queue times from Nexus and match13 predictions), the teams,
+the rankings with a choice of sorting, the playoff alliances and bracket, and the
+assignments. A team opens its page: rank, place in the alliance (captain, choice 1,
+choice 2), matches and, for Leaders and Strategy, every form sent about it. The bracket
+is drawn for 8 alliances in FRC and 4 or 6 in FTC (`lib/models/playoffs.dart`); other
+sizes show a list of matches.
 
 **Own competitions.** Leaders can create a competition (practice days, off-season
 events) from a checklist of the Israeli teams, or take the teams of any event on The
@@ -99,11 +104,12 @@ or FTC.
   the app looks it up on FTCScout and signs up with the number anyway.
 - **Roles:** Scouter and Leader. Both need their team's code (`ftc_team_codes`).
 - **Home (V2.1):** the same tabs as FRC. Leader: Data, Scout, Forms, Scout Ratings,
-  Schedule. Scouter: Scout, Schedule, My forms. The tabs built on the forms say
+  Event. Scouter: Scout, Event, My forms. The tabs built on the forms say
   "Coming soon" until the FTC forms (match, pit and Super Scouting) are ready.
-- **Data (V2.2.4):** FRC's tabs. Official shows each team's numbers from FTCScout (OPR
-  and its Autonomous and Teleop parts, the robot's own leave and park averages, its
-  alliance's scores). The other tabs wait for the FTC forms.
+- **Data:** FRC's tabs; they wait for the FTC forms.
+- **Official numbers:** Event > Rankings also sorts by OPR (and its Autonomous and Teleop
+  parts) and by the alliance's average score, from FTCScout. A team's page adds the
+  robot's own leave and park averages.
 - **Logos (V2.2.4):** the logo a Leader uploaded, else the team's logo on FTCScout.
 - **Events and schedule (V2.2):** the Israeli FTC events, their teams, matches
   (playoff alliances too) and rankings (Ranking Score, TB1, TB2, OPR), from
@@ -136,7 +142,7 @@ FTC accounts are in their own tables (`ftc_users`, `ftc_sessions`, `ftc_team_cod
   `supabase_setup.sql`).
 - **Server functions** (`supabase/functions/`) hold the API keys, so they are never in
   the app:
-  - `tba-proxy`: The Blue Alliance (events, teams, schedules, rankings), seasons 2015-2029.
+  - `tba-proxy`: The Blue Alliance (events, teams, schedules, rankings, alliances), seasons 2015-2029.
   - `nexus-proxy`: Nexus (live queue times, pit map and pit addresses). FTC events
     go to ftc.nexus with the `NEXUS_FTC_API_KEY` secret.
   - `ftcscout-proxy`: FTCScout (FTC teams, events, matches and rankings). No key.

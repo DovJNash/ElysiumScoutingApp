@@ -15,7 +15,7 @@ import '../services/auth_service.dart';
 import '../services/current_event.dart';
 import '../services/data_repository.dart';
 import '../services/sync_service.dart';
-import '../widgets/assignments_overview.dart';
+import '../widgets/event_section.dart';
 import '../widgets/form_blocks.dart';
 import '../theme/elysium_theme.dart';
 import '../widgets/entry_detail_dialog.dart';
@@ -26,13 +26,12 @@ import '../widgets/sync_status_badge.dart';
 import '../widgets/tba_refresh_button.dart';
 import '../widgets/team_picker.dart';
 import '../services/locale_service.dart';
-import '../widgets/match_schedule_page.dart';
 import '../widgets/localized_text.dart';
 import '../widgets/app_back.dart';
 import '../widgets/auto_direction_text_field.dart';
 import '../widgets/assigned_match_card.dart';
 import '../widgets/event_bar.dart';
-import '../widgets/match_schedule_page.dart' as schedule;
+import '../widgets/match_schedule_page.dart';
 import '../widgets/my_submissions_sheet.dart' as forms;
 import '../widgets/role_shell.dart';
 import '../widgets/scout_hub.dart';
@@ -2386,10 +2385,10 @@ class ScouterShell extends StatelessWidget {
           ShellDestination(
             icon: Icons.calendar_month_outlined,
             selectedIcon: Icons.calendar_month_rounded,
-            label: 'Schedule',
+            label: 'Event',
             builder: (_) => WithCurrentEvent(
               builder: (_, competition) =>
-                  ScheduleSection(competition: competition),
+                  EventSection(competition: competition),
             ),
           ),
           ShellDestination(

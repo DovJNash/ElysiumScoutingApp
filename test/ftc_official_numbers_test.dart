@@ -10,7 +10,9 @@ import 'package:frc_scouting_app/screens/ftc_home_screen.dart';
 import 'package:frc_scouting_app/services/auth_service.dart';
 import 'package:frc_scouting_app/services/ftc_data_service.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
-import 'package:frc_scouting_app/widgets/ftc_official_numbers_view.dart';
+import 'package:frc_scouting_app/services/tba_service.dart';
+import 'package:frc_scouting_app/models/team_model.dart';
+import 'package:frc_scouting_app/widgets/event_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 18735 and 15637 at the South League Meet of 2026-12-21, as
@@ -111,17 +113,29 @@ void main() {
     expect(FtcTeamNumbers.fromRow(_row(1, 1, -0.6), {})!.adds, 0);
   });
 
-  test('sorting: the best first, unknown last, the official rank by rank', () {
-    final teams = FtcTeamNumbers.fromRows([
-      _row(1, 1, 10, numbers: _season2026(5, 5)),
-      _row(2, 2, 30),
-      _row(3, 3, 20, numbers: _season2026(9, 11)),
-    ], const {});
-    List<int> by(FtcMetric m) =>
-        [for (final t in sortFtcTeams(teams, m)) t.team];
-    expect(by(FtcMetric.points), [2, 3, 1]);
-    expect(by(FtcMetric.auto), [3, 1, 2]);
-    expect(by(FtcMetric.ranking), [1, 2, 3]);
+  Future<EventInfo> load() => EventInfo.load(
+        const CompetitionInfo(id: event, name: 'Meet', teams: []),
+        saved: true,
+      );
+
+  testWidgets('sorting: the best first, unknown last', (tester) async {
+    final info = (await tester.runAsync(load))!;
+    List<int> by(String label) => [
+          for (final TbaRankingRow row in info.sorts
+              .firstWhere((s) => s.label == label)
+              .sorted(info.rankings!.rows))
+            row.teamNumber,
+        ];
+    expect(info.sorts.map((s) => s.label), [
+      'Official rank',
+      'OPR',
+      'Auto OPR',
+      'Teleop OPR',
+      'Average alliance score',
+    ]);
+    expect(by('Official rank'), [18735, 15637, 12016]);
+    expect(by('OPR'), [15637, 18735, 12016]);
+    expect(by('Auto OPR'), [15637, 18735, 12016]);
   });
 
   Future<void> show(WidgetTester tester, {bool hebrew = false}) async {
@@ -129,32 +143,33 @@ void main() {
       await tester.runAsync(
           () => LocaleService.instance.setLocale(const Locale('he')));
     }
+    final info = (await tester.runAsync(load))!;
     tester.view.physicalSize = const Size(375, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
       home: Directionality(
         textDirection: hebrew ? TextDirection.rtl : TextDirection.ltr,
-        child: const Scaffold(body: FtcOfficialNumbersView(eventKey: event)),
+        child: Scaffold(body: EventRankingsView(info: info)),
       ),
     ));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
   }
 
-  testWidgets('the list sorts, searches and opens a team', (tester) async {
+  testWidgets('the rankings sort by OPR and open a team', (tester) async {
     await show(tester);
-    expect(find.text('Official results of 3 teams, from FTCScout.'),
-        findsOneWidget);
-    expect(find.text('OPR'), findsOneWidget, reason: 'the sort');
     double y(String s) => tester.getTopLeft(find.text(s)).dy;
+    expect(y('18735 — RinGoStar'), lessThan(y('15637 — Fata Morgana')));
+    await tester.tap(find.text('Official rank'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OPR').last);
+    await tester.pumpAndSettle();
     expect(y('15637 — Fata Morgana'), lessThan(y('18735 — RinGoStar')));
-
-    await tester.enterText(find.byType(TextField), 'ringo');
-    await tester.pump();
-    expect(find.text('15637 — Fata Morgana'), findsNothing);
+    expect(find.textContaining('Rank 2 · '), findsOneWidget);
     await tester.tap(find.text('18735 — RinGoStar'));
     await tester.pumpAndSettle();
     expect(find.text('What the robot adds to its alliance'), findsOneWidget);
+    expect(find.text('OPR'), findsOneWidget, reason: 'only once');
     expect(find.text('2.5 of 3 points'), findsOneWidget);
     expect(find.text('98'), findsOneWidget);
     expect(find.text('Artifacts in Teleop'), findsNothing);
@@ -163,18 +178,18 @@ void main() {
 
   testWidgets('an old saved copy shows what it has', (tester) async {
     await show(tester);
-    await tester.tap(find.text('12016').last);
+    await tester.tap(find.textContaining('12016').last);
     await tester.pumpAndSettle();
     expect(find.text('OPR'), findsOneWidget);
     expect(find.text('What the robot did itself'), findsNothing);
     expect(find.text('Its alliance\'s scores'), findsNothing);
   });
 
-  testWidgets('no results yet says so', (tester) async {
+  testWidgets('no results yet: nothing to sort', (tester) async {
     FtcOfflineBundle.debugSet({'teams': [], 'event_teams': {}});
-    await show(tester);
-    expect(find.byType(TextField), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    final info = (await tester.runAsync(load))!;
+    expect(info.rankings, isNull);
+    expect(info.sorts, isEmpty);
   });
 
   testWidgets('Hebrew at phone width: all translated, nothing cut',
@@ -184,7 +199,7 @@ void main() {
     void allHebrew() {
       for (final text in tester.widgetList<Text>(find.byType(Text))) {
         final shown = (text.data ?? '')
-            .replaceAll(RegExp('FTCScout|FTC|OPR|RinGoStar|Fata Morgana'), '');
+            .replaceAll(RegExp('FTCScout|FTC|OPR|RP|RinGoStar|Fata Morgana'), '');
         expect(shown, isNot(matches(english)));
       }
       expect(tester.takeException(), isNull);
@@ -197,7 +212,7 @@ void main() {
     allHebrew();
   });
 
-  testWidgets('the Data page has the FRC tabs and opens on Official',
+  testWidgets('the Data page has the FRC tabs, without the official numbers',
       (tester) async {
     SharedPreferences.setMockInitialValues({
       'current_frc_user_v3_${SupabaseConfig.projectRef}': json.encode(
@@ -219,20 +234,19 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
       home: Directionality(
         textDirection: TextDirection.rtl,
-        child: Scaffold(body: FtcDataPage(eventKey: event)),
+        child: Scaffold(body: FtcDataPage()),
       ),
     ));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     final xs = [
-      for (final tab in ['סקאוטינג', 'סופר', 'פיט סקאוטינג', 'רשמי'])
+      for (final tab in ['סקאוטינג', 'סופר', 'פיט סקאוטינג'])
         tester.getCenter(find.text(tab)).dx,
     ];
     expect(xs, [...xs]..sort((a, b) => b.compareTo(a)), reason: 'FRC order');
-    expect(find.text('18735 — RinGoStar'), findsOneWidget);
+    expect(find.text('רשמי'), findsNothing);
 
     await tester.tap(find.text('פיט סקאוטינג'));
     await tester.pumpAndSettle();
-    expect(find.text('18735 — RinGoStar'), findsNothing);
     expect(find.text('טופסי הפיט סקאוטינג שלכם יופיעו כאן.'), findsOneWidget);
     await tester.tap(find.text('סופר'));
     await tester.pumpAndSettle();

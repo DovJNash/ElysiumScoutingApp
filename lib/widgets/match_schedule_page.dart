@@ -90,17 +90,6 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     return null;
   }
 
-  /// "10:05", with the date when it is not today.
-  static String _time(DateTime time) {
-    final t = time.toLocal();
-    final now = DateTime.now();
-    String two(int v) => v.toString().padLeft(2, '0');
-    final clock = '${two(t.hour)}:${two(t.minute)}';
-    return t.year == now.year && t.month == now.month && t.day == now.day
-        ? clock
-        : '${two(t.day)}/${two(t.month)} $clock';
-  }
-
   bool get _isLeader =>
       AuthService.instance.currentUser?.role == UserRole.leader;
 
@@ -546,7 +535,7 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                                   ),
                                   if (startsAt != null)
                                     material.Text(
-                                      _time(startsAt),
+                                      matchClock(startsAt),
                                       textDirection: TextDirection.ltr,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w600,
@@ -558,7 +547,7 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                                     ),
                                   if (match.redScore != null) ...[
                                     const SizedBox(width: 12),
-                                    _Score(
+                                    MatchScore(
                                       red: match.redScore!,
                                       blue: match.blueScore ?? 0,
                                     ),
@@ -627,11 +616,22 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   }
 }
 
+/// "10:05", with the date when it is not today.
+String matchClock(DateTime time) {
+  final t = time.toLocal();
+  final now = DateTime.now();
+  String two(int v) => v.toString().padLeft(2, '0');
+  final clock = '${two(t.hour)}:${two(t.minute)}';
+  return t.year == now.year && t.month == now.month && t.day == now.day
+      ? clock
+      : '${two(t.day)}/${two(t.month)} $clock';
+}
+
 /// Final score, red then blue, each in its alliance color.
-class _Score extends StatelessWidget {
+class MatchScore extends StatelessWidget {
   final int red;
   final int blue;
-  const _Score({required this.red, required this.blue});
+  const MatchScore({super.key, required this.red, required this.blue});
 
   @override
   Widget build(BuildContext context) {

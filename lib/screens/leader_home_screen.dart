@@ -12,7 +12,7 @@ import '../services/analytics_service.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
 import '../services/sync_service.dart';
-import '../widgets/assignments_overview.dart';
+import '../widgets/event_section.dart';
 import '../widgets/form_blocks.dart';
 import '../theme/elysium_theme.dart';
 import '../widgets/analytics_dashboard.dart';
@@ -20,7 +20,6 @@ import '../widgets/scout_hub.dart';
 import '../widgets/role_shell.dart';
 import '../widgets/event_bar.dart';
 import '../widgets/entry_detail_dialog.dart';
-import '../widgets/match_schedule_page.dart';
 
 import '../widgets/localized_text.dart';
 import '../widgets/form_viewer.dart';
@@ -68,10 +67,10 @@ class LeaderHomeScreen extends StatelessWidget {
           ShellDestination(
             icon: Icons.calendar_month_outlined,
             selectedIcon: Icons.calendar_month_rounded,
-            label: 'Schedule',
+            label: 'Event',
             builder: (_) => WithCurrentEvent(
               builder: (_, competition) =>
-                  ScheduleSection(competition: competition),
+                  EventSection(competition: competition),
             ),
           ),
         ],
