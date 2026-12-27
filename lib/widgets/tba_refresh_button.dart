@@ -20,25 +20,31 @@ class _TbaRefreshButtonState extends State<TbaRefreshButton> {
   Future<void> _refresh() async {
     if (_busy) return;
     setState(() => _busy = true);
-    await refreshTbaData(context);
-    if (mounted) setState(() => _busy = false);
+    try {
+      await refreshTbaData(context);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
-  Widget build(BuildContext context) => _busy
-      ? const Padding(
-          padding: EdgeInsets.all(14),
-          child: SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2.5),
-          ),
-        )
-      : IconButton(
-          tooltip: LocaleService.instance.text('Refresh TBA data'),
-          onPressed: _refresh,
-          icon: const Icon(Icons.sync_rounded),
-        );
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: LocaleService.instance,
+        builder: (context, _) => IconButton(
+          tooltip: LocaleService.instance.text('Refresh competition data'),
+          onPressed: _busy ? null : _refresh,
+          icon: _busy
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: Theme.of(context).appBarTheme.foregroundColor,
+                  ),
+                )
+              : const Icon(Icons.refresh_rounded),
+        ),
+      );
 }
 
 /// Downloads the events, teams and matches again (for example to see whether

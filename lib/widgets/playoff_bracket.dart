@@ -7,7 +7,7 @@ import '../services/locale_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'alliance_text.dart';
-import 'match_schedule_page.dart' show matchClock;
+import 'match_list.dart' show matchClock;
 
 /// The double-elimination bracket (V2.2.5), drawn from left to right in
 /// Hebrew too, like every bracket. It scrolls sideways on a phone.
@@ -32,7 +32,8 @@ class PlayoffBracket extends StatelessWidget {
     final t = LocaleService.instance.text;
     final muted = Elysium.mutedOf(context);
     // The final: every match of it, one under the other.
-    final finals = playoffs.finals.isEmpty ? <TbaMatch?>[null] : playoffs.finals;
+    final finals =
+        playoffs.finals.isEmpty ? <TbaMatch?>[null] : playoffs.finals;
     final all = [...shape.slots, shape.last];
     final places = {for (final s in all) s.match: _place(s)};
     final bottom = [
@@ -104,8 +105,9 @@ class PlayoffBracket extends StatelessWidget {
                   child: _MatchBox(
                     playoffs: playoffs,
                     slot: shape.last,
-                    title:
-                        finals.length == 1 ? t('Final') : '${t('Final')} ${i + 1}',
+                    title: finals.length == 1
+                        ? t('Final')
+                        : '${t('Final')} ${i + 1}',
                     match: m,
                   ),
                 ),
@@ -178,8 +180,9 @@ class _MatchBox extends StatelessWidget {
       int? score,
       bool won,
     ) {
-      final alliance =
-          played.isEmpty ? playoffs.comingFrom(from) : playoffs.allianceOf(played);
+      final alliance = played.isEmpty
+          ? playoffs.comingFrom(from)
+          : playoffs.allianceOf(played);
       final teams = played.isNotEmpty ? played : alliance?.teams ?? const [];
       final known = teams.isNotEmpty;
       final waiting = switch (from.$1) {
@@ -195,7 +198,9 @@ class _MatchBox extends StatelessWidget {
             SizedBox(
               width: 16,
               child: material.Text(
-                known && (alliance?.number ?? 0) > 0 ? '${alliance!.number}' : '',
+                known && (alliance?.number ?? 0) > 0
+                    ? '${alliance!.number}'
+                    : '',
                 style: TextStyle(color: muted, fontSize: 12),
               ),
             ),

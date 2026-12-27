@@ -118,34 +118,46 @@ class TextTabs<T> extends StatelessWidget {
   Widget _tab(BuildContext context, T value, String label) {
     final theme = Theme.of(context);
     final muted = Elysium.mutedOf(context);
-    return InkWell(
-      onTap: () => onSelected(value),
-      child: Container(
-        height: 46,
-        alignment: scrolls ? null : Alignment.center,
-        padding: EdgeInsets.symmetric(horizontal: scrolls ? 12 : 6),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              width: 3,
-              color: value == selected
-                  ? theme.colorScheme.primary
-                  : Colors.transparent,
+    return Builder(
+      builder: (context) => InkWell(
+        onTap: () {
+          onSelected(value);
+          // A tab that is partly outside the screen moves into it.
+          if (scrolls) {
+            Scrollable.ensureVisible(
+              context,
+              alignment: 0.5,
+              duration: const Duration(milliseconds: 200),
+            );
+          }
+        },
+        child: Container(
+          height: 46,
+          alignment: scrolls ? null : Alignment.center,
+          padding: EdgeInsets.symmetric(horizontal: scrolls ? 12 : 6),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                width: 3,
+                color: value == selected
+                    ? theme.colorScheme.primary
+                    : Colors.transparent,
+              ),
             ),
           ),
-        ),
-        child: Center(
-          widthFactor: scrolls ? 1 : null,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 14.5,
-                fontWeight:
-                    value == selected ? FontWeight.w600 : FontWeight.w500,
-                color: value == selected ? theme.colorScheme.primary : muted,
+          child: Center(
+            widthFactor: scrolls ? 1 : null,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight:
+                      value == selected ? FontWeight.w600 : FontWeight.w500,
+                  color: value == selected ? theme.colorScheme.primary : muted,
+                ),
               ),
             ),
           ),
@@ -179,4 +191,54 @@ class PracticeSwitch extends StatelessWidget {
           onSelectionChanged: (v) => onChanged(v.first),
         ),
       );
+}
+
+/// A match that is not in the schedule: its number, and whether it is a
+/// practice match. null when the person cancelled.
+Future<({String level, int number})?> askMatchNumber(
+  BuildContext context,
+) async {
+  final controller = TextEditingController();
+  var practice = false;
+  final number = await showDialog<int>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setDialog) => AlertDialog(
+        title: const Text('Match number'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PracticeSwitch(
+              practice: practice,
+              onChanged: (v) => setDialog(() => practice = v),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration:
+                  const InputDecoration(hintMaxLines: 3, hintText: 'e.g. 12'),
+              onSubmitted: (v) => Navigator.of(context).pop(int.tryParse(v)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () =>
+                Navigator.of(context).pop(int.tryParse(controller.text)),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    ),
+  );
+  // The dialog still shows the text while it closes.
+  Future<void>.delayed(const Duration(seconds: 1), controller.dispose);
+  if (number == null || number <= 0) return null;
+  return (level: practice ? 'pm' : 'qm', number: number);
 }

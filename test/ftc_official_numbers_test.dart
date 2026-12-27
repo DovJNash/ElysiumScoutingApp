@@ -1,13 +1,6 @@
-import 'dart:convert';
-
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frc_scouting_app/config/supabase_config.dart';
 import 'package:frc_scouting_app/models/ftc_team_numbers.dart';
-import 'package:frc_scouting_app/models/user_model.dart';
-import 'package:frc_scouting_app/screens/ftc_home_screen.dart';
-import 'package:frc_scouting_app/services/auth_service.dart';
 import 'package:frc_scouting_app/services/ftc_data_service.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
 import 'package:frc_scouting_app/services/tba_service.dart';
@@ -140,8 +133,8 @@ void main() {
 
   Future<void> show(WidgetTester tester, {bool hebrew = false}) async {
     if (hebrew) {
-      await tester.runAsync(
-          () => LocaleService.instance.setLocale(const Locale('he')));
+      await tester
+          .runAsync(() => LocaleService.instance.setLocale(const Locale('he')));
     }
     final info = (await tester.runAsync(load))!;
     tester.view.physicalSize = const Size(375, 2400);
@@ -198,8 +191,8 @@ void main() {
     final english = RegExp(r'[A-Za-z]{3,}');
     void allHebrew() {
       for (final text in tester.widgetList<Text>(find.byType(Text))) {
-        final shown = (text.data ?? '')
-            .replaceAll(RegExp('FTCScout|FTC|OPR|RP|RinGoStar|Fata Morgana'), '');
+        final shown = (text.data ?? '').replaceAll(
+            RegExp('FTCScout|FTC|OPR|RP|RinGoStar|Fata Morgana'), '');
         expect(shown, isNot(matches(english)));
       }
       expect(tester.takeException(), isNull);
@@ -210,47 +203,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2.5 מתוך 3 נקודות'), findsOneWidget);
     allHebrew();
-  });
-
-  testWidgets('the Data page has the FRC tabs, without the official numbers',
-      (tester) async {
-    SharedPreferences.setMockInitialValues({
-      'current_frc_user_v3_${SupabaseConfig.projectRef}': json.encode(
-        const UserModel(
-          id: 'ftc-l',
-          name: 'Noa',
-          role: UserRole.leader,
-          teamNumber: 18735,
-          program: Program.ftc,
-        ).toMap(),
-      ),
-    });
-    await AuthService.instance.restoreSession();
-    await tester.runAsync(
-        () => LocaleService.instance.setLocale(const Locale('he')));
-    tester.view.physicalSize = const Size(375, 1600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(const MaterialApp(
-      home: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Scaffold(body: FtcDataPage()),
-      ),
-    ));
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
-    final xs = [
-      for (final tab in ['סקאוטינג', 'סופר', 'פיט סקאוטינג'])
-        tester.getCenter(find.text(tab)).dx,
-    ];
-    expect(xs, [...xs]..sort((a, b) => b.compareTo(a)), reason: 'FRC order');
-    expect(find.text('רשמי'), findsNothing);
-
-    await tester.tap(find.text('פיט סקאוטינג'));
-    await tester.pumpAndSettle();
-    expect(find.text('טופסי הפיט סקאוטינג שלכם יופיעו כאן.'), findsOneWidget);
-    await tester.tap(find.text('סופר'));
-    await tester.pumpAndSettle();
-    expect(find.text('טופסי הסופר סקאוטינג שלכם יופיעו כאן.'), findsOneWidget);
-    expect(tester.takeException(), isNull);
   });
 }

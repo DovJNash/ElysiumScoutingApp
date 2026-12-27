@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
-import 'package:flutter/material.dart' as material show Text;
 
-import '../models/match_title.dart';
 import '../models/team_model.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';

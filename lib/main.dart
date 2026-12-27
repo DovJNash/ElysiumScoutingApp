@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/supabase_config.dart';
@@ -13,6 +14,8 @@ import 'screens/strategy_home_screen.dart';
 import 'services/auth_service.dart';
 import 'services/current_event.dart';
 import 'services/data_repository.dart';
+import 'services/form_drafts.dart';
+import 'services/form_library.dart';
 import 'services/local_db_service.dart';
 import 'services/network_gate.dart';
 import 'services/sync_service.dart';
@@ -28,7 +31,14 @@ import 'widgets/localized_text.dart';
 import 'widgets/pit_alert_overlay.dart';
 import 'widgets/quick_sign_in_offer.dart';
 
-Future<void> main() async {
+Future<void> main() => startApp();
+
+/// The test app with pretend data (lib/demo/main.dart) gives a [client] of its
+/// own, and signs its pretend person in with [signIn].
+Future<void> startApp({
+  http.Client? client,
+  Future<void> Function()? signIn,
+}) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
@@ -37,7 +47,7 @@ Future<void> main() async {
     await Supabase.initialize(
       url: SupabaseConfig.url,
       publishableKey: SupabaseConfig.publishableKey,
-      httpClient: OfflineAwareClient(),
+      httpClient: OfflineAwareClient(client),
     );
     await LocalDbService.instance.initialize();
   } catch (e) {
@@ -59,7 +69,11 @@ Future<void> main() async {
   await step(LocaleService.instance.initialize);
   await step(AppSettingsService.instance.initialize);
   await step(AuthService.instance.restoreSession);
+  if (signIn != null) await step(signIn);
   await step(AuthService.instance.startGoogleListener);
+  // V2.3: the form files, and forms that were started and not sent.
+  await step(FormLibrary.instance.initialize);
+  await step(FormDrafts.instance.initialize);
   await step(DataRepository.instance.start);
   await step(SyncService.instance.initialize);
   await step(PitScoutingService.instance.initialize);

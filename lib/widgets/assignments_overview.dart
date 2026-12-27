@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart' hide Text;
@@ -5,16 +6,23 @@ import 'package:flutter/material.dart' as material show Text;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../models/match_title.dart';
 import '../models/team_model.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
+import '../services/event_now.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
+import 'alliance_text.dart';
 import 'localized_text.dart';
+import 'match_list.dart';
+import 'save_picture_button.dart';
 import 'shift_grid.dart';
+import 'shift_pictures.dart';
+import 'shrink_text.dart';
+import 'sort_table.dart' show tableWidth;
+import 'while_shown.dart';
 
 /// One assignment in the overview: who scouts which robot.
 class OverviewRow {
@@ -52,7 +60,8 @@ class OverviewRow {
 }
 
 /// Who of the team does what in every match of the event (V1.5): by match
-/// (each robot and who scouts it) or by person (shifts and breaks).
+/// (each robot and who scouts it) or by person (shifts and breaks). In FRC
+/// red and blue stand side by side, from the next match on (V2.3).
 class AssignmentsOverview extends StatefulWidget {
   final CompetitionInfo competition;
   const AssignmentsOverview({super.key, required this.competition});
@@ -61,7 +70,10 @@ class AssignmentsOverview extends StatefulWidget {
   State<AssignmentsOverview> createState() => _AssignmentsOverviewState();
 }
 
-class _AssignmentsOverviewState extends State<AssignmentsOverview> {
+class _AssignmentsOverviewState extends State<AssignmentsOverview>
+    with WhileShown {
+  /// FTC keeps the list of V2.2.5.
+  final _folds = MatchFolds();
   bool _byPerson = false;
   bool _loading = true;
   String? _error;
@@ -94,13 +106,31 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview> {
 
   /// A scout's name, with their team when the overview shows several teams.
   String _name(OverviewRow r) => _manyTeams && r.scoutTeam != _ownTeam
-      ? '${r.personName} · ⁦${r.scoutTeam}⁩'
+      ? '${r.personName} · \u2066${r.scoutTeam}\u2069'
       : r.personName;
+
+  String _nameAndKind(OverviewRow r) => r.isSuper
+      ? '${_name(r)} (${LocaleService.instance.text('Super')})'
+      : _name(r);
+
+  bool get _isLeader =>
+      AuthService.instance.currentUser?.role == UserRole.leader;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  /// The live times, only while the list is on screen.
+  @override
+  void onShown() {
+    EventMatches.instance.watch();
+  }
+
+  @override
+  void onHidden() {
+    EventMatches.instance.unwatch();
   }
 
   Future<void> _load() async {
@@ -109,6 +139,8 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview> {
       _error = null;
     });
     final id = widget.competition.id;
+    // It knows which matches were played.
+    unawaited(EventMatches.instance.open(id));
     final matches = (await TbaService.instance
             .matchesAtEvent(id)
             .catchError((_) => TbaService.instance.cachedMatches(id)))
@@ -246,60 +278,104 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview> {
     final keys = {for (final r in rows) r.matchKey};
     // Only matches somebody works.
     final matches = _matches.where((m) => keys.contains(_key(m))).toList();
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: false, label: Text('By match')),
-              ButtonSegment(value: true, label: Text('By person')),
-            ],
-            selected: {_byPerson},
-            onSelectionChanged: (v) => setState(() => _byPerson = v.first),
-          ),
-          if (_manyTeams) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                for (final team in [0, ..._scoutTeams])
-                  ChoiceChip(
-                    label: team == 0
-                        ? const Text('All teams')
-                        : material.Text('$team'),
-                    selected: _teamFilter == team,
-                    onSelected: (_) => setState(() => _teamFilter = team),
-                  ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 12),
-          if (_saved)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                'No internet: showing the copy saved on this device.',
-                style: TextStyle(color: Elysium.mutedOf(context)),
-              ),
-            ),
-          if (matches.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 24),
-              child: Text(
-                'Nobody is assigned at this event yet.',
-                textAlign: TextAlign.center,
-              ),
-            )
-          else if (_byPerson)
-            _personView(matches, rows)
-          else
-            for (final match in matches) _matchCard(context, match),
+    final top = [
+      SegmentedButton<bool>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: false, label: Text('By match')),
+          ButtonSegment(value: true, label: Text('By person')),
         ],
+        selected: {_byPerson},
+        onSelectionChanged: (v) => setState(() => _byPerson = v.first),
       ),
+      if (_manyTeams) ...[
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final team in [0, ..._scoutTeams])
+              ChoiceChip(
+                label: team == 0
+                    ? const Text('All teams')
+                    : material.Text('$team'),
+                selected: _teamFilter == team,
+                onSelected: (_) => setState(() => _teamFilter = team),
+              ),
+          ],
+        ),
+      ],
+      if (!_byPerson && matches.isNotEmpty && _isLeader)
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: SavePictureButton(
+            name: 'Elysium shifts ${widget.competition.id}',
+            table: () => assignmentsPicture(
+              competition: widget.competition,
+              matches: matches,
+              scouts: (match, robot) => [
+                for (final r in _rowsOf(match))
+                  if (r.team == robot) (name: _name(r), isSuper: r.isSuper),
+              ],
+              others: (match) => _others(match, _rowsOf(match)),
+            ),
+          ),
+        )
+      else
+        const SizedBox(height: 12),
+      if (_saved)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+            'No internet: showing the copy saved on this device.',
+            style: TextStyle(color: Elysium.mutedOf(context)),
+          ),
+        ),
+    ];
+    Widget list(List<Widget> children) => RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [...top, ...children],
+          ),
+        );
+    if (matches.isEmpty) {
+      return list(const [
+        Padding(
+          padding: EdgeInsets.only(top: 24),
+          child: Text(
+            'Nobody is assigned at this event yet.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ]);
+    }
+    if (_byPerson) return list([_personView(matches, rows)]);
+    return ListenableBuilder(
+      listenable: EventMatches.instance,
+      builder: (context, _) => LayoutBuilder(builder: (context, box) {
+        final groups = MatchGroups.of(matches);
+        if (box.maxWidth >= tableWidth) {
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: top,
+              ),
+            ),
+            Expanded(child: _table(matches, groups.next)),
+          ]);
+        }
+        return list(foldedMatches(
+          groups,
+          folds: _folds,
+          onFold: () => setState(() {}),
+          row: (match) =>
+              _sidesCard(match, next: identical(match, groups.next)),
+          inset: 0,
+        ));
+      }),
     );
   }
 
@@ -335,81 +411,168 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview> {
     ];
     return ElysiumCard(
       padding: const EdgeInsets.all(14),
-      child: ShiftGrid(matches: matches, members: members, cells: cells),
+      child: ShiftGrid(
+        matches: matches,
+        members: members,
+        cells: cells,
+        breaksAction: _isLeader
+            ? SavePictureButton(
+                name: 'Elysium breaks ${widget.competition.id}',
+                table: () => breaksPicture(
+                  competition: widget.competition,
+                  matches: matches,
+                  members: members,
+                  cells: cells,
+                ),
+              )
+            : null,
+      ),
     );
   }
 
-  Widget _matchCard(BuildContext context, TbaMatch match) {
+  List<OverviewRow> _rowsOf(TbaMatch match) {
     final key = _key(match);
-    final rows = _shown.where((r) => r.matchKey == key).toList();
-    final me = AuthService.instance.currentUser?.id;
-    final muted = Elysium.mutedOf(context);
-    Widget robot(int team, Color color) {
-      final scouts = rows.where((r) => r.team == team).toList();
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(width: 4, height: 20, color: color),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 52,
-              child: material.Text(
-                team > 0 ? '$team' : '\u2013',
-                textDirection: TextDirection.ltr,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-            Expanded(
-              child: scouts.isEmpty
-                  ? Text('Nobody', style: TextStyle(color: muted))
-                  : material.Text(
-                      [
-                        for (final s in scouts)
-                          s.isSuper
-                              ? '${_name(s)} (${LocaleService.instance.text('Super Scouting')})'
-                              : _name(s),
-                      ].join(', '),
-                      style: TextStyle(
-                        fontWeight: scouts.any((s) => s.personId == me)
-                            ? FontWeight.w700
-                            : FontWeight.w400,
-                      ),
-                    ),
-            ),
-          ],
-        ),
+    return [
+      for (final r in _shown)
+        if (r.matchKey == key) r,
+    ];
+  }
+
+  /// Assignments for a robot that is not (or no longer) in this match, or
+  /// Super Scouting without a set robot (0).
+  static Set<int> _others(TbaMatch match, List<OverviewRow> rows) => {
+        for (final r in rows)
+          if (!match.redTeams.contains(r.team) &&
+              !match.blueTeams.contains(r.team))
+            r.team,
+      };
+
+  static DateTime? _startOf(TbaMatch match) => EventMatches.instance
+      .startOf(match.matchLevel, match.setNumber, match.matchNumber);
+
+  /// Who scouts [robot], by name.
+  Widget _scouts(List<OverviewRow> rows, int robot, {bool oneLine = false}) {
+    final scouts = rows.where((r) => r.team == robot);
+    final size = oneLine ? 13.0 : 15.0;
+    if (scouts.isEmpty) {
+      return Text(
+        'Nobody',
+        style: TextStyle(fontSize: size, color: Elysium.mutedOf(context)),
       );
     }
+    final me = AuthService.instance.currentUser?.id;
+    final names = material.Text(
+      [
+        for (final s in scouts) _nameAndKind(s),
+      ].join(', '),
+      maxLines: oneLine ? 1 : 3,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: size,
+        fontWeight: scouts.any((s) => s.personId == me)
+            ? FontWeight.w700
+            : FontWeight.w400,
+      ),
+    );
+    return oneLine ? names : ShrinkText(by: 1.2, child: names);
+  }
 
+  /// A match on a phone: red on one side, blue on the other.
+  Widget _sidesCard(TbaMatch match, {required bool next}) {
+    final rows = _rowsOf(match);
+    final start = _startOf(match);
+    Widget robot(int team) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 52,
+                child: material.Text(
+                  team > 0 ? '\u2066$team\u2069' : '\u2013',
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+              Expanded(child: _scouts(rows, team)),
+            ],
+          ),
+        );
+    Widget side(List<int> teams, bool red) => Expanded(
+          child: Container(
+            decoration: BoxDecoration(
+              border: BorderDirectional(
+                start: BorderSide(color: allianceColor(context, red), width: 4),
+              ),
+            ),
+            padding: const EdgeInsetsDirectional.only(start: 8),
+            child: Column(children: [for (final team in teams) robot(team)]),
+          ),
+        );
     return ElysiumCard(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            fullMatchTitle(
-                match.matchLevel, match.setNumber, match.matchNumber),
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-          ),
+          Row(children: [
+            Expanded(
+              child: Text(
+                match.title,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+              ),
+            ),
+            if (start != null) MatchTime(start, next: next),
+          ]),
           const SizedBox(height: 6),
-          for (final team in match.redTeams)
-            robot(team, const Color(0xFFD32F2F)),
-          for (final team in match.blueTeams)
-            robot(team, const Color(0xFF1565C0)),
-          // Assignments for a robot that is not (or no longer) in this match,
-          // or Super Scouting without a set robot.
-          for (final team in {
-            for (final r in rows)
-              if (!match.redTeams.contains(r.team) &&
-                  !match.blueTeams.contains(r.team))
-                r.team,
-          })
-            robot(team, muted),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              side(match.redTeams, true),
+              const SizedBox(width: 10),
+              side(match.blueTeams, false),
+            ],
+          ),
+          for (final team in _others(match, rows)) robot(team),
         ],
       ),
     );
   }
+
+  /// The whole day in one table on a laptop.
+  Widget _table(List<TbaMatch> matches, TbaMatch? next) => MatchTable(
+        matches: matches,
+        next: next,
+        above: 0,
+        rowHeight: 56,
+        start: _startOf,
+        robot: (match, team, red) => Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            RobotNumber(team, red: red, weight: FontWeight.w600),
+            _scouts(_rowsOf(match), team, oneLine: true),
+          ],
+        ),
+        more: [
+          if (matches.any((match) => _others(match, _rowsOf(match)).isNotEmpty))
+            (
+              label: 'More',
+              width: 150,
+              cell: (match) {
+                final rows = _rowsOf(match);
+                return Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final team in _others(match, rows).take(2))
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (team > 0) material.Text('\u2066$team\u2069 '),
+                        Flexible(child: _scouts(rows, team, oneLine: true)),
+                      ]),
+                  ],
+                );
+              },
+            ),
+        ],
+      );
 }

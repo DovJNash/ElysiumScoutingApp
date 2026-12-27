@@ -90,12 +90,22 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Elysium 1937" "\0"
+#ifdef ELYSIUM_TEST_APP
+            VALUE "FileDescription", "Elysium 1937 Scouting App TEST" "\0"
+#else
             VALUE "FileDescription", "Elysium 1937 Scouting App" "\0"
+#endif
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "elysium_scouting_app" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Elysium 1937. All rights reserved." "\0"
             VALUE "OriginalFilename", "elysium_scouting_app.exe" "\0"
+#ifdef ELYSIUM_TEST_APP
+            // Windows keeps the data of an app in a folder with this name, so
+            // the test app never shares it with the real one.
+            VALUE "ProductName", "Elysium 1937 Scouting App TEST" "\0"
+#else
             VALUE "ProductName", "Elysium 1937 Scouting App" "\0"
+#endif
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

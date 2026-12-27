@@ -5,6 +5,8 @@ import 'package:flutter/material.dart' as m show Text;
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/filled_form.dart';
+import '../models/form_file.dart';
 import '../models/scouting_entry.dart';
 import '../models/user_model.dart';
 import '../models/scouting_form_config.dart';
@@ -14,6 +16,9 @@ import '../services/app_navigation.dart';
 import '../services/auth_service.dart';
 import '../services/current_event.dart';
 import '../services/data_repository.dart';
+import '../services/event_now.dart';
+import '../services/form_drafts.dart';
+import '../services/form_library.dart';
 import '../services/sync_service.dart';
 import '../widgets/event_section.dart';
 import '../widgets/form_blocks.dart';
@@ -31,13 +36,18 @@ import '../widgets/app_back.dart';
 import '../widgets/auto_direction_text_field.dart';
 import '../widgets/assigned_match_card.dart';
 import '../widgets/event_bar.dart';
+import '../widgets/match_form.dart';
 import '../widgets/match_schedule_page.dart';
 import '../widgets/my_submissions_sheet.dart' as forms;
+import '../widgets/role_home.dart';
 import '../widgets/role_shell.dart';
 import '../widgets/scout_hub.dart';
 import '../widgets/scout_match_picker.dart';
 import '../widgets/start_position_picker.dart';
+import '../widgets/step_frame.dart';
+import '../widgets/step_question.dart';
 import '../widgets/profile_page.dart';
+import '../widgets/question_form.dart';
 import '../services/match_assignment_service.dart';
 import '../services/match_clock.dart';
 import '../services/form_settings_service.dart';
@@ -60,12 +70,17 @@ class ScouterHomeScreen extends StatefulWidget {
   final ScoutingEntry? review;
   final bool canEdit;
 
+  /// Trying out the team's own questions in the form editor (V3): nothing is
+  /// saved or sent.
+  final FormFile? preview;
+
   const ScouterHomeScreen({
     super.key,
     this.embedded = false,
     this.competition,
     this.review,
     this.canEdit = false,
+    this.preview,
   });
 
   /// Opens [entry] in the match form layout.
@@ -110,15 +125,25 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           ? ScoutPickMode.byTeam
           : ScoutPickMode.byMatch;
 
-  /// Assigned / By match / By team, above the lists.
-  Widget _modeSwitch() => ScoutModeSwitch(
-        mode: _pickMode,
-        onChanged: (mode) => setState(() {
-          _selfPick = mode != ScoutPickMode.assigned;
-          _byTeam = mode == ScoutPickMode.byTeam;
-          _modeSet = true;
-          _manualEntry = false;
-        }),
+  /// Unfinished forms, and Assigned / By match / By team, above the lists.
+  Widget _modeSwitch() => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          UnfinishedForms(
+            kind: FormKind.match,
+            competition: _competition!,
+            onContinue: _continueDraft,
+          ),
+          ScoutModeSwitch(
+            mode: _pickMode,
+            onChanged: (mode) => setState(() {
+              _selfPick = mode != ScoutPickMode.assigned;
+              _byTeam = mode == ScoutPickMode.byTeam;
+              _modeSet = true;
+              _manualEntry = false;
+            }),
+          ),
+        ],
       );
 
   /// Whether [_selfPick] was set from the role and assignments yet (the
@@ -177,6 +202,20 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
 
   bool _submitting = false;
 
+  /// The questions of another game than FRC 2026 (V3: FTC, and the seasons to
+  /// come). Null: the FRC form of 2026, on the pages below.
+  TeamForm? _formFile;
+
+  /// The unfinished form of this match and robot.
+  FormDraft? _draft;
+
+  /// The team's own questions in the FRC form of 2026, and their answers.
+  FormFile? _own;
+  FormAnswers _ownAnswers = FormAnswers();
+
+  /// What was saved of the open form last ([_keepDraft]).
+  String _kept = '';
+
   /// Review of a submitted form ([ScouterHomeScreen.review]).
   bool get _reviewing => widget.review != null;
 
@@ -201,11 +240,21 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     );
     _selfPick = true;
     _robotShowed = e.robotShowed;
+    if (e.form.extraRef.isNotEmpty) {
+      _own = FormLibrary.instance.byRef(e.form.extraRef);
+      _ownAnswers = e.form.read().copy();
+    }
     final notes = e.notes.trim();
     _notesController.text = notes == 'Robot did not show up.' ? '' : notes;
     // Forms from before V1.4.7 open in the one-step Teleop layout too.
     final v4 = e.v4?.asCombined();
-    if (v4 != null) {
+    if (v4 != null) _loadV4(v4);
+    _step = 0;
+    _maxStep = _lastStep;
+  }
+
+  void _loadV4(ScoutingV4Data v4) {
+    {
       _startZone = v4.startZone;
       _auto = v4.auto;
       _legacyTeleop = !v4.combinedTeleop;
@@ -225,8 +274,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       ];
       _endgame = v4.endgame;
     }
-    _step = 0;
-    _maxStep = _lastStep;
   }
 
   /// Leader: saves the corrected form (it keeps its scouter).
@@ -342,11 +389,13 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       _clockStart = DateTime.now();
       _clockStep = MatchClock.firstStep;
     });
-    _clockTicker =
-        Timer.periodic(const Duration(milliseconds: 250), (_) => _onClock());
+    _runClock();
     // The match has started: go to Autonomous (if Pre-match is complete).
     if (_step == 0) _next();
   }
+
+  void _runClock() => _clockTicker =
+      Timer.periodic(const Duration(milliseconds: 250), (_) => _onClock());
 
   void _stopClock() {
     _clockTicker?.cancel();
@@ -383,16 +432,46 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       _loadReview(review);
       return;
     }
+    if (widget.preview case final own?) {
+      _competition = const CompetitionInfo(id: 'preview', name: '', teams: []);
+      _team =
+          TeamInfo.unlisted(AuthService.instance.currentUser?.teamNumber ?? 0);
+      _selectedAssignment = MatchAssignment(
+        competitionId: 'preview',
+        matchLevel: 'qm',
+        setNumber: 1,
+        matchNumber: 1,
+        teamNumber: _team!.number,
+      );
+      _own = own;
+      return;
+    }
+    _notesController.addListener(_keepDraft);
     _competition = widget.competition;
     AppNavigation.homeRequests.addListener(_onHomeRequested);
     AppNavigation.scoutRequest.addListener(_onScoutRequest);
+    AppNavigation.pickMatchRequest.addListener(_onPickRequest);
     FormSettingsService.instance.addListener(_onFormSettings);
     FormSettingsService.instance.load();
     TbaService.instance.refreshTick.addListener(_onTbaRefreshed);
     _loadCompetitions();
     _nexusTicker =
         Timer.periodic(const Duration(seconds: 1), (_) => _onNexusTick());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onScoutRequest());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onScoutRequest();
+      _onPickRequest();
+    });
+  }
+
+  /// "Choose a match myself" on the home screen (V2.3).
+  void _onPickRequest() {
+    if (!mounted || !AppNavigation.pickMatchRequest.value) return;
+    AppNavigation.pickMatchRequest.value = false;
+    if (_team != null) return;
+    setState(() {
+      _modeSet = true;
+      _selfPick = true;
+    });
   }
 
   void _onFormSettings() {
@@ -447,7 +526,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   Future<void> _onHomeRequested() async {
     // Only the section on screen answers a second tap on its tab.
     if (!mounted || !TickerMode.getNotifier(context).value) return;
-    if (_team != null) {
+    if (_team != null && _formFile == null) {
       final leave = await confirmDialog(
         context,
         title: 'Leave this form?',
@@ -549,6 +628,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   void dispose() {
     AppNavigation.homeRequests.removeListener(_onHomeRequested);
     AppNavigation.scoutRequest.removeListener(_onScoutRequest);
+    AppNavigation.pickMatchRequest.removeListener(_onPickRequest);
     FormSettingsService.instance.removeListener(_onFormSettings);
     TbaService.instance.refreshTick.removeListener(_onTbaRefreshed);
     _matchController.dispose();
@@ -577,6 +657,198 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     _activePhases = _newActivePhases();
     _inactivePhases = _newInactivePhases();
     _endgame = EndgameV4();
+    _openFormFile();
+  }
+
+  /// The questions for the chosen match and robot, and what was already
+  /// filled in for them.
+  void _openFormFile() {
+    _formFile = null;
+    _draft = null;
+    _own = null;
+    _ownAnswers = FormAnswers();
+    _kept = '';
+    final event = _competition, team = _team, number = _matchNum;
+    if (event == null || team == null || number == null) return;
+    final library = FormLibrary.instance;
+    final draft = _draft = FormDrafts.instance[FormDraft.keyOf(
+      FormKind.match,
+      event.id,
+      _matchLevel,
+      _matchSet,
+      number,
+      team.number,
+    )];
+    final form = (draft == null
+            ? null
+            : library.formOfDraft(draft.formRef, draft.extraRef)) ??
+        library.formFor(FormKind.match, event.id);
+    if (form == null || !isFrc2026Match(form.shared)) {
+      _formFile = form;
+      return;
+    }
+    _own = form.extra;
+    if (draft != null) _loadDraft(draft);
+  }
+
+  /// Goes on with an unfinished FRC form.
+  void _loadDraft(FormDraft draft) {
+    final raw = '${draft.timer['v4'] ?? ''}';
+    final v4 = ScoutingV4Data.tryDecode(raw);
+    if (v4 != null) _loadV4(v4);
+    _kept = raw;
+    _ownAnswers = draft.answers.copy();
+    _robotShowed = draft.robotShowed;
+    _notesController.text = '${draft.timer['notes'] ?? ''}';
+    _step = (int.tryParse(draft.page) ?? 0).clamp(0, _lastStep);
+    _maxStep = _step;
+    _startedAt = DateTime.now().subtract(Duration(seconds: draft.seconds));
+    final started = DateTime.tryParse('${draft.timer['startedAt']}');
+    if (started != null &&
+        !MatchClock.isOver(DateTime.now().difference(started))) {
+      _clockStart = started;
+      _clockStep = MatchClock.stepAt(_clockElapsed);
+      _runClock();
+    } else if (_step > 0) {
+      // The match is over by now: do not start the clock again.
+      _clockStoppedByUser = true;
+    }
+  }
+
+  /// Saves the open form on the device after every change, so a call, a
+  /// closed app or an empty battery lose nothing.
+  void _keepDraft() {
+    final team = _team, event = _competition, number = _matchNum;
+    if (!mounted ||
+        _reviewing ||
+        widget.preview != null ||
+        _submitting ||
+        _formFile != null ||
+        team == null ||
+        event == null ||
+        number == null ||
+        !_formTouched) {
+      return;
+    }
+    final v4 = _buildV4().encode();
+    final notes = _notesController.text;
+    final now = [
+      v4,
+      notes,
+      _step,
+      _robotShowed,
+      _clockStart,
+      _own?.ref ?? '',
+      _ownAnswers.encode()
+    ].join('|');
+    if (now == _kept) return;
+    _kept = now;
+    FormDrafts.instance.save(FormDraft(
+      kind: FormKind.match,
+      competition: event.id,
+      level: _matchLevel,
+      set: _matchSet,
+      number: number,
+      team: team.number,
+      formRef:
+          FormLibrary.instance.formFor(FormKind.match, event.id)?.shared.ref ??
+              '',
+      extraRef: _own?.ref ?? '',
+      answers: _ownAnswers.copy(),
+      robotShowed: _robotShowed,
+      page: '$_step',
+      timer: {
+        'v4': v4,
+        if (notes.isNotEmpty) 'notes': notes,
+        if (_clockStart case final at?) 'startedAt': at.toIso8601String(),
+      },
+      seconds: _startedAt == null
+          ? 0
+          : DateTime.now().difference(_startedAt!).inSeconds,
+    ));
+  }
+
+  String get _draftKey => FormDraft.keyOf(FormKind.match, _competition!.id,
+      _matchLevel, _matchSet, _matchNum!, _team!.number);
+
+  /// The team's own questions of this step ([MatchForm]'s steps).
+  List<Widget> _ownQuestions() {
+    final own = _own;
+    if (own == null) return const [];
+    final form = TeamForm(own, null, own.questions);
+    final step = _step == 0 || _step == 1
+        ? _step
+        : _step == _lastStep
+            ? 3
+            : 2;
+    return [
+      for (final (q, part) in questionsOfStep(form, _ownAnswers, step)) ...[
+        const SizedBox(height: 18),
+        StepQuestion(
+          key: ValueKey('own-${q.key}|$part'),
+          question: q,
+          answers: _ownAnswers,
+          period: part,
+          red: _red,
+          team: _team?.number ?? 0,
+          onChanged: () => setState(() {}),
+        ),
+      ],
+    ];
+  }
+
+  /// The answers to them, as they are sent.
+  FilledForm _filledOwn() {
+    final own = _own;
+    if (own == null || !_robotShowed) return FilledForm.none;
+    final form = TeamForm(own, null, own.questions);
+    final answers = _ownAnswers.copy();
+    countUntouchedAsZero(form, answers);
+    return FilledForm(
+      extraRef: own.ref,
+      extraAnswers: form.fill(answers).answers,
+    );
+  }
+
+  /// A robot in a match that was not chosen from the schedule.
+  void _openMatch(String level, int set, int number, TeamInfo team) =>
+      setState(() {
+        _selectedAssignment = MatchAssignment(
+          competitionId: _competition!.id,
+          matchLevel: level,
+          setNumber: set,
+          matchNumber: number,
+          teamNumber: team.number,
+        );
+        _pickedMatch = null;
+        _team = team;
+        _resetForm();
+      });
+
+  void _continueDraft(FormDraft draft) => _openMatch(
+        draft.level,
+        draft.set,
+        draft.number,
+        _competition!.teams.where((t) => t.number == draft.team).firstOrNull ??
+            TeamInfo.unlisted(draft.team),
+      );
+
+  /// The alliance of the robot, when the match is in the schedule.
+  /// The picked match with its robots. An assignment has only the robot to
+  /// scout, so its match comes from the schedule.
+  TbaMatch? get _match {
+    final number = _matchNum, schedule = EventMatches.instance;
+    return _pickedMatch ??
+        (number == null || schedule.event != _competition?.id
+            ? null
+            : schedule.find(_matchLevel, _matchSet, number));
+  }
+
+  bool? get _red {
+    final team = _team?.number, match = _match;
+    if (match == null || team == null) return null;
+    if (match.redTeams.contains(team)) return true;
+    return match.blueTeams.contains(team) ? false : null;
   }
 
   /// The steps of the form, one per game period, in the order they happen.
@@ -610,7 +882,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       _maxStep > 0 ||
       _startZone.isNotEmpty ||
       !_robotShowed ||
-      _notesController.text.isNotEmpty;
+      _notesController.text.isNotEmpty ||
+      _ownAnswers.values.isNotEmpty;
 
   /// Android back button / swipe: go up one level instead of closing the app.
   Future<void> _goBack() async {
@@ -631,7 +904,12 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       Navigator.of(context).pop();
       return;
     }
-    if (_team != null && _step == 0 && _formTouched) {
+    if (widget.preview != null && _step == 0) {
+      Navigator.of(context).pop();
+      return;
+    }
+    // With a match it stays as an unfinished form.
+    if (_team != null && _step == 0 && _formTouched && _matchNum == null) {
       final leave = await confirmDialog(
         context,
         title: 'Leave this form?',
@@ -687,7 +965,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     }
     return true;
   }
-
 
   /// Step bar: jump to a step already reached.
   void _jumpTo(int step) {
@@ -847,6 +1124,13 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
 
   Future<void> _submit() async {
     if (_submitting) return;
+    if (widget.preview != null) {
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('This was only a preview. Nothing was sent.'),
+      ));
+      return;
+    }
     final matchNum = _matchNum;
     if (matchNum == null || matchNum <= 0) {
       setState(() => _step = 0);
@@ -910,6 +1194,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       return;
     }
 
+    unawaited(FormDrafts.instance.remove(_draftKey));
     if (!mounted) return;
     setState(() {
       _submitting = false;
@@ -975,6 +1260,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       driverSkill: v4?.driverSkillOutOf10 ?? 0,
       notes: showed ? _notesController.text.trim() : 'Robot did not show up.',
       v4Data: v4?.encode() ?? '',
+      form: _filledOwn(),
       durationSeconds: duration,
       createdAt: createdAt,
       isSynced: !_reviewing ? false : true,
@@ -1013,6 +1299,21 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
               Expanded(child: _wizard()),
             ],
           ),
+        ),
+      );
+    }
+    if (widget.preview != null) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _goBack();
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            leading: CloseButton(onPressed: () => Navigator.of(context).pop()),
+            title: const Text('Preview'),
+          ),
+          body: _wizard(),
         ),
       );
     }
@@ -1155,15 +1456,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
                   : _manualEntry
                       ? TeamPicker(
                           competition: _competition!,
-                          accent: Elysium.primary,
+                          accent: Elysium.primaryNow,
                           onBack: () => setState(() => _manualEntry = false),
                           backLabel: 'Matches',
-                          onSelected: (t) => setState(() {
-                            _team = t;
-                            _selectedAssignment = null;
-                            _pickedMatch = null;
-                            _resetForm();
-                          }),
+                          onSelected: _pickManually,
                         )
                       : ScoutMatchPicker(
                           competition: _competition!,
@@ -1186,7 +1482,55 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
                             _resetForm();
                           }),
                         ))
-              : FormFocusMarker(child: _wizard());
+              : _form();
+
+  Widget _form() {
+    final form = _formFile, team = _team!, number = _matchNum;
+    if (form == null || number == null) {
+      return FormFocusMarker(child: _wizard());
+    }
+    void close() => setState(() {
+          _team = null;
+          _formFile = null;
+        });
+    return MatchForm(
+      key: ValueKey('$_matchLevel|$_matchSet|$number|${team.number}'),
+      competition: _competition!,
+      team: team,
+      match: (level: _matchLevel, set: _matchSet, number: number),
+      red: _red,
+      form: form,
+      draft: _draft,
+      countdown: _nexusCountdown(),
+      onLeave: close,
+      onSubmitted: close,
+      matchCard: _selectedAssignment == null
+          ? null
+          : AssignedMatchCard(
+              assignment: _selectedAssignment!,
+              match: _match,
+              competition: _competition!,
+            ),
+    );
+  }
+
+  /// The match is not in the schedule: a robot from the list of teams, and
+  /// then the number of the match.
+  Future<void> _pickManually(TeamInfo team) async {
+    if (FormLibrary.instance.formFor(FormKind.match, _competition!.id) ==
+        null) {
+      setState(() {
+        _team = team;
+        _selectedAssignment = null;
+        _pickedMatch = null;
+        _resetForm();
+      });
+      return;
+    }
+    final match = await askMatchNumber(context);
+    if (match == null || !mounted) return;
+    _openMatch(match.level, 1, match.number, team);
+  }
 
   Widget _competitionMenu() {
     if (_loadingCompetitions) {
@@ -1233,7 +1577,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
             margin: const EdgeInsets.only(bottom: 12),
             child: Row(
               children: [
-                const Icon(Icons.touch_app_rounded, color: Elysium.primary),
+                Icon(Icons.touch_app_rounded, color: Elysium.primaryNow),
                 const SizedBox(width: 10),
                 const Expanded(
                   child: Text(
@@ -1298,103 +1642,32 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     );
   }
 
-  /// The match clock: a start button before the match, then the time left in
-  /// the match and in the current period.
   Widget _clockBar() {
-    final theme = Theme.of(context);
-    if (_clockStart == null) {
-      final countdown = _nexusCountdown();
-      final button = SizedBox(
-        height: 44,
-        child: OutlinedButton.icon(
-          onPressed: _startClock,
-          icon: const Icon(Icons.timer_outlined),
-          label: const Text('The match started: start the timer'),
-        ),
-      );
-      if (countdown == null) return button;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              children: [
-                Icon(Icons.schedule_rounded,
-                    size: 18, color: Elysium.mutedOf(context)),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: material_text(
-                    countdown,
-                    style: TextStyle(
-                      color: Elysium.mutedOf(context),
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          button,
-        ],
-      );
-    }
     final elapsed = _clockElapsed;
-    final over = MatchClock.isOver(elapsed);
-    final periodNames = _stepTitles.sublist(MatchClock.firstStep);
+    final names = _stepTitles.sublist(MatchClock.firstStep);
     final period = MatchClock.periodAt(elapsed);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: theme.brightness == Brightness.dark
-            ? Elysium.darkRaisedNow
-            : Elysium.surface2,
-        borderRadius: BorderRadius.circular(Elysium.radius),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.timer_outlined,
-              size: 20, color: theme.colorScheme.primary),
-          const SizedBox(width: 8),
-          material_text(
-            MatchClock.format(MatchClock.remaining(elapsed)),
-            textDirection: TextDirection.ltr,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: theme.colorScheme.primary,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: material_text(
-              over
-                  ? LocaleService.instance.text('Match over')
-                  : '${period < periodNames.length ? LocaleService.instance.text(periodNames[period]) : ''}'
-                      ' · ${MatchClock.format(MatchClock.periodRemaining(elapsed))}',
-              style: TextStyle(color: Elysium.mutedOf(context)),
-            ),
-          ),
-          IconButton(
-            tooltip: LocaleService.instance.text('Stop the timer'),
-            visualDensity: VisualDensity.compact,
-            onPressed: () => setState(() {
-              _stopClock();
-              _clockStoppedByUser = true;
-            }),
-            icon: const Icon(Icons.stop_rounded),
-          ),
-        ],
-      ),
+    final t = LocaleService.instance.text;
+    return MatchClockBar(
+      left: _clockStart == null ? null : MatchClock.remaining(elapsed),
+      period: MatchClock.isOver(elapsed)
+          ? t('Match over')
+          : '${period < names.length ? t(names[period]) : ''}'
+              ' · ${MatchClock.format(MatchClock.periodRemaining(elapsed))}',
+      countdown: _nexusCountdown(),
+      onStart: _startClock,
+      onStop: () => setState(() {
+        _stopClock();
+        _clockStoppedByUser = true;
+      }),
     );
   }
 
   Widget _wizard() {
+    // Whatever changed since the last time is saved.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _keepDraft());
     final team = _team!;
     final titles = _stepTitles;
     final last = _step == _lastStep || (_step == 0 && !_robotShowed);
-    final theme = Theme.of(context);
     final match = _matchNum;
     // V1.5: the Autonomous page starts the match clock as soon as it shows
     // (if it was not started already).
@@ -1413,213 +1686,50 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         }
       });
     }
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(bottom: BorderSide(color: theme.dividerColor)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  TeamLogo(team: team, size: 34),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        material_text(
-                          '${LocaleService.instance.text('Team')} ${team.number}'
-                          '${team.name.isEmpty || team.name == '${team.number}' ? '' : ' · ${team.name}'}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                          ),
-                        ),
-                        if (match != null && match > 0)
-                          material_text(
-                            '${LocaleService.instance.text('Match')} $match',
-                            style: const TextStyle(
-                              color: Elysium.muted,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  material_text(
-                    '${_step + 1}/${titles.length}',
-                    style: TextStyle(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              // The steps: tap one you already reached to jump back to it.
-              Row(
-                children: [
-                  for (var i = 0; i < titles.length; i++)
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: i <= _maxStep && i != _step
-                            ? () => _jumpTo(i)
-                            : null,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 2,
-                            vertical: 6,
-                          ),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            height: 6,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(6),
-                              color: i == _step
-                                  ? theme.colorScheme.primary
-                                  : i <= _maxStep
-                                      ? theme.colorScheme.primary.fade(0.4)
-                                      : theme.dividerColor,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                titles[_step],
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              if (_robotShowed && !_reviewing) ...[
-                const SizedBox(height: 8),
-                _clockBar(),
-              ],
-            ],
-          ),
+    return StepFrame(
+      team: team,
+      event: widget.preview != null ? '' : _competition?.id ?? '',
+      matchLine: match != null && match > 0
+          ? '${LocaleService.instance.text('Match')} $match'
+          : null,
+      titles: titles,
+      step: _step,
+      maxStep: _maxStep,
+      onJump: _jumpTo,
+      clock: _robotShowed && !_reviewing ? _clockBar() : null,
+      // Review: the answers as they were filled in, not changeable.
+      body: AbsorbPointer(
+        absorbing: _readOnly,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _stepBody(),
+            if (_robotShowed) ..._ownQuestions(),
+          ],
         ),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            // Review: the answers as they were filled in, not changeable.
-            child: AbsorbPointer(absorbing: _readOnly, child: _stepBody()),
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(top: BorderSide(color: theme.dividerColor)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // V1.5: ask Strategy / Leaders to visit this robot's pit.
-                if (last && _step == _lastStep && !_reviewing) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: OutlinedButton.icon(
-                      onPressed: _pitSent ? null : _sendToPit,
-                      icon: Icon(
-                        _pitSent
-                            ? Icons.check_rounded
-                            : Icons.build_circle_outlined,
-                      ),
-                      label: Text(
-                        _pitSent
-                            ? 'Sent to Pit Scouting'
-                            : 'Send to Pit Scouting',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 50,
-                    child: OutlinedButton.icon(
-                      onPressed: _goBack,
-                      icon: Icon(
-                        _step > 0
-                            ? Icons.arrow_back_rounded
-                            : Icons.swap_horiz_rounded,
-                      ),
-                      // One line on narrow phones (shrinks instead of wrapping).
-                      label: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          _step > 0
-                              ? 'Back'
-                              : _reviewing
-                                  ? 'Close'
-                                  : 'Change robot',
-                          maxLines: 1,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        textStyle: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: SizedBox(
-                    height: 50,
-                    child: ElevatedButton.icon(
-                      onPressed: _submitting ? null : _next,
-                      icon: Icon(
-                        !last
-                            ? Icons.arrow_forward_rounded
-                            : _readOnly
-                                ? Icons.check_rounded
-                                : Icons.cloud_upload_rounded,
-                      ),
-                      label: Text(
-                        !last
-                            ? 'Next'
-                            : _readOnly
-                                ? 'Close'
-                                : _editing
-                                    ? (_submitting
-                                        ? 'Saving...'
-                                        : 'Save changes')
-                                    : (_submitting
-                                        ? 'Submitting...'
-                                        : 'Submit'),
-                        style: const TextStyle(fontSize: 16),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+      ),
+      extra: last && _step == _lastStep && !_reviewing
+          ? SendToPitButton(sent: _pitSent, onSend: _sendToPit)
+          : null,
+      onBack: _goBack,
+      backLabel: _step > 0
+          ? 'Back'
+          : _reviewing
+              ? 'Close'
+              : 'Change robot',
+      onNext: _submitting ? null : _next,
+      nextLabel: !last
+          ? 'Next'
+          : _readOnly
+              ? 'Close'
+              : _editing
+                  ? (_submitting ? 'Saving...' : 'Save changes')
+                  : (_submitting ? 'Submitting...' : 'Submit'),
+      nextIcon: !last
+          ? Icons.arrow_forward_rounded
+          : _readOnly
+              ? Icons.check_rounded
+              : Icons.cloud_upload_rounded,
     );
   }
 
@@ -1635,38 +1745,12 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     List<String> options,
     bool Function(String option) isSelected,
     ValueChanged<String> onTap,
-  ) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: options.map((o) {
-        final selected = isSelected(o);
-        return ChoiceChip(
-          label: Text(o),
-          selected: selected,
-          selectedColor: theme.colorScheme.primary,
-          backgroundColor: dark ? Elysium.darkRaisedNow : Elysium.surface2,
-          showCheckmark: false,
-          side: BorderSide(
-            color: selected
-                ? theme.colorScheme.primary
-                : dark
-                    ? Elysium.darkLine
-                    : Elysium.border,
-          ),
-          labelStyle: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: selected
-                ? theme.colorScheme.onPrimary
-                : theme.colorScheme.onSurface,
-          ),
-          onSelected: (_) => onTap(o),
-        );
-      }).toList(),
-    );
-  }
+  ) =>
+      AnswerChips(
+        options: [for (final o in options) (o, o)],
+        isSelected: isSelected,
+        onTap: onTap,
+      );
 
   static const Widget _gap = SizedBox(height: 14);
 
@@ -1774,76 +1858,12 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         ],
       );
 
-  Widget _driverSkillCard() {
-    const descriptions = ScoutingFormConfig.driverSkillDescriptions;
-    final theme = Theme.of(context);
-    return ElysiumCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'How well was the robot driven?',
-            style: TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              for (var level = 1; level <= descriptions.length; level++) ...[
-                if (level > 1) const SizedBox(width: 8),
-                Expanded(
-                  child: SizedBox(
-                    height: 46,
-                    child: _driverSkill == level
-                        ? FilledButton(
-                            style: FilledButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                            ),
-                            // Tapping the chosen level again clears it.
-                            onPressed: () => setState(() => _driverSkill = 0),
-                            child: material_text(
-                              '$level',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          )
-                        : OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                            ),
-                            onPressed: () =>
-                                setState(() => _driverSkill = level),
-                            child: material_text(
-                              '$level',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _driverSkill == 0
-                ? '1 = poor, 5 = excellent.'
-                : descriptions[_driverSkill - 1],
-            style: TextStyle(
-              color: _driverSkill == 0
-                  ? Elysium.mutedOf(context)
-                  : theme.colorScheme.primary,
-              fontWeight: _driverSkill == 0 ? null : FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _driverSkillCard() => LevelCard(
+        title: 'How well was the robot driven?',
+        level: _driverSkill,
+        meanings: ScoutingFormConfig.driverSkillDescriptions,
+        onChanged: (level) => setState(() => _driverSkill = level),
+      );
 
   Widget _endgameStep() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1882,7 +1902,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         if (_selectedAssignment != null)
           AssignedMatchCard(
             assignment: _selectedAssignment!,
-            match: _pickedMatch,
+            match: _match,
             competition: _competition!,
           )
         else ...[
@@ -2357,8 +2377,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           ),
           Text(
             LocaleService.instance.text(description),
-            style: const TextStyle(
-              color: Elysium.primary,
+            style: TextStyle(
+              color: Elysium.primaryNow,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -2377,8 +2397,19 @@ class ScouterShell extends StatelessWidget {
   Widget build(BuildContext context) => RoleShell(
         destinations: [
           ShellDestination(
-            icon: Icons.sports_score_outlined,
-            selectedIcon: Icons.sports_score_rounded,
+            icon: Icons.home_outlined,
+            selectedIcon: Icons.home_rounded,
+            label: 'Home',
+            builder: (_) => WithCurrentEvent(
+              builder: (_, competition) => RoleHome(
+                key: ValueKey(competition.id),
+                competition: competition,
+              ),
+            ),
+          ),
+          ShellDestination(
+            icon: Icons.assignment_outlined,
+            selectedIcon: Icons.assignment_rounded,
             label: 'Scout',
             builder: (_) => const ScoutHub(kinds: [ScoutKind.match]),
           ),

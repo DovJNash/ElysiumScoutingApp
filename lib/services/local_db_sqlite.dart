@@ -18,7 +18,7 @@ class SqliteLocalDb extends LocalDbService {
     final path = p.join(dir, 'frc_scouting_${SupabaseConfig.projectRef}.db');
     _db = await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE scouting_local (
@@ -64,6 +64,10 @@ class SqliteLocalDb extends LocalDbService {
             driverSkill INTEGER NOT NULL,
             notes TEXT NOT NULL,
             v4Data TEXT NOT NULL DEFAULT '',
+            formRef TEXT NOT NULL DEFAULT '',
+            answers TEXT NOT NULL DEFAULT '',
+            extraRef TEXT NOT NULL DEFAULT '',
+            extraAnswers TEXT NOT NULL DEFAULT '',
             durationSeconds INTEGER NOT NULL,
             createdAt TEXT NOT NULL,
             isSynced INTEGER NOT NULL DEFAULT 0
@@ -93,6 +97,10 @@ class SqliteLocalDb extends LocalDbService {
             shootingWhileMoving TEXT NOT NULL DEFAULT '',
             climbCapability TEXT NOT NULL DEFAULT '',
             v5Data TEXT NOT NULL DEFAULT '',
+            formRef TEXT NOT NULL DEFAULT '',
+            answers TEXT NOT NULL DEFAULT '',
+            extraRef TEXT NOT NULL DEFAULT '',
+            extraAnswers TEXT NOT NULL DEFAULT '',
             durationSeconds INTEGER NOT NULL,
             createdAt TEXT NOT NULL,
             isSynced INTEGER NOT NULL DEFAULT 0
@@ -163,6 +171,21 @@ class SqliteLocalDb extends LocalDbService {
             'ALTER TABLE super_scouting_local ADD COLUMN '
             "v5Data TEXT NOT NULL DEFAULT ''",
           );
+        }
+        if (oldVersion < 6) {
+          // V2.3: the answers of a form file, and which version of it.
+          for (final table in ['scouting_local', 'super_scouting_local']) {
+            for (final column in [
+              'formRef',
+              'answers',
+              'extraRef',
+              'extraAnswers',
+            ]) {
+              await db.execute(
+                "ALTER TABLE $table ADD COLUMN $column TEXT NOT NULL DEFAULT ''",
+              );
+            }
+          }
         }
       },
     );

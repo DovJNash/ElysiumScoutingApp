@@ -439,9 +439,7 @@ class LocaleService extends ChangeNotifier {
         'סיסמה חדשה (השאר ריק כדי לשמור על הקיימת)',
     'Save changes': 'שמירת שינויים',
     'Profile updated': 'הפרופיל עודכן',
-    'App preferences': 'העדפות היישום',
     'Dark mode': 'מצב כהה',
-    'App language': 'שפת היישום',
     'Log out': 'יציאה',
     'Your submitted forms': 'הטפסים ששלחת',
     'No forms submitted yet.': 'עדיין לא נשלחו טפסים.',
@@ -810,7 +808,6 @@ class LocaleService extends ChangeNotifier {
     'Official data': 'נתונים רשמיים',
     'Retry': 'נסו שוב',
     'Home': 'בית',
-    'Refresh TBA data': 'רענון נתוני TBA',
     'TBA data refreshed.': 'נתוני TBA רועננו.',
     'Could not reach The Blue Alliance. Showing the saved data.':
         'לא ניתן להתחבר ל-The Blue Alliance. מוצגים הנתונים השמורים.',
@@ -876,7 +873,6 @@ class LocaleService extends ChangeNotifier {
     'Name, password, fingerprint, Google': 'שם, סיסמה, טביעת אצבע, Google',
     'My submitted forms': 'הטפסים ששלחתי',
     'Members, assignments and access codes': 'חברי צוות, שיבוצים וקודי גישה',
-    'Change event': 'החלפת תחרות',
     'Refresh competition data': 'רענון נתוני התחרות',
     'Load the latest events, teams and matches':
         'טעינת התחרויות, הקבוצות והמשחקים העדכניים',
@@ -964,8 +960,8 @@ class LocaleService extends ChangeNotifier {
         'מי עושה את הסקאוטינג הכי מדויק, מילא הכי הרבה טפסים ומילא את הטפסים הכי מהר',
     'How the score works': 'איך מחושב הציון',
     'How is the score calculated?': 'איך מחושב הציון?',
-    'Score = Accuracy 55% + Volume 25% + Speed 20%.\n\nAccuracy compares each form to what the other scouters entered for the same match and robot.\n\nVolume: 12.5 points per form, up to 100.\n\nSpeed: forms filled in about 2 minutes score highest.':
-        'ציון = דיוק 55% + כמות 25% + מהירות 20%.\n\nדיוק משווה כל טופס למה שסקאוטרים אחרים מילאו על אותו משחק ואותו רובוט.\n\nכמות: 12.5 נקודות לכל טופס, עד 100.\n\nמהירות: טפסים שמולאו בתוך כ־2 דקות מקבלים את הציון הגבוה ביותר.',
+    'Score = Accuracy 55% + Volume 25% + Speed 20%.\n\nAccuracy compares each form to what the other scouters entered for the same match and robot.\n\nVolume: 12.5 points per form, up to 100.\n\nSpeed: forms that are sent soon after the match score highest.':
+        'ציון = דיוק 55% + כמות 25% + מהירות 20%.\n\nדיוק משווה כל טופס למה שסקאוטרים אחרים מילאו על אותו משחק ואותו רובוט.\n\nכמות: 12.5 נקודות לכל טופס, עד 100.\n\nמהירות: טפסים שנשלחים מיד אחרי המשחק מקבלים את הציון הגבוה ביותר.',
     'No forms for this event yet': 'עדיין אין טפסים לתחרות הזו',
     'Scouters appear here after they submit forms.':
         'ברגע שמישהו ישלח טופס, הוא יופיע פה.',
@@ -1133,7 +1129,6 @@ class LocaleService extends ChangeNotifier {
     'Anything else about the driving, in your own words...':
         'עוד משהו על הנהיגה, במילים שלך...',
     'Left blank': 'לא מולא',
-    'Filled in by': 'מולא על ידי',
     'Editing: changes are saved for everyone': 'עריכה: השינויים נשמרים לכולם',
     'Edit': 'עריכה',
     'Edit form': 'עריכת טופס',
@@ -1304,8 +1299,6 @@ class LocaleService extends ChangeNotifier {
         'עד אז, האירוע, לוח המשחקים והשיבוצים כבר עובדים. חברי הקבוצה וקודי הגישה נמצאים בכלי מנהל (בתפריט החשבון).',
     'Until then, the event and its schedule already work.':
         'עד אז, האירוע ולוח המשחקים כבר עובדים.',
-    'Super Scouting goes to Leaders. They can also be match scouts.':
-        'סופר סקאוטינג משובץ ל-Leaders. הם יכולים גם לעשות סקאוטינג רגיל.',
     'Super Scouting is assigned to a Leader, for one robot':
         'סופר סקאוטינג משובץ ל-Leader, על רובוט אחד.',
     'The Scouter and Leader codes must be different':
@@ -1450,40 +1443,6 @@ class LocaleService extends ChangeNotifier {
         'השרת צריך עדכון לגרסה הזאת של האפליקציה.',
     'Could not reach the server. Check your internet connection.':
         'אין חיבור לשרת. כדאי לבדוק את החיבור לאינטרנט.',
-    'Shared plan': 'תוכנית משותפת',
-    "One plan for all teams at this event. Each team gives some scouts, and the event's coordinators assign them. Super Scouting stays with each team.":
-        'תוכנית אחת לכל הקבוצות בתחרות. כל קבוצה נותנת כמה סקאוטרים, והרכזים של התחרות משבצים אותם. סופר סקאוטינג נשאר אצל כל קבוצה.',
-    'No coordinator yet. An admin names them.':
-        'עדיין אין רכז. אדמין ממנה רכזים.',
-    'Coordinators:': 'רכזים:',
-    "Your team's scouts": 'הסקאוטרים של הקבוצה',
-    'The event asks each team for {n} scouts. You give {x}.':
-        'התחרות מבקשת מכל קבוצה {n} סקאוטרים. הקבוצה נותנת {x}.',
-    'Save our scouts': 'שמירת הסקאוטרים שלנו',
-    'Your scouts were saved.': 'הסקאוטרים נשמרו.',
-    'Coordinator': 'רכז',
-    'Scouts each team gives': 'סקאוטרים מכל קבוצה',
-    '{n} scouts from {t} teams.': '{n} סקאוטרים מ-{t} קבוצות.',
-    'Gave no scouts:': 'לא נתנו סקאוטרים:',
-    'Make the shared plan': 'הכנת התוכנית המשותפת',
-    'No matches left to plan.': 'לא נשארו משחקים לתכנן.',
-    '{n} assignments in {m} matches.': '{n} שיבוצים ב-{m} משחקים.',
-    '{n} matches still have a robot with no scout.':
-        'ב-{n} משחקים עדיין יש רובוט בלי סקאוטר.',
-    'Save the shared plan': 'שמירת התוכנית המשותפת',
-    'Save the shared plan?': 'לשמור את התוכנית המשותפת?',
-    'The scouts the teams gave get these matches. Earlier assignments of the shared plan in these matches are replaced.':
-        'הסקאוטרים שהקבוצות נתנו מקבלים את המשחקים האלה. שיבוצים קודמים של התוכנית המשותפת במשחקים האלה מוחלפים.',
-    '{n} assignments saved.': '{n} שיבוצים נשמרו.',
-    "Only a Leader can choose the team's scouts":
-        'רק מנהל יכול לבחור את הסקאוטרים של הקבוצה',
-    'Invalid list of scouts': 'רשימת סקאוטרים לא תקינה',
-    'Only a coordinator of this event can do this':
-        'רק רכז של התחרות הזאת יכול לעשות את זה',
-    'Choose between 0 and 20 scouts': 'אפשר לבחור בין 0 ל-20 סקאוטרים',
-    'Invalid shared plan': 'תוכנית משותפת לא תקינה',
-    'Everyone in the plan must be one of the scouts the teams gave':
-        'כל מי שבתוכנית צריך להיות מהסקאוטרים שהקבוצות נתנו',
     'Enter a valid team number': 'צריך להזין מספר קבוצה תקין',
     'Fill in the team name and your name': 'צריך למלא את שם הקבוצה ואת השם שלך',
     'Each code needs 4 to 40 characters, with no spaces':
@@ -1498,9 +1457,6 @@ class LocaleService extends ChangeNotifier {
     'Only an admin can do this': 'רק אדמין יכול לעשות את זה',
     'This request was already handled': 'הבקשה הזאת כבר טופלה',
     'This team is already set up': 'הקבוצה כבר רשומה',
-    'Choose an event first': 'צריך לבחור תחרות קודם',
-    'No account has this name': 'אין משתמש בשם הזה',
-    'Only a Leader can be a coordinator': 'רק מנהל יכול להיות רכז',
     'Questions with a lock go into the data of all teams, so every team keeps them.':
         'שאלות עם מנעול נכנסות לנתונים של כל הקבוצות, ולכן כל הקבוצות משאירות אותן.',
     'Every team keeps this question': 'כל הקבוצות משאירות את השאלה הזאת',
@@ -1511,19 +1467,7 @@ class LocaleService extends ChangeNotifier {
     'Only teams that sent 4 match forms at that event get the forms of all teams there.':
         'רק קבוצות ששלחו 4 טופסי משחק בתחרות מקבלות את הטפסים של כל הקבוצות בה.',
     'What stays with your team': 'מה נשאר בקבוצה',
-    "Super Scouting, pit scouting, the names of your scouts and your team's assignments.":
-        'סופר סקאוטינג, פיט סקאוטינג, שמות הסקאוטרים והשיבוצים של הקבוצה.',
-    'Coordinators and admins': 'רכזים ואדמינים',
-    'Coordinators are Leaders that an admin names for one event. They see the names of the scouts the teams gave to the shared plan, and their assignments at that event.':
-        'רכזים הם מנהלים שאדמין ממנה לתחרות אחת. הם רואים את שמות הסקאוטרים שהקבוצות נתנו לתוכנית המשותפת, ואת השיבוצים שלהם בתחרות.',
-    'Admins approve new teams and name the coordinators.':
-        'האדמינים מאשרים קבוצות חדשות וממנים את הרכזים.',
-    'Scouts are minors': 'הסקאוטרים קטינים',
-    'Use a first name or a nickname for each account.':
-        'כדאי להשתמש בשם פרטי או בכינוי לכל חשבון.',
     'On this device': 'במכשיר הזה',
-    'The forms of all teams are saved on the device so they work without internet. They are removed when you log out.':
-        'הטפסים של כל הקבוצות נשמרים במכשיר כדי שיעבדו בלי אינטרנט. הם נמחקים ביציאה מהחשבון.',
     'Add your team': 'הוספת הקבוצה',
     'An admin checks the request. After it is approved, sign up with these codes.':
         'אדמין בודק את הבקשה. אחרי האישור אפשר להירשם עם הקודים האלה.',
@@ -1544,11 +1488,6 @@ class LocaleService extends ChangeNotifier {
     'Decline': 'דחייה',
     'Approve team {team}?': 'לאשר את קבוצה {team}?',
     'Decline team {team}?': 'לדחות את קבוצה {team}?',
-    'Event coordinators': 'רכזי התחרות',
-    'Choose an event first.': 'צריך לבחור תחרות קודם.',
-    'No coordinators yet.': 'אין רכזים עדיין.',
-    'Remove {name} as a coordinator?': 'להסיר את {name} מהרכזים?',
-    'Account name of a Leader': 'שם החשבון של מנהל',
     'Add': 'הוספה',
     'Team not on the app yet? Ask to add it':
         'הקבוצה עוד לא באפליקציה? אפשר לבקש להוסיף אותה',
@@ -1562,7 +1501,8 @@ class LocaleService extends ChangeNotifier {
     'Choice': 'בחירה',
     'Place in the alliance': 'מקום בברית',
     'Match forms': 'טפסי משחק',
-    'No forms were sent for this team yet.': 'עדיין לא נשלחו טפסים על הקבוצה הזו.',
+    'No forms were sent for this team yet.':
+        'עדיין לא נשלחו טפסים על הקבוצה הזו.',
     'matches': 'משחקים',
     'Teams': 'קבוצות',
     'Alliances': 'בריתות',
@@ -1677,6 +1617,402 @@ class LocaleService extends ChangeNotifier {
         '{teams} קבוצות, מתוך {forms} טופסי משחק של הסקאוטרים מכל הקבוצות.',
     'The teams appear here after the first match forms are submitted.':
         'הקבוצות יופיעו כאן אחרי שליחת טופסי המשחק הראשונים.',
+    // V2.3
+    'Counter': 'מונה',
+    'Big buttons that count up': 'כפתורים גדולים שסופרים',
+    'Yes or no': 'כן או לא',
+    'Two buttons': 'שני כפתורים',
+    'Rating': 'דירוג',
+    'From 1 to 5': 'בין 1 ל־5',
+    'One answer': 'תשובה אחת',
+    'Choose one from a list': 'בוחרים אחת מרשימה',
+    'Several answers': 'יותר מתשובה אחת',
+    'Choose as many as fit': 'בוחרים כל מה שמתאים',
+    'Place on the field': 'מקום על המגרש',
+    'Tap a place on a picture': 'לוחצים על מקום בתמונה',
+    'Number': 'מספר',
+    'Type a number': 'מקלידים מספר',
+    'Text': 'טקסט',
+    'Write in your own words': 'כותבים במילים חופשיות',
+    'Before the match': 'לפני המשחק',
+    'During the match': 'במהלך המשחק',
+    'After the match': 'אחרי המשחק',
+    'Scoring': 'ניקוד',
+    'Climb in Autonomous': 'טיפוס באוטונומי',
+    'Playing defense': 'משחק הגנה',
+    'Collecting': 'איסוף',
+    'Didn\'t see': 'לא ראיתי',
+    'Climbed in Autonomous': 'טיפס באוטונומי',
+    'Did not climb': 'לא טיפס',
+    'Defense it played': 'ההגנה שהרובוט שיחק',
+    'Did not collect': 'לא אסף',
+    'Assign matches': 'שיבוץ משחקים',
+    'Scouting forms': 'טפסי סקאוטינג',
+    'OK': 'אישור',
+    'Robot didn\'t show up': 'הרובוט לא הגיע',
+    'Too few matches to tell': 'אין מספיק משחקים כדי לדעת',
+    'Steady': 'יציב',
+    'Varies': 'משתנה',
+    'Changes a lot': 'משתנה מאוד',
+    'Someone published a newer version in the meantime. Open the form again to see it.':
+        'בינתיים פורסמה גרסה חדשה יותר. אפשר לפתוח את הטופס שוב כדי לראות אותה.',
+    'This account cannot publish this form.':
+        'אי אפשר לפרסם את הטופס הזה מהחשבון הזה.',
+    'Could not publish. Check the connection and try again.':
+        'הפרסום לא הצליח. כדאי לבדוק את החיבור ולנסות שוב.',
+    'Edit the forms of every team': 'עריכת הטפסים המשותפים לכל הקבוצות',
+    'Lowest and highest': 'טווח נקודות',
+    'Consistency': 'יציבות',
+    'Matches scouted': 'משחקים שנצפו',
+    'Pick list': 'פיקליסט',
+    'Do not pick': 'לא לבחור',
+    'Compare teams': 'השוואת קבוצות',
+    'Choose up to 4 teams to see their numbers side by side.':
+        'בוחרים עד 4 קבוצות ורואים את המספרים שלהן זה לצד זה.',
+    'Choose a team': 'בחירת קבוצה',
+    'Add a team': 'הוספת קבוצה',
+    'Search by number or name': 'חיפוש לפי מספר או שם',
+    'Name of the place': 'שם המקום',
+    'Done': 'סיום',
+    'Mark places': 'סימון מקומות',
+    'Drag on the picture to mark a place. Tap a place to change it.':
+        'גוררים על התמונה כדי לסמן מקום. לוחצים על מקום כדי לשנות אותו.',
+    'Rename': 'שינוי שם',
+    'This form cannot be shown yet': 'עדיין אי אפשר להציג את הטופס הזה',
+    'It was filled in with questions that are not on this device. Connect to the internet and open it again.':
+        'יש בו שאלות שעוד לא ירדו למכשיר הזה. צריך להתחבר לאינטרנט ולפתוח אותו שוב.',
+    'It was filled in with other questions that are not on this device yet. Connect to the internet to see all of it.':
+        'חלק מהשאלות בטופס הזה עוד לא ירדו למכשיר. צריך להתחבר לאינטרנט כדי לראות את כל הטופס.',
+    'What kind of question?': 'איזה סוג שאלה?',
+    'Only counters and yes or no questions fit on the match screen.':
+        'במסך המשחק יש מקום רק למונים ולשאלות כן או לא.',
+    'The form has no questions.': 'אין שאלות בטופס.',
+    'It waits for a question that is not in the form.':
+        'היא תלויה בשאלה שלא נמצאת בטופס.',
+    'The match screen has room for 6 questions. Move some to after the match.':
+        'במסך המשחק יש מקום ל־6 שאלות. צריך להעביר חלק מהן לאחרי המשחק.',
+    'Something is missing': 'חסר משהו',
+    'Publish to every team?': 'לפרסם לכל הקבוצות?',
+    'Publish to your team?': 'לפרסם לקבוצה שלכם?',
+    'Scouts get it the next time their app is online. Forms that were already sent stay as they are.':
+        'הסקאוטרים יקבלו אותו בפעם הבאה שהאפליקציה שלהם תתחבר לאינטרנט. טפסים שכבר נשלחו נשארים כמו שהם.',
+    'Publish': 'פרסום',
+    'Published to every team.': 'פורסם לכל הקבוצות.',
+    'Published to your team.': 'פורסם לקבוצה שלכם.',
+    'Only the order or the game changed.': 'השתנו רק הסדר או פרטי המשחק.',
+    'Discard your changes?': 'למחוק את השינויים שלך?',
+    'The form goes back to the published version.': 'הטופס חוזר לגרסה שפורסמה.',
+    'Discard': 'מחיקה',
+    'Publishing...': 'מפרסמים...',
+    'Every team': 'כל הקבוצות',
+    'Only our team': 'רק הקבוצה שלנו',
+    'Every team gets these questions.': 'כל הקבוצות מקבלות את השאלות האלה.',
+    'Questions only your team gets. Other teams never see the answers.':
+        'שאלות שרק הקבוצה שלכם מקבלת. קבוצות אחרות לא רואות את התשובות.',
+    'Your changes are not published yet.': 'השינויים שלך עוד לא פורסמו.',
+    'Someone published a newer version since you started. Discard your changes to see it.':
+        'מאז שהתחלת פורסמה גרסה חדשה יותר. כדי לראות אותה צריך למחוק את השינויים שלך.',
+    'Autonomous (seconds)': 'אוטונומי (שניות)',
+    'Pause after it (seconds)': 'הפסקה אחרי האוטונומי (שניות)',
+    'Teleop (seconds)': 'טלאופ (שניות)',
+    'Endgame, the last part of it (seconds)': 'אנדגיים, סוף הטלאופ (שניות)',
+    'The game': 'משחק העונה',
+    'Name of the game': 'שם המשחק',
+    'No form for {year} yet': 'עדיין אין טופס ל־{year}',
+    'Until you publish one, scouts get the form of {year}.':
+        'עד שיפורסם טופס חדש, הסקאוטרים מקבלים את הטופס של {year}.',
+    'Start from the form of {year}': 'להתחיל מהטופס של {year}',
+    'Start an empty form': 'להתחיל מטופס ריק',
+    'Autonomous and Teleop apart': 'אוטונומי וטלאופ בנפרד',
+    'Follow-up question': 'שאלת המשך',
+    'On the Data page': 'מופיעה בדף הנתונים',
+    'Add a question': 'הוספת שאלה',
+    'Questions of every team': 'השאלות המשותפות לכל הקבוצות',
+    'Those with a lock are the same for everyone, so the data of all teams can be compared.':
+        'שאלות עם מנעול זהות אצל כולם, כדי שאפשר יהיה להשוות את הנתונים של כל הקבוצות.',
+    'Added': 'נוספו',
+    'Changed': 'השתנו',
+    'Removed': 'הוסרו',
+    'The robot didn\'t show up?': 'הרובוט לא הגיע?',
+    'The form will be sent without answers.': 'הטופס יישלח בלי תשובות.',
+    'This was only a preview. Nothing was sent.':
+        'זו הייתה רק תצוגה מקדימה. שום דבר לא נשלח.',
+    'Back to the match': 'חזרה למשחק',
+    'Start': 'התחלה',
+    'Press when the match begins.': 'ללחוץ כשהמשחק מתחיל.',
+    'Without the timer': 'בלי הטיימר',
+    'Teleop started': 'הטלאופ התחיל',
+    'Still Autonomous': 'עדיין אוטונומי',
+    'Undo': 'ביטול',
+    'Sent': 'נשלח',
+    'Choose': 'בחירה',
+    '1 question has no answer': 'שאלה אחת בלי תשובה',
+    '{n} questions have no answer': '{n} שאלות בלי תשובה',
+    'Go back and answer': 'לחזור ולענות',
+    'I didn\'t see it, send anyway': 'לא ראיתי, לשלוח בכל זאת',
+    'Now': 'עכשיו',
+    'in {n} min': 'בעוד {n} דק׳',
+    'Our matches are not in the schedule yet':
+        'המשחקים שלנו עוד לא מופיעים בלוח',
+    'They appear here when the schedule of the event is published.':
+        'הם יופיעו כאן כשיפורסם לוח המשחקים של התחרות.',
+    'Has a plan': 'יש תוכנית',
+    'Plan by {name}': 'תוכנית של {name}',
+    'No plan yet': 'עדיין אין תוכנית',
+    'Someone else changed this plan too': 'יש לתוכנית הזו גם גרסה של מישהו אחר',
+    '{name} changed this plan too': 'יש לתוכנית הזו גם גרסה של {name}',
+    'Their plan has no text.': 'בגרסה השנייה אין טקסט.',
+    'Use theirs': 'הגרסה השנייה',
+    'Keep mine': 'הגרסה שלי',
+    'Our alliance': 'הברית שלנו',
+    'Their alliance': 'הברית שמולנו',
+    '{team} scores the most of them.': '{team} צוברת הכי הרבה נקודות מביניהן.',
+    'Who to defend': 'על מי לשחק הגנה',
+    'Who plays defense': 'מי משחק הגנה',
+    'Plan for the drive team': 'תוכנית לדרייב טים',
+    'Autonomous, who scores where, the climb...':
+        'אוטונומי, מי עושה מה, טיפוס...',
+    'No connection. The plan is saved on this device and sent later.':
+        'אין חיבור. התוכנית שמורה במכשיר ותישלח אחר כך.',
+    'Everyone on your team can read the plan.':
+        'כל הקבוצה יכולה לקרוא את התוכנית.',
+    'Saved. Everyone on your team can read it.':
+        'נשמר. כל הקבוצה יכולה לקרוא את התוכנית.',
+    'Strategy did not write a plan yet.': 'צוות האסטרטגיה עוד לא כתב תוכנית.',
+    'about {n} points': 'בערך {n} נקודות',
+    '{low} to {high} points a match': 'בין {low} ל־{high} נקודות למשחק',
+    'Sort by our data again?': 'למיין שוב לפי הנתונים שלנו?',
+    'The order you made is replaced for everyone. Notes and "do not pick" stay.':
+        'הסדר שעשיתם יוחלף אצל כולם. ההערות והסימון ״לא לבחור״ נשארים.',
+    'Sort again': 'למיין שוב',
+    'Start alliance selection over?': 'להתחיל את בחירת הבריתות מחדש?',
+    'Every team goes back to the list, for everyone.':
+        'כל הקבוצות חוזרות לרשימה, אצל כולם.',
+    'Start over': 'להתחיל מחדש',
+    'No pick list yet': 'עדיין אין פיקליסט',
+    'Start with every team in the order of our data, then drag them into the order you want.':
+        'מתחילים עם כל הקבוצות, מסודרות לפי הנתונים שלנו, וגוררים אותן לסדר שרוצים.',
+    'Create from our data': 'ליצור לפי הנתונים שלנו',
+    'Our order': 'הסדר שלנו',
+    'Alliance selection': 'בחירת בריתות',
+    'No connection. Your changes are saved on this device and sent later.':
+        'אין חיבור. השינויים שמורים במכשיר ויישלחו אחר כך.',
+    'Tap a team when an alliance takes it.':
+        'לוחצים על קבוצה כשברית בוחרת אותה.',
+    'Shared live with the Strategy members and Leaders of your team.':
+        'אנשי האסטרטגיה והמנהלים בקבוצה רואים כל שינוי מיד.',
+    'More': 'עוד',
+    'Sort by our data again': 'למיין שוב לפי הנתונים שלנו',
+    'Best teams left': 'הקבוצות הכי טובות שנשארו',
+    'Taken': 'נבחרו',
+    'Not on the list': 'לא ברשימה',
+    'Add all': 'להוסיף את כולן',
+    'Team page': 'דף הקבוצה',
+    'Compare': 'השוואה',
+    'Remove from the list': 'להסיר מהרשימה',
+    'Hebrew': 'עברית',
+    'English': 'אנגלית',
+    'Write the question first.': 'קודם צריך לכתוב את השאלה.',
+    'Write at least two answers.': 'צריך לכתוב לפחות שתי תשובות.',
+    'Choose a picture of the field first.': 'קודם צריך לבחור תמונה של המגרש.',
+    'Mark at least one place on the picture.':
+        'צריך לסמן לפחות מקום אחד בתמונה.',
+    'Choose at least one button.': 'צריך לבחור לפחות כפתור אחד.',
+    'Remove this question?': 'להסיר את השאלה?',
+    'New forms will not ask it. The answers that were already sent are kept.':
+        'היא לא תופיע בטפסים חדשים. התשובות שכבר נשלחו נשמרות.',
+    'Buttons': 'כפתורים',
+    'What each button adds. Up to three.':
+        'כמה כל כפתור מוסיף. אפשר לבחור עד שלושה כפתורים.',
+    'Counting': 'ספירה',
+    'Count Autonomous and Teleop apart': 'לספור אוטונומי וטלאופ בנפרד',
+    'The timer decides which one a tap belongs to.':
+        'הטיימר קובע לאן כל לחיצה נספרת.',
+    'Points in Autonomous': 'נקודות באוטונומי',
+    'Points in Teleop': 'נקודות בטלאופ',
+    'Points each': 'נקודות על כל אחד',
+    'Part of the match': 'באיזה חלק של המשחק?',
+    'The whole match': 'כל המשחק',
+    'When the question is on the match screen.': 'מתי השאלה מופיעה במסך המשחק.',
+    'Points for yes': 'נקודות אם התשובה כן',
+    'What the levels mean': 'מה אומרת כל רמה',
+    'Not required.': 'לא חובה.',
+    'Another answer': 'תשובה נוספת',
+    'For example: Did not play defense. Not required.':
+        'למשל: לא שיחק הגנה. לא חובה.',
+    'Answers': 'תשובות',
+    'Add an answer': 'הוספת תשובה',
+    'None of them': 'אף אחת מהן',
+    'Which answer means it did not do it?':
+        'איזו תשובה אומרת שהרובוט לא עשה את זה?',
+    'Size of the box': 'גודל התיבה',
+    'One line': 'שורה אחת',
+    'A few lines': 'כמה שורות',
+    'Big': 'גדולה',
+    'Picture': 'תמונה',
+    'Uploading...': 'מעלים...',
+    'Choose a picture': 'בחירת תמונה',
+    'Another picture': 'תמונה אחרת',
+    'Show it on the Data page': 'להציג בדף הנתונים',
+    'The team page then has an average of it.':
+        'בדף הקבוצה יופיע הממוצע של התשובות.',
+    'A team may leave it out': 'קבוצה יכולה להסיר את השאלה',
+    'Each Leader decides for their own team.': 'המנהלים של כל קבוצה מחליטים.',
+    'Something else': 'משהו אחר',
+    'What is it about? (for the match plan)':
+        'על מה השאלה? (בשביל תוכנית המשחק)',
+    'Always': 'תמיד',
+    'Ask it only after': 'לשאול רק אחרי',
+    'Any answer': 'כל תשובה',
+    'When the answer is': 'כשהתשובה היא',
+    'A line of explanation under the question': 'שורת הסבר מתחת לשאלה',
+    'New question': 'שאלה חדשה',
+    'Edit question': 'עריכת שאלה',
+    'Question': 'שאלה',
+    'One language is enough. Both are better.': 'מספיקה שפה אחת. עדיף בשתיהן.',
+    'When is it asked?': 'מתי שואלים אותה?',
+    'Add to the form': 'הוספה לטופס',
+    'Every question is optional.': 'אפשר לדלג על כל שאלה.',
+    'Unfinished form': 'טופס לא גמור',
+    'Unfinished forms': 'טפסים לא גמורים',
+    'Discard this form?': 'למחוק את הטופס הזה?',
+    'The answers in it will be deleted from this device.':
+        'התשובות שבו יימחקו מהמכשיר הזה.',
+    'You can scout any match yourself.': 'אפשר לעשות סקאוטינג לכל משחק.',
+    'After that': 'אחר כך',
+    'My matches': 'המשחקים שלי',
+    'Not sent yet': 'עוד לא נשלחו',
+    'Our next match': 'המשחק הבא שלנו',
+    'All our matches': 'כל המשחקים שלנו',
+    'We played all our matches here.': 'סיימנו את כל המשחקים שלנו בתחרות.',
+    'Whole list': 'כל הרשימה',
+    'Missing forms': 'טפסים חסרים',
+    'Nobody has matches to scout yet.': 'עוד לא שובצו משחקים לאף אחד.',
+    'Everyone sent their forms.': 'כולם שלחו את הטפסים שלהם.',
+    'These matches were played. A form can still wait on the phone of the scout for internet.':
+        'המשחקים האלה כבר שוחקו. יכול להיות שטופס עוד מחכה לאינטרנט בטלפון של הסקאוטר.',
+    'No more matches here': 'לא נשארו לקבוצה משחקים',
+    'Nobody scouted them yet': 'קבוצות שעוד לא נצפו',
+    'Every team has at least one form.': 'לכל קבוצה יש לפחות טופס אחד.',
+    'Show all ({n})': 'הצגת הכול ({n})',
+    'You choose the robot when you start.': 'בוחרים את הרובוט כשמתחילים.',
+    'The match was played': 'המשחק כבר נגמר',
+    'The form you started stays on this device, for when you sign in again.':
+        'הטופס שהתחלת נשמר במכשיר ויחכה לך בכניסה הבאה.',
+    'Match plans': 'תוכניות משחק',
+    'Our estimate of the points the robot scores in a match, from the answers in the forms. Not an official score.':
+        'הערכה שלנו לכמה נקודות הרובוט צובר במשחק, לפי התשובות בטפסים. זה לא ניקוד רשמי.',
+    'Average per match, from the forms.': 'ממוצע למשחק, לפי הטפסים.',
+    'In how many of its matches it did this.':
+        'בכמה מהמשחקים שלו הרובוט עשה את זה.',
+    'From 1 to 5, as the scouts saw.': 'בין 1 ל־5, לפי מה שהסקאוטרים ראו.',
+    'Nobody saw it yet': 'אף אחד עוד לא ראה את זה',
+    // V2.3
+    'Strong in': 'חוזקות',
+    'Everything except': 'כל תשובה מלבד',
+    // V2.3
+    'Already played': 'כבר שוחקו',
+    // V2.3
+    'Two versions of the plan. Open to choose one.':
+        'יש שתי גרסאות לתוכנית. צריך לפתוח ולבחור אחת.',
+    'The pick list of your team opens here once there is internet.':
+        'הפיקליסט של הקבוצה ייפתח כאן כשיהיה אינטרנט.',
+    'The limit was reached: too many pictures or versions.':
+        'אי אפשר להוסיף עוד: יש כבר יותר מדי תמונות או גרסאות.',
+    // V2.3
+    'Numbers from all forms.': 'המספרים לפי כל הטפסים.',
+    'Numbers from our forms.': 'המספרים לפי הטפסים שלנו.',
+    'Delivering fuel': 'העברת דלק',
+    // V2.3
+    'Practice matches': 'אימונים',
+    'Time': 'שעה',
+    'Result': 'תוצאה',
+    // V3 forms
+    'No connection. Try again when you are online.':
+        'אין חיבור. אפשר לנסות שוב כשיש אינטרנט.',
+    'Could not add the competition: {error}':
+        'לא ניתן להוסיף את התחרות: {error}',
+    'Practice competition added with {n} matches':
+        'תחרות האימון נוספה עם {n} משחקים',
+    'The competition was added, but its matches were not saved ({error}). Generate them from the Event tab.':
+        'התחרות נוספה, אבל המשחקים שלה לא נשמרו ({error}). אפשר ליצור אותם בלשונית תחרות.',
+    'Enter a name.': 'יש להזין שם.',
+    'Add practice competition': 'הוספת תחרות אימון',
+    'This event has not started yet': 'התחרות עוד לא התחילה',
+    'You can scout here from {date}.': 'אפשר למלא כאן טפסים החל מ-{date}.',
+    'Choose another event': 'בחירת תחרות אחרת',
+    'Select event': 'בחירת תחרות',
+    'All matches, shown on the red side.': 'כל המשחקים, מוצגים בצד האדום.',
+    'Starting position': 'עמדת התחלה',
+    'Drag the robot on a picture': 'גרירת הרובוט על תמונה',
+    'Alliance wall': 'קיר הברית',
+    'Left wall': 'הקיר השמאלי',
+    'Right wall': 'הקיר הימני',
+    'The FRC match form of 2026 is the same for every team. Each team can add its own questions to it.':
+        'טופס המשחק של FRC לשנת 2026 זהה לכל הקבוצות. כל קבוצה יכולה להוסיף לו שאלות משלה.',
+    'Drag the robot to where it starts.':
+        'יש לגרור את הרובוט לעמדת ההתחלה שלו.',
+    'Choose the alliance of the robot first.':
+        'קודם יש לבחור את הברית של הרובוט.',
+    '{event} (practice)': '{event} (אימון)',
+    'Practice with the teams and matches of a real event. Your practice forms stay apart from the real event.':
+        'אימון עם הקבוצות והמשחקים של אירוע אמיתי. טופסי האימון נשמרים בנפרד מהאירוע האמיתי.',
+    'Could not load the matches of this event.':
+        'לא ניתן לטעון את המשחקים של האירוע.',
+    'This event has {n} teams. A practice competition needs at least {min}.':
+        'באירוע יש {n} קבוצות. לתחרות אימון צריך לפחות {min}.',
+    '{n} teams. The event has no matches yet, so the app draws them.':
+        '{n} קבוצות. לאירוע עוד אין משחקים, ולכן האפליקציה תגריל אותם.',
+    '{n} teams, {m} qualification matches': '{n} קבוצות, {m} משחקי מוקדמות',
+    'Picture of the robot': 'תמונת הרובוט',
+    'The camera could not be opened.': 'לא ניתן לפתוח את המצלמה.',
+    'The picture could not be opened.': 'לא ניתן לפתוח את התמונה.',
+    'Scouts of every team see it in their forms. Take the robot only, without people.':
+        'הסקאוטרים של כל הקבוצות רואים אותה בטפסים. יש לצלם רק את הרובוט, בלי אנשים.',
+    'Saved on this device. It is sent when there is internet.':
+        'נשמרה במכשיר הזה ותישלח כשיהיה אינטרנט.',
+    'Take a picture': 'צילום תמונה',
+    'Take a new picture': 'צילום תמונה חדשה',
+    'The questions of Super Scouting will be added here.':
+        'שאלות הסופר סקאוטינג יתווספו כאן.',
+    'The questions of Pit Scouting will be added here.':
+        'שאלות הפיט סקאוטינג יתווספו כאן.',
+    // V3 forms end
+    // V3 menu
+    'Person filling out the form: {name}': 'הטופס מולא על ידי: {name}',
+    'Light mode': 'מצב בהיר',
+    "Super Scouting, the answers of Pit Scouting, the names of your scouts and your team's assignments.":
+        'סופר סקאוטינג, התשובות של פיט סקאוטינג, שמות הסקאוטרים והשיבוצים של הקבוצה.',
+    'The robot picture from Pit Scouting is seen by all teams.':
+        'את התמונה של הרובוט מפיט סקאוטינג רואות כל הקבוצות.',
+    "Saved on this phone or computer: your team's forms, the forms of other teams that you may see, and forms of yours that are not finished or not sent yet.":
+        'מה שמור בטלפון או במחשב הזה: הטפסים של הקבוצה, הטפסים של קבוצות אחרות שמותר לך לראות, וטפסים שלך שלא סיימת למלא או שעוד לא נשלחו.',
+    'They are saved so the app also works without internet.':
+        'הם שמורים כאן כדי שהאפליקציה תעבוד גם בלי אינטרנט.',
+    'Logging out removes the forms of other teams from this device.':
+        'יציאה מהחשבון מוחקת מהמכשיר את הטפסים של הקבוצות האחרות.',
+    "Your team's forms stay here. Forms you did not finish or that were not sent yet also stay, and wait until you sign in again with the same account.":
+        'הטפסים של הקבוצה נשארים במכשיר. גם טפסים שלא סיימת למלא או שעוד לא נשלחו נשארים, ומחכים לכניסה הבאה עם אותו חשבון.',
+    'Save as image': 'שמירה כתמונה',
+    'Saved in Downloads': 'נשמר בתיקיית ההורדות',
+    'Saved to the pictures on this phone': 'נשמר בתמונות של הטלפון',
+    // V3 menu end
+    // V3 sign-in
+    'Sign up with Google': 'הרשמה עם Google',
+    'With Google you do not need a password.': 'עם Google אין צורך בסיסמה.',
+    'Match plans, team data and alliance picks.':
+        'תוכניות משחק, נתוני קבוצות ובחירת בריתות',
+    'The access code is not the right one for this team and role.':
+        'קוד הגישה לא מתאים לקבוצה ולתפקיד שנבחרו.',
+    'This name is already taken. Choose another name, or log in.':
+        'השם כבר תפוס. אפשר לבחור שם אחר, או להתחבר.',
+    'This Google account is already linked to an account. Log in with Google instead':
+        'חשבון ה־Google הזה כבר מקושר לחשבון. אפשר להתחבר עם Google.',
+    'No account is linked to this Google account yet. Create an account first: you can do that with Google too.':
+        'עדיין אין חשבון שמקושר לחשבון ה־Google הזה. קודם יוצרים חשבון, ואפשר לעשות גם את זה עם Google.',
+    'Google sign-in was not finished. Try again.':
+        'ההתחברות עם Google לא הושלמה. אפשר לנסות שוב.',
+    // V3 sign-in end
   };
 
   String? _translateDynamic(String value) {
@@ -1727,11 +2063,12 @@ class LocaleService extends ChangeNotifier {
     }
     final presentFtc = RegExp(
       r'^Not enough people for 1 \+ 1 on all 4 robots \(8 people, 4 of them '
-      r'Leaders\)\. Here: (\d+) people, (\d+) of them Leaders\.$',
+      r'Strategy or Leaders\)\. Here: (\d+) people, (\d+) of them '
+      r'Strategy or Leaders\.$',
     ).firstMatch(value);
     if (presentFtc != null) {
-      return 'אין מספיק אנשים ל-1 + 1 על כל 4 הרובוטים (8 אנשים, 4 מהם Leaders). '
-          'כאן: ${presentFtc.group(1)} אנשים, ${presentFtc.group(2)} מהם Leaders.';
+      return 'אין מספיק אנשים ל-1 + 1 על כל 4 הרובוטים (8 אנשים, 4 מהם Strategy או Leaders). '
+          'כאן: ${presentFtc.group(1)} אנשים, ${presentFtc.group(2)} מהם Strategy או Leaders.';
     }
     final shortScouts = RegExp(
       r'^Not enough people: (\d+) match scout spots stay empty\.$',
@@ -1849,9 +2186,11 @@ class LocaleService extends ChangeNotifier {
           : '${cycles.group(1)} סייקלים הושלמו';
     }
     final matches =
-        RegExp(r'^(\d+) matches across competitions$').firstMatch(value);
+        RegExp(r'^(\d+) match(?:es)? across competitions$').firstMatch(value);
     if (matches != null) {
-      return '${matches.group(1)} משחקים מכל התחרויות';
+      return matches.group(1) == '1'
+          ? 'משחק אחד מכל התחרויות'
+          : '${matches.group(1)} משחקים מכל התחרויות';
     }
     for (final role in ['Scouter', 'Strategy', 'Leader']) {
       final prefix = '$role • ';

@@ -355,8 +355,10 @@ begin
     if not found then
       raise exception 'This team has not configured Strategy/Leader registration codes';
     end if;
-    if (v_role = 'Strategy' and p_code <> v_team_role_codes.strategy_code)
-      or (v_role = 'Leader' and p_code <> v_team_role_codes.leader_code) then
+    -- A missing or empty code is a wrong one (V3).
+    if coalesce(p_code, '') = ''
+      or (v_role = 'Strategy' and p_code is distinct from v_team_role_codes.strategy_code)
+      or (v_role = 'Leader' and p_code is distinct from v_team_role_codes.leader_code) then
       raise exception 'Invalid team-specific role access code';
     end if;
   end if;
@@ -2150,7 +2152,7 @@ $$;
 revoke all on function public.competition_team_names(jsonb, integer[]) from public;
 
 drop function if exists public.create_competition(text, text, text, text, integer[]);
-create function public.create_competition(
+create or replace function public.create_competition(
   p_requester_id text,
   p_password text,
   p_id text,
@@ -2198,7 +2200,7 @@ revoke all on function public.create_competition(text, text, text, text, integer
 grant execute on function public.create_competition(text, text, text, text, integer[], jsonb) to anon, authenticated;
 
 drop function if exists public.leader_update_competition(text, text, text, text, integer[]);
-create function public.leader_update_competition(
+create or replace function public.leader_update_competition(
   p_requester_id text,
   p_password text,
   p_id text,
@@ -3656,3 +3658,1630 @@ begin
   where s.competition = p_competition;
 end;
 $$;
+
+-- ===================================================================
+-- V2.3: forms for any game, the pick list and the match plan.
+--
+-- * The questions of a form live in a form file (scouting_forms), not in
+--   the app. An admin publishes the shared form of a game; a Leader
+--   publishes the extra questions of their own team. Versions are never
+--   changed or deleted, so every submitted form can still be opened.
+--   Version 1 of each 2026 form comes with the app and is not in the table.
+-- * Submitted forms say which form file they were filled in with.
+-- * The pick list belongs to a team at an event and is shared by its
+--   Strategy members and Leaders.
+-- * The match plan belongs to a team and a match; the whole team reads it.
+--
+-- Everything here only adds: versions of the app before V2.3 keep working.
+-- They cannot correct a form that was filled in with a form file.
+-- ===================================================================
+
+-- Nullable on purpose: older versions of the app send forms without these
+-- keys, and jsonb_populate_record then fills in null.
+alter table public."Scouting"
+  add column if not exists "formRef" text default '',
+  add column if not exists answers text default '',
+  add column if not exists "extraRef" text default '',
+  add column if not exists "extraAnswers" text default '';
+alter table public."SuperScouting"
+  add column if not exists "formRef" text default '',
+  add column if not exists answers text default '',
+  add column if not exists "extraRef" text default '',
+  add column if not exists "extraAnswers" text default '';
+alter table public.pit_scouting
+  add column if not exists "formRef" text default '',
+  add column if not exists answers text default '',
+  add column if not exists "extraRef" text default '',
+  add column if not exists "extraAnswers" text default '';
+
+create table if not exists public.scouting_forms (
+  id bigint generated always as identity primary key,
+  program text not null default 'frc' check (program in ('frc', 'ftc')),
+  season integer not null check (season between 2020 and 2100),
+  kind text not null check (kind in ('match', 'super', 'pit')),
+  -- 0 = the shared form of every team, otherwise one team's own questions.
+  team_number integer not null default 0,
+  version integer not null check (version > 0),
+  body jsonb not null,
+  published_by text,
+  published_name text not null default '',
+  published_at timestamptz not null default now(),
+  unique (program, season, kind, team_number, version)
+);
+alter table public.scouting_forms enable row level security;
+revoke all on public.scouting_forms from anon, authenticated;
+
+-- One form file as the app reads it.
+create or replace function public.scouting_form_json(p_form public.scouting_forms)
+returns jsonb
+language sql immutable
+as $$
+  select (p_form).body || jsonb_build_object(
+    'id', (p_form).id,
+    'program', (p_form).program,
+    'season', (p_form).season,
+    'kind', (p_form).kind,
+    'team', (p_form).team_number,
+    'version', (p_form).version,
+    'publishedBy', (p_form).published_name,
+    'publishedAt', (p_form).published_at
+  )
+$$;
+
+-- The form files after p_after: the shared ones and those of the account's
+-- own team. A phone keeps what it has and asks only for newer ones.
+create or replace function public.scouting_forms_get(
+  p_user_id text, p_password text, p_after bigint default 0
+)
+returns setof jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return query
+  select public.scouting_form_json(f) from public.scouting_forms f
+  where f.id > coalesce(p_after, 0)
+    and f.team_number in (0, v_user.team_number)
+  order by f.id
+  limit 200;
+end;
+$$;
+
+-- Publishes a new version. p_base is the version it was made from: when
+-- somebody published in the meantime nothing is saved, so two people never
+-- overwrite each other.
+create or replace function public.scouting_form_publish(
+  p_user_id text,
+  p_password text,
+  p_body jsonb,
+  p_base integer,
+  p_own_team boolean
+)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_team integer;
+  v_program text := coalesce(p_body->>'program', 'frc');
+  v_season integer;
+  v_kind text := p_body->>'kind';
+  v_latest integer;
+  v_questions integer;
+  v_form public.scouting_forms;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if p_own_team then
+    if v_user.role <> 'Leader' then
+      raise exception 'Only a Leader can change the team''s questions' using errcode = '42501';
+    end if;
+    v_team := v_user.team_number;
+  else
+    if not public.network_is_admin(v_user.id) then
+      raise exception 'Only an admin can publish the form of every team' using errcode = '42501';
+    end if;
+    v_team := 0;
+  end if;
+  if jsonb_typeof(p_body) <> 'object'
+     or jsonb_typeof(p_body->'season') is distinct from 'number'
+     or jsonb_typeof(p_body->'questions') is distinct from 'array'
+     or v_kind is null or v_kind not in ('match', 'super', 'pit')
+     or length(p_body::text) > 200000 then
+    raise exception 'Invalid form' using errcode = '22023';
+  end if;
+  v_season := (p_body->>'season')::integer;
+  v_questions := jsonb_array_length(p_body->'questions');
+  -- A team may take back all of its own questions; the shared form always
+  -- has some.
+  if v_questions > 80 or (v_team = 0 and v_questions = 0) then
+    raise exception 'Invalid form' using errcode = '22023';
+  end if;
+
+  -- One publish at a time: ids and versions then follow the order in which
+  -- phones can see them.
+  perform pg_advisory_xact_lock(hashtext('public.scouting_forms'));
+  select max(version) into v_latest from public.scouting_forms
+  where program = v_program and season = v_season and kind = v_kind
+    and team_number = v_team;
+  -- Nothing published yet: made from the version 1 of the app, or new.
+  if coalesce(p_base, 0) <> coalesce(v_latest, least(greatest(coalesce(p_base, 0), 0), 1)) then
+    -- Not 40001: the API server would run the request again and again.
+    raise exception 'A newer version was published' using errcode = 'PT409';
+  end if;
+  -- Versions are kept forever, so one account cannot fill the database.
+  if coalesce(p_base, 0) >= 200 then
+    raise exception 'Too many versions of this form' using errcode = '54000';
+  end if;
+
+  insert into public.scouting_forms (
+    program, season, kind, team_number, version, body, published_by, published_name
+  ) values (
+    v_program, v_season, v_kind, v_team, coalesce(p_base, 0) + 1,
+    p_body - array['id', 'team', 'version', 'publishedBy', 'publishedAt'],
+    v_user.id, v_user.name
+  ) returning * into v_form;
+  return public.scouting_form_json(v_form);
+end;
+$$;
+
+-- Pictures of the field for "place on the field" questions. The id is made
+-- from the picture, so the same picture is kept once.
+create table if not exists public.form_images (
+  id text primary key,
+  team_number integer not null default 0,
+  data text not null,
+  uploaded_by text,
+  uploaded_at timestamptz not null default now()
+);
+alter table public.form_images enable row level security;
+revoke all on public.form_images from anon, authenticated;
+
+create or replace function public.form_image_put(
+  p_user_id text, p_password text, p_data text, p_own_team boolean
+)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_team integer;
+  v_id text;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if p_own_team then
+    if v_user.role <> 'Leader' then
+      raise exception 'Only a Leader can change the team''s questions' using errcode = '42501';
+    end if;
+    v_team := v_user.team_number;
+  else
+    if not public.network_is_admin(v_user.id) then
+      raise exception 'Only an admin can publish the form of every team' using errcode = '42501';
+    end if;
+    v_team := 0;
+  end if;
+  if coalesce(length(p_data), 0) not between 100 and 1500000
+     or p_data !~ '^[A-Za-z0-9+/=]+$' then
+    raise exception 'Invalid picture' using errcode = '22023';
+  end if;
+  v_id := md5(v_team || ':' || p_data);
+  if not exists (select 1 from public.form_images where id = v_id)
+     and (select count(*) from public.form_images where team_number = v_team)
+         >= (case when v_team = 0 then 200 else 30 end) then
+    raise exception 'Too many pictures' using errcode = '54000';
+  end if;
+  insert into public.form_images (id, team_number, data, uploaded_by)
+  values (v_id, v_team, p_data, v_user.id)
+  on conflict (id) do nothing;
+  return v_id;
+end;
+$$;
+
+create or replace function public.form_image_get(
+  p_user_id text, p_password text, p_id text
+)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return (select data from public.form_images
+          where id = p_id and team_number in (0, v_user.team_number));
+end;
+$$;
+
+-- The pick list: one row for each robot. Changes are merged field by field,
+-- so one person can drag a team while another writes a note about it.
+create table if not exists public.pick_list (
+  team_number integer not null,
+  competition_id text not null,
+  robot integer not null check (robot between 1 and 99999),
+  position double precision not null default 0,
+  do_not_pick boolean not null default false,
+  taken boolean not null default false,
+  notes text not null default '',
+  removed boolean not null default false,
+  updated_by text,
+  updated_name text not null default '',
+  updated_at timestamptz not null default clock_timestamp(),
+  primary key (team_number, competition_id, robot)
+);
+create index if not exists pick_list_updated_idx
+  on public.pick_list(team_number, competition_id, updated_at);
+alter table public.pick_list enable row level security;
+revoke all on public.pick_list from anon, authenticated;
+
+-- Saves the changes of this phone and returns what changed since p_since
+-- (null: the whole list). Strategy members and Leaders only.
+create or replace function public.pick_list_sync(
+  p_user_id text,
+  p_password text,
+  p_competition text,
+  p_since timestamptz default null,
+  p_changes jsonb default '[]'::jsonb
+)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_now timestamptz;
+  v_change jsonb;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role not in ('Strategy', 'Leader') then
+    raise exception 'Only Strategy members and Leaders see the pick list' using errcode = '42501';
+  end if;
+  if trim(coalesce(p_competition, '')) = ''
+     or jsonb_typeof(coalesce(p_changes, '[]'::jsonb)) <> 'array'
+     or jsonb_array_length(coalesce(p_changes, '[]'::jsonb)) > 300 then
+    raise exception 'Invalid pick list' using errcode = '22023';
+  end if;
+  for v_change in select * from jsonb_array_elements(coalesce(p_changes, '[]'::jsonb)) loop
+    insert into public.pick_list as l (
+      team_number, competition_id, robot, position, do_not_pick, taken, notes,
+      removed, updated_by, updated_name, updated_at
+    ) values (
+      v_user.team_number,
+      p_competition,
+      (v_change->>'robot')::integer,
+      coalesce((v_change->>'position')::double precision, 0),
+      coalesce((v_change->>'do_not_pick')::boolean, false),
+      coalesce((v_change->>'taken')::boolean, false),
+      left(coalesce(v_change->>'notes', ''), 2000),
+      coalesce((v_change->>'removed')::boolean, false),
+      v_user.id, v_user.name, clock_timestamp()
+    )
+    on conflict (team_number, competition_id, robot) do update set
+      position = coalesce((v_change->>'position')::double precision, l.position),
+      do_not_pick = coalesce((v_change->>'do_not_pick')::boolean, l.do_not_pick),
+      taken = coalesce((v_change->>'taken')::boolean, l.taken),
+      notes = coalesce(left(v_change->>'notes', 2000), l.notes),
+      removed = coalesce((v_change->>'removed')::boolean, l.removed),
+      updated_by = excluded.updated_by,
+      updated_name = excluded.updated_name,
+      updated_at = excluded.updated_at;
+  end loop;
+  v_now := clock_timestamp();
+  return jsonb_build_object(
+    'now', v_now,
+    'rows', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'robot', l.robot,
+        'position', l.position,
+        'do_not_pick', l.do_not_pick,
+        'taken', l.taken,
+        'notes', l.notes,
+        'removed', l.removed,
+        'updated_name', l.updated_name,
+        'updated_at', l.updated_at
+      ) order by l.position, l.robot)
+      from public.pick_list l
+      where l.team_number = v_user.team_number
+        and l.competition_id = p_competition
+        -- A few seconds of overlap: a change of somebody else can become
+        -- visible a moment after its time.
+        and (p_since is null or l.updated_at > p_since - interval '5 seconds')
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+-- The match plan: who to defend, who defends and what to tell the drive
+-- team. match_key is 'qm12' or 'sf3m1'.
+create table if not exists public.match_plans (
+  team_number integer not null,
+  competition_id text not null,
+  match_key text not null,
+  body jsonb not null default '{}'::jsonb,
+  version integer not null default 1,
+  updated_by text,
+  updated_name text not null default '',
+  updated_at timestamptz not null default now(),
+  primary key (team_number, competition_id, match_key)
+);
+alter table public.match_plans enable row level security;
+revoke all on public.match_plans from anon, authenticated;
+
+create or replace function public.match_plan_json(p_plan public.match_plans)
+returns jsonb
+language sql immutable
+as $$
+  select jsonb_build_object(
+    'match', (p_plan).match_key,
+    'plan', (p_plan).body,
+    'version', (p_plan).version,
+    'updated_name', (p_plan).updated_name,
+    'updated_at', (p_plan).updated_at
+  )
+$$;
+
+-- Every plan of the account's team at an event (any member, so the drive
+-- team can read it too).
+create or replace function public.match_plans_get(
+  p_user_id text, p_password text, p_competition text
+)
+returns setof jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return query
+  select public.match_plan_json(m) from public.match_plans m
+  where m.team_number = v_user.team_number and m.competition_id = p_competition
+  order by m.match_key;
+end;
+$$;
+
+-- Saves a plan. p_base is the version it was made from (0 = new). When
+-- somebody else saved in the meantime nothing is saved and their plan comes
+-- back with "conflict".
+create or replace function public.match_plan_save(
+  p_user_id text,
+  p_password text,
+  p_competition text,
+  p_match text,
+  p_body jsonb,
+  p_base integer
+)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_plan public.match_plans;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role not in ('Strategy', 'Leader') then
+    raise exception 'Only Strategy members and Leaders write the match plan' using errcode = '42501';
+  end if;
+  if trim(coalesce(p_competition, '')) = '' or coalesce(p_match, '') !~ '^[a-z0-9]{2,20}$'
+     or jsonb_typeof(p_body) is distinct from 'object' or length(p_body::text) > 20000 then
+    raise exception 'Invalid match plan' using errcode = '22023';
+  end if;
+  insert into public.match_plans as m (
+    team_number, competition_id, match_key, body, version, updated_by, updated_name
+  ) values (
+    v_user.team_number, p_competition, p_match, p_body, 1, v_user.id, v_user.name
+  )
+  on conflict (team_number, competition_id, match_key) do update set
+    body = excluded.body,
+    version = m.version + 1,
+    updated_by = excluded.updated_by,
+    updated_name = excluded.updated_name,
+    updated_at = now()
+  where m.version = coalesce(p_base, 0)
+  returning * into v_plan;
+  if v_plan.match_key is null then
+    select * into v_plan from public.match_plans
+    where team_number = v_user.team_number and competition_id = p_competition
+      and match_key = p_match;
+    return public.match_plan_json(v_plan) || jsonb_build_object('conflict', true);
+  end if;
+  return public.match_plan_json(v_plan);
+end;
+$$;
+
+-- Other teams get the shared answers only: a team's own questions stay with
+-- that team.
+create or replace function public.all_teams_scouting(
+  p_user_id text,
+  p_password text,
+  p_competition text
+)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_data_open(v_user, p_competition) then
+    raise exception 'Your team needs to send % match forms at this event first',
+      public.network_forms_needed() using errcode = '42501';
+  end if;
+  return query
+  select (to_jsonb(s) - 'extraRef' - 'extraAnswers') || jsonb_build_object(
+    'scouterId', 'team:' || u.team_number,
+    'scouterName', 'Team ' || u.team_number,
+    'scoutingTeam', u.team_number
+  )
+  from public."Scouting" s
+  join public.app_users u on u.id = s."scouterId"
+  where s.competition = p_competition;
+end;
+$$;
+
+create or replace function public.all_teams_scouting_since(
+  p_user_id text,
+  p_password text,
+  p_competition text,
+  p_since timestamptz,
+  p_after_at timestamptz default null,
+  p_after_id text default null,
+  p_limit integer default 1000
+)
+returns setof jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_data_open(v_user, p_competition) then
+    raise exception 'Your team needs to send % match forms at this event first',
+      public.network_forms_needed() using errcode = '42501';
+  end if;
+  return query
+  select (to_jsonb(s) - 'extraRef' - 'extraAnswers') || jsonb_build_object(
+    'scouterId', 'team:' || u.team_number,
+    'scouterName', 'Team ' || u.team_number,
+    'scoutingTeam', u.team_number
+  )
+  from public."Scouting" s
+  join public.app_users u on u.id = s."scouterId"
+  where s.competition = p_competition
+    and (p_since is null or s.updated_at > p_since)
+    and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
+  order by s.updated_at, s."ID"
+  limit least(greatest(coalesce(p_limit, 1000), 1), 1000);
+end;
+$$;
+
+-- A Leader's correction. New: an app older than V2.3 knows only the old
+-- columns, so it cannot correct a form that was filled in with a form file.
+-- The answers that have no old column would be lost.
+create or replace function public.leader_edit_form(
+  p_user_id text,
+  p_password text,
+  p_kind text,
+  p_row jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_id text;
+  v_old jsonb;
+  v_owner_team integer;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can edit forms' using errcode = '42501';
+  end if;
+  if p_kind = 'match' then
+    v_id := p_row->>'ID';
+    select to_jsonb(s) into v_old from public."Scouting" s where s."ID" = v_id;
+  elsif p_kind = 'super' then
+    v_id := p_row->>'ID';
+    select to_jsonb(s) into v_old from public."SuperScouting" s where s."ID" = v_id;
+  elsif p_kind = 'pit' then
+    v_id := p_row->>'id';
+    select to_jsonb(s) into v_old from public.pit_scouting s where s.id = v_id;
+  else
+    raise exception 'Unknown form kind';
+  end if;
+  if v_old is null or v_old->>'scouterId' is null then
+    raise exception 'The form was not found' using errcode = 'P0002';
+  end if;
+  select team_number into v_owner_team from public.app_users
+  where id = v_old->>'scouterId';
+  if v_owner_team is distinct from v_user.team_number then
+    raise exception 'You can only edit forms of your own team' using errcode = '42501';
+  end if;
+  if coalesce(p_row->>'formRef', '') = '' and coalesce(v_old->>'formRef', '') <> '' then
+    raise exception 'Update the app to edit this form' using errcode = 'P0001';
+  end if;
+  -- The scouter and the form id never change.
+  p_row := p_row || jsonb_build_object(
+    'scouterId', v_old->>'scouterId',
+    'scouterName', v_old->>'scouterName'
+  );
+  if p_kind = 'match' then
+    delete from public."Scouting" where "ID" = v_id;
+    insert into public."Scouting"
+    select * from jsonb_populate_record(null::public."Scouting", p_row);
+  elsif p_kind = 'super' then
+    delete from public."SuperScouting" where "ID" = v_id;
+    insert into public."SuperScouting"
+    select * from jsonb_populate_record(null::public."SuperScouting", p_row);
+  else
+    delete from public.pit_scouting where id = v_id;
+    insert into public.pit_scouting
+    select * from jsonb_populate_record(null::public.pit_scouting, p_row);
+  end if;
+  return true;
+end;
+$$;
+
+revoke all on function public.scouting_form_json(public.scouting_forms) from public, anon, authenticated;
+revoke all on function public.match_plan_json(public.match_plans) from public, anon, authenticated;
+revoke all on function public.scouting_forms_get(text, text, bigint) from public;
+revoke all on function public.scouting_form_publish(text, text, jsonb, integer, boolean) from public;
+revoke all on function public.form_image_put(text, text, text, boolean) from public;
+revoke all on function public.form_image_get(text, text, text) from public;
+revoke all on function public.pick_list_sync(text, text, text, timestamptz, jsonb) from public;
+revoke all on function public.match_plans_get(text, text, text) from public;
+revoke all on function public.match_plan_save(text, text, text, text, jsonb, integer) from public;
+grant execute on function public.scouting_forms_get(text, text, bigint) to anon, authenticated;
+grant execute on function public.scouting_form_publish(text, text, jsonb, integer, boolean) to anon, authenticated;
+grant execute on function public.form_image_put(text, text, text, boolean) to anon, authenticated;
+grant execute on function public.form_image_get(text, text, text) to anon, authenticated;
+grant execute on function public.pick_list_sync(text, text, text, timestamptz, jsonb) to anon, authenticated;
+grant execute on function public.match_plans_get(text, text, text) to anon, authenticated;
+grant execute on function public.match_plan_save(text, text, text, text, jsonb, integer) to anon, authenticated;
+
+-- ===================================================================
+-- V3: FTC gets what FRC has (a Strategy role, match forms, team
+-- questions, the pick list and the match plan), pictures of the robots,
+-- and sign-up with Google.
+--
+-- * FTC functions have the name, arguments and answers of FRC's, with
+--   ftc_ before the name. FTC data stays in its own tables, so no FRC
+--   function can read it, and a team sees only its own forms.
+-- * Everything here only adds: older versions of the app keep working.
+-- ===================================================================
+
+-- --- FTC: the Strategy role -------------------------------------------
+alter table public.ftc_users drop constraint if exists ftc_users_role_check;
+alter table public.ftc_users add constraint ftc_users_role_check
+  check (role in ('Scouter', 'Strategy', 'Leader'));
+alter table public.ftc_team_codes add column if not exists strategy_code text;
+
+create or replace function public.ftc_signup(
+  p_id text,
+  p_name text,
+  p_password text,
+  p_role text,
+  p_code text,
+  p_team_number integer,
+  p_team_name text
+)
+returns table(user_id text, user_name text, user_role text,
+              team_number integer, team_name text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_role text := case lower(coalesce(p_role, ''))
+    when 'leader' then 'Leader'
+    when 'strategy' then 'Strategy'
+    else 'Scouter' end;
+  v_codes public.ftc_team_codes%rowtype;
+  v_code text;
+begin
+  if coalesce(p_team_number, 0) <= 0 or trim(coalesce(p_team_name, '')) = '' then
+    raise exception 'Select a valid team before registering';
+  end if;
+  if trim(coalesce(p_name, '')) = '' then
+    raise exception 'Name and password cannot be empty';
+  end if;
+  if length(coalesce(p_password, '')) < 5 or p_password ~ '\s' then
+    raise exception 'The password must be at least 5 characters, with no spaces';
+  end if;
+  select * into v_codes from public.ftc_team_codes c
+  where c.team_number = p_team_number;
+  v_code := case v_role when 'Leader' then v_codes.leader_code
+                        when 'Strategy' then v_codes.strategy_code
+                        else v_codes.scouter_code end;
+  if coalesce(v_code, '') = '' then
+    raise exception 'This team has not set its access codes yet. Ask your team Leader';
+  end if;
+  if trim(coalesce(p_code, '')) <> v_code then
+    raise exception 'Invalid team-specific role access code';
+  end if;
+  insert into public.ftc_users(id, name, password, role, team_number, team_name)
+  values (p_id, trim(p_name), p_password, v_role, p_team_number,
+          left(trim(p_team_name), 100));
+  return query
+  select p_id, trim(p_name), v_role, p_team_number, left(trim(p_team_name), 100);
+exception
+  when unique_violation then
+    raise exception 'This name is already taken. Choose another name, or log in.';
+end;
+$$;
+
+-- An empty code keeps the current one, and all codes must differ. A team
+-- from before V3 has no Strategy code until its Leader sets one.
+create or replace function public.ftc_leader_update_team_role_codes(
+  p_requester_id text,
+  p_password text,
+  p_strategy_code text,
+  p_leader_code text,
+  p_scouter_code text default ''
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+  v_codes public.ftc_team_codes%rowtype;
+  v_strategy text := nullif(trim(coalesce(p_strategy_code, '')), '');
+  v_leader text := nullif(trim(coalesce(p_leader_code, '')), '');
+  v_scouter text := nullif(trim(coalesce(p_scouter_code, '')), '');
+begin
+  v_user := public.ftc_verified_leader(p_requester_id, p_password, 'change team access codes');
+  if v_strategy is null and v_leader is null and v_scouter is null then
+    raise exception 'Enter at least one new access code';
+  end if;
+  select * into v_codes from public.ftc_team_codes
+  where team_number = v_user.team_number;
+  if not found then
+    raise exception 'This team has not configured role access codes';
+  end if;
+  v_strategy := coalesce(v_strategy, v_codes.strategy_code);
+  v_leader := coalesce(v_leader, v_codes.leader_code);
+  v_scouter := coalesce(v_scouter, v_codes.scouter_code);
+  if v_strategy = v_leader
+     or v_scouter = v_strategy
+     or v_scouter = v_leader then
+    raise exception 'The Scouter, Strategy and Leader codes must all be different';
+  end if;
+  update public.ftc_team_codes
+  set strategy_code = v_strategy,
+      leader_code = v_leader,
+      scouter_code = v_scouter
+  where team_number = v_user.team_number;
+  return true;
+end;
+$$;
+
+-- As in V2.1, but Super Scouting can also be given to a Strategy member.
+create or replace function public.ftc_leader_set_match_assignments(
+  p_requester_id text, p_password text, p_competition_id text, p_rows jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_leader public.ftc_users;
+  v_row jsonb;
+  v_role text;
+  v_kind text;
+  v_level text;
+  v_set integer;
+  v_match integer;
+  v_team integer;
+  v_count integer := 0;
+begin
+  v_leader := public.ftc_verified_leader(p_requester_id, p_password, 'assign matches');
+  if trim(coalesce(p_competition_id, '')) = ''
+     or jsonb_typeof(p_rows) <> 'array'
+     or jsonb_array_length(p_rows) > 3000 then
+    raise exception 'Invalid match assignment';
+  end if;
+  for v_row in select * from jsonb_array_elements(p_rows) loop
+    v_role := null;
+    select u.role into v_role from public.ftc_users u
+    where u.id = v_row->>'assigned_to' and u.team_number = v_leader.team_number;
+    if v_role is null then
+      raise exception 'Choose someone from your team';
+    end if;
+    v_kind := coalesce(v_row->>'kind', 'scouting');
+    v_level := coalesce(v_row->>'match_level', 'qm');
+    v_set := coalesce((v_row->>'set_number')::integer, 1);
+    v_match := coalesce((v_row->>'match_number')::integer, 0);
+    v_team := coalesce((v_row->>'team_number')::integer, 0);
+    if v_match <= 0 or v_set <= 0 or v_team < 0
+       or v_kind not in ('scouting', 'super')
+       or v_level not in ('pm', 'qm', 'ef', 'qf', 'sf', 'f') then
+      raise exception 'Invalid match assignment';
+    end if;
+    if v_kind = 'super' and (v_role not in ('Strategy', 'Leader') or v_team <= 0) then
+      raise exception 'Super Scouting is assigned to a Strategy member or a Leader, for one robot';
+    end if;
+    insert into public.ftc_match_assignments(
+      assigned_to, competition_id, match_level, set_number, match_number,
+      assigned_by, team_number, kind
+    ) values (
+      v_row->>'assigned_to', p_competition_id, v_level, v_set, v_match,
+      p_requester_id, v_team, v_kind
+    )
+    on conflict (assigned_to, competition_id, match_level, set_number, match_number)
+    do update set assigned_by = excluded.assigned_by,
+                  team_number = excluded.team_number,
+                  kind = excluded.kind,
+                  assigned_at = now();
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
+create or replace function public.ftc_leader_set_match_assignment(
+  p_requester_id text, p_password text, p_assigned_to text, p_competition_id text,
+  p_match_level text, p_set_number integer, p_match_number integer,
+  p_assigned boolean, p_team_number integer default 0, p_kind text default 'scouting')
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_leader public.ftc_users;
+  v_assignee public.ftc_users%rowtype;
+begin
+  v_leader := public.ftc_verified_leader(p_requester_id, p_password, 'assign matches');
+  select * into v_assignee from public.ftc_users
+  where id = p_assigned_to and team_number = v_leader.team_number;
+  if not found then
+    raise exception 'Choose someone from your team';
+  end if;
+  if trim(coalesce(p_competition_id, '')) = ''
+     or p_match_number <= 0
+     or p_set_number <= 0
+     or coalesce(p_team_number, 0) < 0
+     or coalesce(p_kind, 'scouting') not in ('scouting', 'super')
+     or p_match_level not in ('pm', 'qm', 'ef', 'qf', 'sf', 'f') then
+    raise exception 'Invalid match assignment';
+  end if;
+  if coalesce(p_kind, 'scouting') = 'super'
+     and (v_assignee.role not in ('Strategy', 'Leader') or coalesce(p_team_number, 0) <= 0) then
+    raise exception 'Super Scouting is assigned to a Strategy member or a Leader, for one robot';
+  end if;
+  if p_assigned then
+    insert into public.ftc_match_assignments(
+      assigned_to, competition_id, match_level, set_number, match_number,
+      assigned_by, team_number, kind
+    ) values (
+      p_assigned_to, p_competition_id, p_match_level, p_set_number, p_match_number,
+      p_requester_id, coalesce(p_team_number, 0), coalesce(p_kind, 'scouting')
+    )
+    on conflict (assigned_to, competition_id, match_level, set_number, match_number)
+    do update set assigned_by = excluded.assigned_by,
+                  team_number = excluded.team_number,
+                  kind = excluded.kind,
+                  assigned_at = now();
+  else
+    delete from public.ftc_match_assignments a
+    where a.assigned_to = p_assigned_to
+      and a.competition_id = p_competition_id
+      and a.match_level = p_match_level
+      and a.set_number = p_set_number
+      and a.match_number = p_match_number;
+  end if;
+  return true;
+end;
+$$;
+
+-- --- FTC: match forms --------------------------------------------------
+-- The same columns, defaults and unique key as FRC's "Scouting".
+create table if not exists public.ftc_scouting (
+  like public."Scouting" including defaults including constraints including indexes
+);
+alter table public.ftc_scouting enable row level security;
+revoke all on public.ftc_scouting from anon, authenticated;
+
+drop trigger if exists ftc_scouting_touch_updated_at on public.ftc_scouting;
+create trigger ftc_scouting_touch_updated_at
+before insert or update on public.ftc_scouting
+for each row execute function public.form_touch_updated_at();
+
+-- Forms that were deleted, so other phones remove them too. Not in
+-- deleted_forms: an FTC team can have the number of an FRC team.
+create table if not exists public.ftc_deleted_forms (
+  id bigserial primary key,
+  kind text not null,
+  record_id text not null,
+  scouter_id text,
+  team_number integer,
+  deleted_at timestamptz not null default clock_timestamp()
+);
+create index if not exists ftc_deleted_forms_team_time_idx
+  on public.ftc_deleted_forms(team_number, deleted_at);
+create index if not exists ftc_deleted_forms_time_idx
+  on public.ftc_deleted_forms(deleted_at);
+alter table public.ftc_deleted_forms enable row level security;
+revoke all on public.ftc_deleted_forms from anon, authenticated;
+
+create or replace function public.ftc_form_record_deletion()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.ftc_deleted_forms(kind, record_id, scouter_id, team_number)
+  values (
+    'scouting',
+    old."ID",
+    old."scouterId",
+    (select u.team_number from public.ftc_users u where u.id = old."scouterId")
+  );
+  -- Kept for 3 days, like deleted_forms.
+  delete from public.ftc_deleted_forms
+  where deleted_at < clock_timestamp() - interval '3 days';
+  return old;
+end;
+$$;
+
+drop trigger if exists ftc_scouting_record_deletion on public.ftc_scouting;
+create trigger ftc_scouting_record_deletion
+after delete on public.ftc_scouting
+for each row execute function public.ftc_form_record_deletion();
+
+create or replace function public.ftc_submit_scouting(
+  p_user_id text, p_password text, p_row jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.ftc_scouting;
+begin
+  perform public.ftc_verified_user(p_user_id, p_password);
+  v_row := jsonb_populate_record(null::public.ftc_scouting, p_row);
+  if v_row."scouterId" is distinct from p_user_id then
+    raise exception 'You can only submit your own forms' using errcode = '42501';
+  end if;
+  delete from public.ftc_scouting
+  where "scouterId" = p_user_id
+    and ("ID" = v_row."ID" or "uniqueKey" = v_row."uniqueKey");
+  insert into public.ftc_scouting select (v_row).*;
+  return true;
+end;
+$$;
+
+create or replace function public.ftc_team_scouting(p_user_id text, p_password text)
+returns setof public.ftc_scouting
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  return query
+  select s.* from public.ftc_scouting s
+  join public.ftc_users u on u.id = s."scouterId"
+  where u.team_number = v_user.team_number;
+end;
+$$;
+
+create or replace function public.ftc_team_scouting_since(
+  p_user_id text,
+  p_password text,
+  p_since timestamptz,
+  p_after_at timestamptz default null,
+  p_after_id text default null
+)
+returns setof public.ftc_scouting
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  return query
+  select s.* from public.ftc_scouting s
+  join public.ftc_users u on u.id = s."scouterId"
+  where u.team_number = v_user.team_number
+    and (p_since is null or s.updated_at > p_since)
+    and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
+  order by s.updated_at, s."ID";
+end;
+$$;
+
+-- FTC has no Super Scouting forms: always empty, so the app asks FRC's and
+-- FTC's functions in the same way.
+create or replace function public.ftc_team_super_scouting_since(
+  p_user_id text,
+  p_password text,
+  p_since timestamptz,
+  p_after_at timestamptz default null,
+  p_after_id text default null
+)
+returns setof public."SuperScouting"
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  perform public.ftc_verified_user(p_user_id, p_password);
+  return;
+end;
+$$;
+
+create or replace function public.ftc_team_deleted_forms_since(
+  p_user_id text,
+  p_password text,
+  p_since timestamptz
+)
+returns table(kind text, record_id text, deleted_at timestamptz)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  return query
+  select d.kind, d.record_id, d.deleted_at from public.ftc_deleted_forms d
+  where d.team_number = v_user.team_number
+    and d.deleted_at > p_since
+  order by d.deleted_at, d.id;
+end;
+$$;
+
+-- Who may delete a form: the account that sent it, or a Leader of its team.
+create or replace function public.ftc_delete_scouting_record(
+  p_record_id text, p_requester_id text, p_password text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users%rowtype;
+  v_owner text;
+  v_owner_team integer;
+begin
+  select * into v_user from public.ftc_users
+  where id = p_requester_id and public.ftc_secret_ok(id, p_password);
+  if not found then
+    return false;
+  end if;
+  select "scouterId" into v_owner from public.ftc_scouting where "ID" = p_record_id;
+  if not found then
+    return true;
+  end if;
+  if v_owner = p_requester_id then
+    delete from public.ftc_scouting where "ID" = p_record_id;
+    return true;
+  end if;
+  if v_user.role = 'Leader' then
+    select team_number into v_owner_team from public.ftc_users where id = v_owner;
+    if v_owner_team is not null and v_owner_team = v_user.team_number then
+      delete from public.ftc_scouting where "ID" = p_record_id;
+      return true;
+    end if;
+  end if;
+  return false;
+end;
+$$;
+
+-- A Leader's correction. FTC has only match forms.
+create or replace function public.ftc_leader_edit_form(
+  p_user_id text,
+  p_password text,
+  p_kind text,
+  p_row jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+  v_id text := p_row->>'ID';
+  v_old public.ftc_scouting;
+  v_owner_team integer;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can edit forms' using errcode = '42501';
+  end if;
+  if p_kind is distinct from 'match' then
+    raise exception 'Unknown form kind';
+  end if;
+  select * into v_old from public.ftc_scouting s where s."ID" = v_id;
+  if not found then
+    raise exception 'The form was not found' using errcode = 'P0002';
+  end if;
+  select team_number into v_owner_team from public.ftc_users
+  where id = v_old."scouterId";
+  if v_owner_team is distinct from v_user.team_number then
+    raise exception 'You can only edit forms of your own team' using errcode = '42501';
+  end if;
+  if coalesce(p_row->>'formRef', '') = '' and coalesce(v_old."formRef", '') <> '' then
+    raise exception 'Update the app to edit this form' using errcode = 'P0001';
+  end if;
+  -- The scouter and the form id never change.
+  p_row := p_row || jsonb_build_object(
+    'scouterId', v_old."scouterId",
+    'scouterName', v_old."scouterName"
+  );
+  delete from public.ftc_scouting where "ID" = v_id;
+  insert into public.ftc_scouting
+  select * from jsonb_populate_record(null::public.ftc_scouting, p_row);
+  return true;
+end;
+$$;
+
+-- Deleting an account also deletes its forms, like FRC's
+-- profile_delete_account. The forms go first: the record of the deletion
+-- needs the account's team.
+create or replace function public.ftc_delete_account(p_user_id text, p_password text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.ftc_users
+                 where id = p_user_id and public.ftc_secret_ok(id, p_password)) then
+    raise exception 'Current password is incorrect';
+  end if;
+  delete from public.ftc_scouting where "scouterId" = p_user_id;
+  delete from public.ftc_users where id = p_user_id;
+  return true;
+end;
+$$;
+
+-- --- FTC: the pick list and the match plan -------------------------------
+create table if not exists public.ftc_pick_list (
+  like public.pick_list including defaults including constraints including indexes
+);
+alter table public.ftc_pick_list enable row level security;
+revoke all on public.ftc_pick_list from anon, authenticated;
+
+create or replace function public.ftc_pick_list_sync(
+  p_user_id text,
+  p_password text,
+  p_competition text,
+  p_since timestamptz default null,
+  p_changes jsonb default '[]'::jsonb
+)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+  v_now timestamptz;
+  v_change jsonb;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  if v_user.role not in ('Strategy', 'Leader') then
+    raise exception 'Only Strategy members and Leaders see the pick list' using errcode = '42501';
+  end if;
+  if trim(coalesce(p_competition, '')) = ''
+     or jsonb_typeof(coalesce(p_changes, '[]'::jsonb)) <> 'array'
+     or jsonb_array_length(coalesce(p_changes, '[]'::jsonb)) > 300 then
+    raise exception 'Invalid pick list' using errcode = '22023';
+  end if;
+  for v_change in select * from jsonb_array_elements(coalesce(p_changes, '[]'::jsonb)) loop
+    insert into public.ftc_pick_list as l (
+      team_number, competition_id, robot, position, do_not_pick, taken, notes,
+      removed, updated_by, updated_name, updated_at
+    ) values (
+      v_user.team_number,
+      p_competition,
+      (v_change->>'robot')::integer,
+      coalesce((v_change->>'position')::double precision, 0),
+      coalesce((v_change->>'do_not_pick')::boolean, false),
+      coalesce((v_change->>'taken')::boolean, false),
+      left(coalesce(v_change->>'notes', ''), 2000),
+      coalesce((v_change->>'removed')::boolean, false),
+      v_user.id, v_user.name, clock_timestamp()
+    )
+    on conflict (team_number, competition_id, robot) do update set
+      position = coalesce((v_change->>'position')::double precision, l.position),
+      do_not_pick = coalesce((v_change->>'do_not_pick')::boolean, l.do_not_pick),
+      taken = coalesce((v_change->>'taken')::boolean, l.taken),
+      notes = coalesce(left(v_change->>'notes', 2000), l.notes),
+      removed = coalesce((v_change->>'removed')::boolean, l.removed),
+      updated_by = excluded.updated_by,
+      updated_name = excluded.updated_name,
+      updated_at = excluded.updated_at;
+  end loop;
+  v_now := clock_timestamp();
+  return jsonb_build_object(
+    'now', v_now,
+    'rows', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'robot', l.robot,
+        'position', l.position,
+        'do_not_pick', l.do_not_pick,
+        'taken', l.taken,
+        'notes', l.notes,
+        'removed', l.removed,
+        'updated_name', l.updated_name,
+        'updated_at', l.updated_at
+      ) order by l.position, l.robot)
+      from public.ftc_pick_list l
+      where l.team_number = v_user.team_number
+        and l.competition_id = p_competition
+        and (p_since is null or l.updated_at > p_since - interval '5 seconds')
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+create table if not exists public.ftc_match_plans (
+  like public.match_plans including defaults including constraints including indexes
+);
+alter table public.ftc_match_plans enable row level security;
+revoke all on public.ftc_match_plans from anon, authenticated;
+
+create or replace function public.ftc_match_plan_json(p_plan public.ftc_match_plans)
+returns jsonb
+language sql immutable
+as $$
+  select jsonb_build_object(
+    'match', (p_plan).match_key,
+    'plan', (p_plan).body,
+    'version', (p_plan).version,
+    'updated_name', (p_plan).updated_name,
+    'updated_at', (p_plan).updated_at
+  )
+$$;
+
+create or replace function public.ftc_match_plans_get(
+  p_user_id text, p_password text, p_competition text
+)
+returns setof jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  return query
+  select public.ftc_match_plan_json(m) from public.ftc_match_plans m
+  where m.team_number = v_user.team_number and m.competition_id = p_competition
+  order by m.match_key;
+end;
+$$;
+
+create or replace function public.ftc_match_plan_save(
+  p_user_id text,
+  p_password text,
+  p_competition text,
+  p_match text,
+  p_body jsonb,
+  p_base integer
+)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+  v_plan public.ftc_match_plans;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  if v_user.role not in ('Strategy', 'Leader') then
+    raise exception 'Only Strategy members and Leaders write the match plan' using errcode = '42501';
+  end if;
+  if trim(coalesce(p_competition, '')) = '' or coalesce(p_match, '') !~ '^[a-z0-9]{2,20}$'
+     or jsonb_typeof(p_body) is distinct from 'object' or length(p_body::text) > 20000 then
+    raise exception 'Invalid match plan' using errcode = '22023';
+  end if;
+  insert into public.ftc_match_plans as m (
+    team_number, competition_id, match_key, body, version, updated_by, updated_name
+  ) values (
+    v_user.team_number, p_competition, p_match, p_body, 1, v_user.id, v_user.name
+  )
+  on conflict (team_number, competition_id, match_key) do update set
+    body = excluded.body,
+    version = m.version + 1,
+    updated_by = excluded.updated_by,
+    updated_name = excluded.updated_name,
+    updated_at = now()
+  where m.version = coalesce(p_base, 0)
+  returning * into v_plan;
+  if v_plan.match_key is null then
+    select * into v_plan from public.ftc_match_plans
+    where team_number = v_user.team_number and competition_id = p_competition
+      and match_key = p_match;
+    return public.ftc_match_plan_json(v_plan) || jsonb_build_object('conflict', true);
+  end if;
+  return public.ftc_match_plan_json(v_plan);
+end;
+$$;
+
+-- --- FTC: a team's own questions ------------------------------------------
+-- The shared FTC form is in scouting_forms (program 'ftc', team 0), where
+-- an admin publishes it. The questions of FTC teams are here: in
+-- scouting_forms the FRC team with the same number would get them. The ids
+-- come from the sequence of scouting_forms, so "newer than" works over both.
+create table if not exists public.ftc_scouting_forms (
+  like public.scouting_forms including defaults including constraints including indexes
+);
+alter table public.ftc_scouting_forms enable row level security;
+revoke all on public.ftc_scouting_forms from anon, authenticated;
+
+create or replace function public.ftc_scouting_forms_get(
+  p_user_id text, p_password text, p_after bigint default 0
+)
+returns setof jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  return query
+  select public.scouting_form_json(row(f.*)::public.scouting_forms)
+  from (
+    select * from public.scouting_forms s
+    where s.program = 'ftc' and s.team_number = 0
+    union all
+    select * from public.ftc_scouting_forms t
+    where t.team_number = v_user.team_number
+  ) f
+  where f.id > coalesce(p_after, 0)
+  order by f.id
+  limit 200;
+end;
+$$;
+
+-- The rules of scouting_form_publish, for a team's own questions only.
+create or replace function public.ftc_scouting_form_publish(
+  p_user_id text,
+  p_password text,
+  p_body jsonb,
+  p_base integer,
+  p_own_team boolean
+)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+  v_season integer;
+  v_kind text := p_body->>'kind';
+  v_latest integer;
+  v_form public.ftc_scouting_forms;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  if p_own_team is not true then
+    raise exception 'Only an admin can publish the form of every team' using errcode = '42501';
+  end if;
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can change the team''s questions' using errcode = '42501';
+  end if;
+  if jsonb_typeof(p_body) is distinct from 'object'
+     or coalesce(p_body->>'program', 'ftc') <> 'ftc'
+     or jsonb_typeof(p_body->'season') is distinct from 'number'
+     or jsonb_typeof(p_body->'questions') is distinct from 'array'
+     or v_kind is null or v_kind not in ('match', 'super', 'pit')
+     or length(p_body::text) > 200000 then
+    raise exception 'Invalid form' using errcode = '22023';
+  end if;
+  v_season := (p_body->>'season')::integer;
+  if jsonb_array_length(p_body->'questions') > 80 then
+    raise exception 'Invalid form' using errcode = '22023';
+  end if;
+
+  -- The lock of scouting_form_publish: they share their ids.
+  perform pg_advisory_xact_lock(hashtext('public.scouting_forms'));
+  select max(version) into v_latest from public.ftc_scouting_forms
+  where season = v_season and kind = v_kind and team_number = v_user.team_number;
+  if coalesce(p_base, 0) <> coalesce(v_latest, least(greatest(coalesce(p_base, 0), 0), 1)) then
+    raise exception 'A newer version was published' using errcode = 'PT409';
+  end if;
+  if coalesce(p_base, 0) >= 200 then
+    raise exception 'Too many versions of this form' using errcode = '54000';
+  end if;
+
+  insert into public.ftc_scouting_forms (
+    id, program, season, kind, team_number, version, body, published_by, published_name
+  ) values (
+    nextval(pg_get_serial_sequence('public.scouting_forms', 'id')),
+    'ftc', v_season, v_kind, v_user.team_number, coalesce(p_base, 0) + 1,
+    p_body - array['id', 'team', 'version', 'publishedBy', 'publishedAt'],
+    v_user.id, v_user.name
+  ) returning * into v_form;
+  return public.scouting_form_json(row(v_form.*)::public.scouting_forms);
+end;
+$$;
+
+create table if not exists public.ftc_form_images (
+  like public.form_images including defaults including constraints including indexes
+);
+alter table public.ftc_form_images enable row level security;
+revoke all on public.ftc_form_images from anon, authenticated;
+
+create or replace function public.ftc_form_image_put(
+  p_user_id text, p_password text, p_data text, p_own_team boolean
+)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+  v_id text;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  if p_own_team is not true then
+    raise exception 'Only an admin can publish the form of every team' using errcode = '42501';
+  end if;
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can change the team''s questions' using errcode = '42501';
+  end if;
+  if coalesce(length(p_data), 0) not between 100 and 1500000
+     or p_data !~ '^[A-Za-z0-9+/=]+$' then
+    raise exception 'Invalid picture' using errcode = '22023';
+  end if;
+  v_id := md5('ftc' || v_user.team_number || ':' || p_data);
+  if not exists (select 1 from public.ftc_form_images where id = v_id)
+     and (select count(*) from public.ftc_form_images
+          where team_number = v_user.team_number) >= 30 then
+    raise exception 'Too many pictures' using errcode = '54000';
+  end if;
+  insert into public.ftc_form_images (id, team_number, data, uploaded_by)
+  values (v_id, v_user.team_number, p_data, v_user.id)
+  on conflict (id) do nothing;
+  return v_id;
+end;
+$$;
+
+-- The team's own pictures, and those of the shared forms.
+create or replace function public.ftc_form_image_get(
+  p_user_id text, p_password text, p_id text
+)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  return coalesce(
+    (select data from public.ftc_form_images
+     where id = p_id and team_number = v_user.team_number),
+    (select data from public.form_images where id = p_id and team_number = 0)
+  );
+end;
+$$;
+
+-- --- Pictures of the robots (FRC) -------------------------------------------
+-- One picture of each robot at an event, for every team. Anybody who is
+-- signed in can add or replace one.
+create table if not exists public.robot_photos (
+  competition text not null,
+  team_number integer not null check (team_number between 1 and 99999),
+  image text not null,
+  mime text not null check (mime in ('image/jpeg', 'image/png', 'image/webp')),
+  uploaded_by_team integer,
+  uploaded_by_name text,
+  updated_at timestamptz not null default clock_timestamp(),
+  primary key (competition, team_number)
+);
+create index if not exists robot_photos_time_idx
+  on public.robot_photos(competition, updated_at);
+alter table public.robot_photos enable row level security;
+revoke all on public.robot_photos from anon, authenticated;
+
+create or replace function public.robot_photo_put(
+  p_user_id text,
+  p_password text,
+  p_competition text,
+  p_team integer,
+  p_image text,
+  p_mime text
+)
+returns timestamptz
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_at timestamptz;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if length(trim(coalesce(p_competition, ''))) not between 1 and 100
+     or coalesce(p_team, 0) not between 1 and 99999 then
+    raise exception 'Choose an event and a team for the picture' using errcode = '22023';
+  end if;
+  if coalesce(p_mime, '') not in ('image/jpeg', 'image/png', 'image/webp') then
+    raise exception 'The picture must be JPEG, PNG or WebP' using errcode = '22023';
+  end if;
+  if length(p_image) > 500000 then
+    raise exception 'The picture is too big' using errcode = '54000';
+  end if;
+  if coalesce(p_image, '') !~ '^[A-Za-z0-9+/]+={0,2}$' then
+    raise exception 'Invalid picture' using errcode = '22023';
+  end if;
+  insert into public.robot_photos (
+    competition, team_number, image, mime, uploaded_by_team, uploaded_by_name, updated_at
+  ) values (
+    p_competition, p_team, p_image, p_mime, v_user.team_number, v_user.name, clock_timestamp()
+  )
+  on conflict (competition, team_number) do update set
+    image = excluded.image,
+    mime = excluded.mime,
+    uploaded_by_team = excluded.uploaded_by_team,
+    uploaded_by_name = excluded.uploaded_by_name,
+    updated_at = excluded.updated_at
+  returning updated_at into v_at;
+  return v_at;
+end;
+$$;
+
+-- The pictures of an event after p_since (null: all), oldest first. Who took
+-- them stays in the database.
+create or replace function public.robot_photos_since(
+  p_user_id text,
+  p_password text,
+  p_competition text,
+  p_since timestamptz default null
+)
+returns table(team_number integer, image text, mime text, updated_at timestamptz)
+language plpgsql security definer set search_path = public
+as $$
+begin
+  perform public.app_verified_user(p_user_id, p_password);
+  return query
+  select r.team_number, r.image, r.mime, r.updated_at
+  from public.robot_photos r
+  where r.competition = p_competition
+    and (p_since is null or r.updated_at > p_since)
+  order by r.updated_at, r.team_number;
+end;
+$$;
+
+-- --- Sign-up with Google -------------------------------------------------
+-- A new account that is linked to the Google account of this device from the
+-- start. The normal sign-up makes the account, so the same rules and access
+-- codes count. It gets a password nobody knows; the answer is that of
+-- app_google_login, with a new session token.
+create or replace function public.app_google_signup(
+  p_name text,
+  p_role text,
+  p_team_number integer,
+  p_team_name text,
+  p_code text
+)
+returns table(
+  user_id text,
+  user_name text,
+  user_role text,
+  team_number integer,
+  team_name text,
+  session_token text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sub text := auth.uid()::text;
+  v_id text := gen_random_uuid()::text;
+begin
+  if v_sub is null then
+    raise exception 'Sign in with Google first' using errcode = '28000';
+  end if;
+  -- One sign-up at a time for each Google account.
+  perform pg_advisory_xact_lock(hashtext('google:' || v_sub));
+  if exists (select 1 from public.app_users u where u.google_sub = v_sub)
+     or exists (select 1 from public.ftc_users f where f.google_sub = v_sub) then
+    raise exception 'This Google account is already linked to an account. Log in with Google instead';
+  end if;
+  if trim(coalesce(p_name, '')) = '' then
+    raise exception 'Name cannot be empty.';
+  end if;
+  -- No null: app_signup compares the code as it is.
+  perform public.app_signup(
+    v_id, p_name,
+    replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''),
+    coalesce(p_role, ''), trim(coalesce(p_code, '')),
+    coalesce(p_team_number, 0), coalesce(p_team_name, '')
+  );
+  update public.app_users set google_sub = v_sub where id = v_id;
+  return query select * from public.app_google_login();
+exception
+  when unique_violation then
+    raise exception 'This name is already taken. Choose another name, or log in.';
+end;
+$$;
+
+create or replace function public.ftc_google_signup(
+  p_name text,
+  p_role text,
+  p_team_number integer,
+  p_team_name text,
+  p_code text
+)
+returns table(user_id text, user_name text, user_role text,
+              team_number integer, team_name text, session_token text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_sub text := auth.uid()::text;
+  v_id text := gen_random_uuid()::text;
+begin
+  if v_sub is null then
+    raise exception 'Sign in with Google first' using errcode = '28000';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('google:' || v_sub));
+  if exists (select 1 from public.app_users u where u.google_sub = v_sub)
+     or exists (select 1 from public.ftc_users f where f.google_sub = v_sub) then
+    raise exception 'This Google account is already linked to an account. Log in with Google instead';
+  end if;
+  if trim(coalesce(p_name, '')) = '' then
+    raise exception 'Name cannot be empty.';
+  end if;
+  perform public.ftc_signup(
+    v_id, p_name,
+    replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''),
+    coalesce(p_role, ''), trim(coalesce(p_code, '')),
+    coalesce(p_team_number, 0), coalesce(p_team_name, '')
+  );
+  update public.ftc_users set google_sub = v_sub where id = v_id;
+  return query select * from public.ftc_google_login();
+end;
+$$;
+
+revoke all on function public.ftc_form_record_deletion() from public, anon, authenticated;
+revoke all on function public.ftc_match_plan_json(public.ftc_match_plans) from public, anon, authenticated;
+revoke all on function public.ftc_submit_scouting(text, text, jsonb) from public;
+revoke all on function public.ftc_team_scouting(text, text) from public;
+revoke all on function public.ftc_team_scouting_since(text, text, timestamptz, timestamptz, text) from public;
+revoke all on function public.ftc_team_super_scouting_since(text, text, timestamptz, timestamptz, text) from public;
+revoke all on function public.ftc_team_deleted_forms_since(text, text, timestamptz) from public;
+revoke all on function public.ftc_delete_scouting_record(text, text, text) from public;
+revoke all on function public.ftc_leader_edit_form(text, text, text, jsonb) from public;
+revoke all on function public.ftc_pick_list_sync(text, text, text, timestamptz, jsonb) from public;
+revoke all on function public.ftc_match_plans_get(text, text, text) from public;
+revoke all on function public.ftc_match_plan_save(text, text, text, text, jsonb, integer) from public;
+revoke all on function public.ftc_scouting_forms_get(text, text, bigint) from public;
+revoke all on function public.ftc_scouting_form_publish(text, text, jsonb, integer, boolean) from public;
+revoke all on function public.ftc_form_image_put(text, text, text, boolean) from public;
+revoke all on function public.ftc_form_image_get(text, text, text) from public;
+revoke all on function public.robot_photo_put(text, text, text, integer, text, text) from public;
+revoke all on function public.robot_photos_since(text, text, text, timestamptz) from public;
+grant execute on function public.ftc_submit_scouting(text, text, jsonb) to anon, authenticated;
+grant execute on function public.ftc_team_scouting(text, text) to anon, authenticated;
+grant execute on function public.ftc_team_scouting_since(text, text, timestamptz, timestamptz, text) to anon, authenticated;
+grant execute on function public.ftc_team_super_scouting_since(text, text, timestamptz, timestamptz, text) to anon, authenticated;
+grant execute on function public.ftc_team_deleted_forms_since(text, text, timestamptz) to anon, authenticated;
+grant execute on function public.ftc_delete_scouting_record(text, text, text) to anon, authenticated;
+grant execute on function public.ftc_leader_edit_form(text, text, text, jsonb) to anon, authenticated;
+grant execute on function public.ftc_pick_list_sync(text, text, text, timestamptz, jsonb) to anon, authenticated;
+grant execute on function public.ftc_match_plans_get(text, text, text) to anon, authenticated;
+grant execute on function public.ftc_match_plan_save(text, text, text, text, jsonb, integer) to anon, authenticated;
+grant execute on function public.ftc_scouting_forms_get(text, text, bigint) to anon, authenticated;
+grant execute on function public.ftc_scouting_form_publish(text, text, jsonb, integer, boolean) to anon, authenticated;
+grant execute on function public.ftc_form_image_put(text, text, text, boolean) to anon, authenticated;
+grant execute on function public.ftc_form_image_get(text, text, text) to anon, authenticated;
+grant execute on function public.robot_photo_put(text, text, text, integer, text, text) to anon, authenticated;
+grant execute on function public.robot_photos_since(text, text, text, timestamptz) to anon, authenticated;
+-- Only with a Google sign-in, like app_google_login.
+revoke all on function public.app_google_signup(text, text, integer, text, text) from public, anon;
+revoke all on function public.ftc_google_signup(text, text, integer, text, text) from public, anon;
+grant execute on function public.app_google_signup(text, text, integer, text, text) to authenticated;
+grant execute on function public.ftc_google_signup(text, text, integer, text, text) to authenticated;

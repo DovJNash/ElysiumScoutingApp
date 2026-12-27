@@ -18,31 +18,63 @@ assignments), apart from the all-teams data screens.
 
 | Role | Can do |
 | --- | --- |
-| **Scouter** | Match scouting, the schedule, their own forms |
-| **Strategy** | Everything a Scouter does, plus Super Scouting, pit scouting and the Data screen |
-| **Leader** | Everything, plus assignments, form review and editing, scout ratings and team settings |
+| **Scouter** | Match scouting, the schedule, their own forms, and reading the team's match plans |
+| **Strategy** | Everything a Scouter does, plus Super Scouting, pit scouting, the Data screen, the pick list, match plans and comparing teams |
+| **Leader** | Everything, plus assignments, the team's own questions in the forms, form review and editing, scout ratings and team settings |
 
-A Scouter signs up without a code. Strategy and Leader accounts need their team's
-access code (see [Team access codes](#team-access-codes)).
+Every account needs its team's code for that role (see
+[Team access codes](#team-access-codes)). A new account needs either a password or a
+Google account (V3; website and Android).
+
+## New in V3
+
+- FTC has its own scouting form for BIOBUZZ, a Strategy role, and the same screens as FRC.
+- A home screen for every role, a pick list, match plans and comparing teams.
+- The questions of the forms can be changed in the app.
+- A picture of the robot from pit scouting, shown to the scouts in their forms.
+- Practice competitions made from a real event.
+- Shifts and breaks can be saved as an image.
+- Signing up with Google, without a password.
 
 ## What's in the app
 
-**Match scouting.** One form per robot per match: Pre-match (start position),
-Autonomous, Teleop (Hub active / Hub inactive) and Endgame. Counters can be tapped
-to type an exact number. A match timer shows the time and period of the match; the
-scout moves between pages with Next. On the last page, *Send to Pit Scouting* tells
-the team's Strategy members and Leaders that something unusual happened to the robot.
+**Home and sections (V3).** The first screen of every role says what to do now: the
+next match to scout, the forms that were not sent yet, and our next match with its plan.
+Strategy members also see the top of the pick list. Leaders also see whose forms are
+missing and which teams nobody has scouted. The sections (Home, Scout, Data, Strategy,
+Event; for Scouters: Home, Scout, Event, My forms) are at the bottom of a phone and at
+the side of a laptop. They hide while a form is open. The event stands in the blue bar,
+and a tap on it changes the event.
+
+**Match scouting.** One form per robot per match. It has four
+steps, in FRC and in FTC (V3): Pre-match (did the robot come, and where it starts),
+Autonomous, Teleop and Endgame. A match clock shows the time of the period; the scout
+moves on with *Next*. "Didn't see" is an answer too, and it changes no average. An event
+that has not started yet cannot be scouted: use a practice competition for that.
+
+Every answer is saved at once, so a form that was closed in the middle opens where it
+was left. On the last step (FRC), *Send to Pit Scouting* tells the team's Strategy members and
+Leaders that something unusual happened to the robot.
 
 **Super Scouting.** One report per robot per match, written by an experienced scout:
 driving, defense, fouls, general notes and conclusions.
 
 **Pit scouting.** Choose a team on the event's pit map (from Nexus) or from the list,
-then fill in its pit form. Teams already done are green on the map.
+then fill in its pit form. Teams already done are green on the map. The form takes a
+picture of the robot (V3), and the scouts of every team see it in their match and Super
+Scouting forms at that event: one picture per robot, the newest one.
 
 **Pit alerts.** When a scout sends a robot to Pit Scouting, every Strategy member and
 Leader of the team gets an alert with the robot's pit circled on the map. The first one
 who taps *Perform Pit Scouting* gets a pit form with one more question, "What
 malfunctioned on the robot during this match?", and the alert closes for everyone else.
+
+**The questions of the forms (V3).** The match, Super Scouting and pit forms are
+changed in the app, without a new version of it. A Leader adds questions for the own
+team and leaves out the ones that may be left out (Leader tools > Forms). An admin
+changes the questions of every team and makes the forms of a new season (Admin tools).
+The shared questions of the FRC match form of 2026 cannot be changed (V3).
+A change reaches the other phones once it is published. See [Form files](#form-files).
 
 **Picking a match.** Scouts pick from their to-do list (assigned matches), by match,
 or by team. Match scouting and Super Scouting work the same way.
@@ -50,21 +82,20 @@ or by team. Match scouting and Super Scouting work the same way.
 **Assignments.** Leaders assign scouts to robots, by hand or automatically. Automatic
 assignment covers every robot and gives each scout shifts of a few matches in a row
 with breaks in between. *Event > Assignments* shows everyone in the team who scouts
-which robot in each match, or each person's shifts and breaks. An event's
-coordinators see every team's scouts there, with a filter by team.
+which robot in each match, or each person's shifts and breaks. *Save as image* makes a
+picture of the shifts or of the breaks, to send to the team (V3).
 
 **Shared network (V2.2.1).** Teams scout an event together:
-- *Shared plan:* each team's Leader picks the scouts the team gives to the event
-  (Leader tools > Assignments > Shared plan). The event's coordinators, Leaders named
-  by an admin, make one plan for all of them. Super Scouting stays with each team.
 - *All teams' data:* a team gets every team's match forms at an event after its own
   scouts send 4 match forms there. Names are never shared, only the team number.
-- *Core form:* every match question except the number of cycles and the notes is the
-  same for all teams, so the shared numbers have no holes.
+- *Core form:* every team gets the questions an admin publishes, and a Leader can only
+  leave out the ones marked for it, so the shared numbers have no holes. The questions
+  a Leader adds, and their answers, stay with the team (V3).
 - *New teams:* a team that is not set up asks to be added from the sign-up screen,
   with its own codes; an admin approves it in Admin tools.
-- *Admins* (table `app_admins`, added in the database) approve teams and name
-  coordinators. *What is shared* (account menu) explains all of this.
+- *Admins* (table `app_admins`, added in the database) approve teams.
+- *What is shared* (Data > All teams) explains all of this. V3 has no shared plan
+  anymore; its database functions stay for older versions of the app.
 
 **Event (V2.2.5, before: Schedule).** Everything official about the event, for FRC and
 FTC: the matches (with live queue times from Nexus and match13 predictions), the teams,
@@ -72,18 +103,38 @@ the rankings with a choice of sorting, the playoff alliances and bracket, and th
 assignments. A team opens its page: rank, place in the alliance (captain, choice 1,
 choice 2), matches and, for Leaders and Strategy, every form sent about it. The bracket
 is drawn for 8 alliances in FRC and 4 or 6 in FTC (`lib/models/playoffs.dart`); other
-sizes show a list of matches.
+sizes show a list of matches. On a laptop the rankings are a table, and a click on a
+header sorts by it (V3).
 
-**Own competitions.** Leaders can create a competition (practice days, off-season
-events) from a checklist of the Israeli teams, or take the teams of any event on The
-Blue Alliance, also from outside Israel. The app then makes a qualification schedule.
+Every list of matches begins with the next match (V3): practice matches and what
+was played are folded above it. On a laptop the matches and the assignments are tables,
+red on one side and blue on the other (`lib/widgets/match_list.dart`).
+
+**Strategy (V3).** For Strategy members and Leaders. The pick list and the plans also
+work without internet, and are sent when there is a connection.
+- *Pick list:* the teams we want in our alliance, best first. It starts in the order of
+  our data; then the team drags it into order together, and all of them see the changes.
+  A team can have notes and "do not pick". During alliance selection a tap takes a team
+  off the list, and *Undo* brings it back.
+- *Match plans:* for each of our matches, the numbers of both alliances and what we want
+  to do: the plan in words, who to defend and who plays defense. Everyone on the team can
+  read the plan, Scouters too (without the numbers). When two people changed the same
+  plan, the app shows both and asks which one to use.
+- *Compare:* up to 4 teams side by side, with the best number of each row in bold.
+
+**Practice competitions (V3).** A Leader picks a real event (*Select event*) and gets a
+copy of it, with its teams and its schedule. The practice forms are kept under the copy,
+so they never mix with the real event. If the event has no matches yet, the app draws
+them.
 
 **Data.** Per team: fuel scored in Autonomous and Teleop, fuel delivered, climb rate and
 level, where the robot collects fuel, defense and driving. Teams are ranked by estimated
 points per match. When several scouts scouted the same robot in the same match, that
 match counts once, with the median of their answers; a team's numbers are the average
 of its matches. Forms can be filtered by who submitted them and by team, and opened
-in the form's own layout.
+in the form's own layout. Since V3 the numbers come from the questions of the form, so
+a new question can have its number here too, and on a laptop the teams are a table that
+is sorted by a click on a header.
 
 **Offline.** Everything is saved on the device first and sent when there is a
 connection. Schedules, teams, the pit map and all teams' forms of the last 3 events
@@ -102,11 +153,17 @@ or FTC.
   ([FTC Events, region IL](https://ftc-events.firstinspires.org/2026/region/IL)),
   saved in `assets/ftc_israel_teams.json`. A team that is not listed types its number;
   the app looks it up on FTCScout and signs up with the number anyway.
-- **Roles:** Scouter and Leader. Both need their team's code (`ftc_team_codes`).
-- **Home (V2.1):** the same tabs as FRC. Leader: Data, Scout, Forms, Scout Ratings,
-  Event. Scouter: Scout, Event, My forms. The tabs built on the forms say
-  "Coming soon" until the FTC forms (match, pit and Super Scouting) are ready.
-- **Data:** FRC's tabs; they wait for the FTC forms.
+- **Roles:** Scouter, Strategy (V3) and Leader, with their team's codes
+  (`ftc_team_codes`). A team from before V3 has no Strategy code until its Leader sets
+  one in Leader tools.
+- **Screens (V3):** the same as FRC's, in FTC's colors: Home, Scout, Data, Strategy and
+  Event.
+- **The match form of BIOBUZZ (V3):** `assets/forms/ftc-2026-match.json`. The robot is a
+  box that is dragged to where it starts: at a wall, on its own side of the field, not
+  touching a Garden, a Flower or a parking area (`lib/models/robot_spot.dart`).
+- **Super Scouting and pit scouting:** the tabs are there and say "Coming soon", because
+  their questions are not made yet. Super Scouting can already be assigned.
+- **Data:** only the forms of the own team; there is no all teams' data in FTC.
 - **Official numbers:** Event > Rankings also sorts by OPR (and its Autonomous and Teleop
   parts) and by the alliance's average score, from FTCScout. A team's page adds the
   robot's own leave and park averages.
@@ -119,7 +176,7 @@ or FTC.
   alliances, through `nexus-proxy` (`program: "ftc"`, secret `NEXUS_FTC_API_KEY`).
   Nexus names FTC events by the season's first year and FIRST's event code
   (`2627-ILSOM1` → `2026ilsom1`).
-- **Leader tools:** the Scouter and Leader codes, team members, assignments,
+- **Leader tools:** the team's codes, team members, assignments,
   auto-assign and clearing assignments, like FRC (FTC's own copies of the functions,
   `ftc_leader_*`, and the `ftc_match_assignments` table).
 - **Offline:** like FRC. Everything loaded is kept on the device, and
@@ -153,13 +210,45 @@ FTC accounts are in their own tables (`ftc_users`, `ftc_sessions`, `ftc_team_cod
 Main folders:
 
 ```
+assets/forms    the form files that come with the app
 lib/models      forms and their data (match, Super Scouting, pit)
 lib/services    database, sync, server calls, assignments, alerts
 lib/screens     one home screen per role
-lib/widgets     forms, pickers, schedule, data screen, pit map
+lib/widgets     forms, pickers, schedule, data screen, strategy, pit map
 test/           unit and widget tests
-tool/           deploy and admin scripts
+tool/           deploy and admin scripts, and a copy of the app for one computer
 ```
+
+### Form files
+
+Since V3 the questions are not in the code but in form files (JSON), one for each form
+and season. `lib/models/form_file.dart` reads them.
+
+- The files of the 2026 games come with the app and are version 1:
+  `assets/forms/frc-2026-match.json`, `frc-2026-super.json`, `frc-2026-pit.json` and
+  `ftc-2026-match.json`.
+- Newer versions are made and published in the app. They are kept in the database table
+  `scouting_forms` (their pictures in `form_images`) and on every device. A published
+  version never changes.
+- Every submitted form remembers its version, so it opens with the questions it was
+  filled in with. Forms from before V3 still open, and still count in the data.
+
+A question is one of these:
+
+| Kind | How it is answered |
+| --- | --- |
+| Counter | Big buttons that count up; can count Autonomous and Teleop apart |
+| Yes or no | Two buttons |
+| Rating | From 1 to 5, with words for each level |
+| One answer, several answers | A list to choose from |
+| Place on the field | A tap on a picture |
+| Robot on the field | A box that is dragged on a picture (V3) |
+| Number, text | Typed |
+
+Its words are in English and Hebrew. It can also have a hint, points (they add up to the
+estimated points of a team), a number on the Data page, and a condition, so it is only
+asked after a certain answer to another question. A question of the match form is asked
+before, during or after the match.
 
 ## Setting it up
 
@@ -218,9 +307,10 @@ For many teams, `tool/team_codes_admin.py` builds the list from TBA
 (`python tool/team_codes_admin.py sql`). Its files are ignored by git; keep them private.
 Leaders can change their own team's codes in the app.
 
-FTC teams have Scouter and Leader codes in `ftc_team_codes`. The same tool makes them
+FTC teams have Scouter, Strategy (V3) and Leader codes in `ftc_team_codes`. The same tool makes them
 with `--ftc`: `generate --ftc` lists the teams of `assets/ftc_israel_teams.json`, then
-`push --ftc` (or `sql --ftc`) sends the codes.
+`push --ftc` (or `sql --ftc`) sends the codes. It makes the Scouter and Leader codes;
+the team's Leader sets the Strategy code in the app.
 
 ### 3. Running and building
 
@@ -239,6 +329,54 @@ copy kept in the browser for offline use is complete.
 
 iPhone builds need a Mac with Xcode (`flutter build ipa`).
 
+### Trying the app without the live database (V3)
+
+`tool/local_server` runs a copy of the whole app on one computer: the website, a local
+database made from `supabase_setup.sql`, and pretend people. The live database is never
+used. The copy shows a real event, moved in time so that it is being played now. It reads
+those matches through the live `tba-proxy`, so it needs internet.
+
+1. The local database is the npm package
+   [`@electric-sql/pglite`](https://www.npmjs.com/package/@electric-sql/pglite). Unpack
+   it so that the folder `build/pglite/pkg/package` exists.
+2. Build the website for the copy, and start it from the project folder (with Node.js):
+
+```
+flutter build web --release --no-web-resources-cdn --dart-define=SUPABASE_URL=http://127.0.0.1:8770 --output build/web_v23
+node tool/local_server/server.mjs
+```
+
+Each address is another person, already logged in: http://127.0.0.1:8770 is a Leader (and
+admin), ports 8771 and 8772 are Strategy members, and 8773 is a Scouter. Ports 8774
+(Leader), 8775 (Strategy) and 8776 (Scouter) are an FTC team (V3). Everything
+starts from the beginning when the program is started again. The pretend forms are read
+from `build/preview/forms.json`, which is not in git; without it the event has no forms.
+Those of FTC are in `build/preview/ftc_forms.json`.
+
+`node tool/local_server/check_setup.mjs` runs `supabase_setup.sql` twice on such a local
+database and checks the functions that V3 added. Run it after changing that file.
+
+### A test app for a phone (V3)
+
+This builds an Android app with a name and id of its own ("Elysium V3 TEST"), so a phone
+can have it next to the real app. The pretend event and forms are inside the app
+(`lib/demo`): it never reaches the server, and a normal build has none of it.
+
+```
+ELYSIUM_TEST_APP="V3" flutter build apk --release --split-per-abi -t lib/demo/main.dart --dart-define=SUPABASE_URL=https://demo.invalid --dart-define=SUPABASE_KEY=demo
+```
+
+For a Windows PC, the same with `flutter build windows --release -t lib/demo/main.dart` and
+the two `--dart-define`s. It keeps its data in a folder of its own. Put `msvcp140.dll`,
+`vcruntime140.dll` and `vcruntime140_1.dll` (from Visual Studio's `VC/Redist/MSVC`) next to
+the exe before sharing it: the build does not add them, and some PCs do not have them.
+
+It opens as `Demo Leader`. The others are `Demo Strategy 1`, `Demo Strategy 2` and
+`Demo Scouter`; the password of all of them is `demo`. What is sent stays on that phone.
+The event begins again when the app is opened after more than three hours.
+`tool/demo/make_data.mjs` records the pretend data from the local copy, and
+`tool/demo/compare.dart` compares the answers with the real database functions.
+
 ### Updates
 
 The app checks `version.json` on the website. When a newer version is published there
@@ -249,6 +387,10 @@ The app checks `version.json` on the website. When a newer version is published 
 1. Change `version:` in `pubspec.yaml` and `Elysium.version` in
    `lib/theme/elysium_theme.dart`.
 2. If `supabase_setup.sql` changed, run the new part on the database first.
+   V3 needs everything from the heading "V2.3: forms for any game" to the end of the file
+   (V2.3 was never released on its own) before anyone gets the new version: an older database
+   accepts the new forms without an error, but loses a team's own questions and turns
+   "Didn't see" into 0.
    Update the FTC offline data: `python -I tool/ftc_offline_snapshot.py`.
 3. `flutter test`, then build Android, Windows and the website.
 4. Create a GitHub release with the APK, the Windows zip and the website zip.

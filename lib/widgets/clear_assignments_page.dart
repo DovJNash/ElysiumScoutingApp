@@ -195,12 +195,14 @@ class _ClearAssignmentsPageState extends State<ClearAssignmentsPage> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(_error!, style: const TextStyle(color: Elysium.danger)),
+              child:
+                  Text(_error!, style: const TextStyle(color: Elysium.danger)),
             ),
           const SizedBox(height: 12),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Elysium.danger),
-            onPressed: counts == null || _total == 0 || _clearing ? null : _clear,
+            onPressed:
+                counts == null || _total == 0 || _clearing ? null : _clear,
             child: Text(
               counts == null
                   ? 'Loading...'

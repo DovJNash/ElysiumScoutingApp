@@ -1,0 +1,509 @@
+// Runs supabase_setup.sql twice in a new local database (it must be
+// rerunnable), then checks the V2.3 and V3 functions with pretend accounts.
+//   node tool/local_server/check_setup.mjs
+import { openDatabase, rpc, runSetup } from "./db.mjs";
+
+let failed = 0;
+const check = (what, ok, more) => {
+  if (!ok) failed++;
+  const why = ok || more === undefined ? "" : ` → ${JSON.stringify(more).slice(0, 400)}`;
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}${why}`);
+};
+
+const db = await openDatabase({ setup: null });
+for (const run of ["first run", "second run"]) {
+  try {
+    await runSetup(db);
+    check(`supabase_setup.sql, ${run}`, true);
+  } catch (e) {
+    check(`supabase_setup.sql, ${run}`, false, `${e.message} (at ${e.position})`);
+    process.exit(1);
+  }
+}
+
+// Pretend people of two teams, with a pretend password.
+const password = "local-test";
+await db.query(
+  `insert into public.app_users (id, name, password, role, team_number, team_name) values
+   ('admin', 'Admin', $1, 'Leader', 1937, 'Elysium'),
+   ('strat', 'Strategy', $1, 'Strategy', 1937, 'Elysium'),
+   ('scout', 'Scout', $1, 'Scouter', 1937, 'Elysium'),
+   ('other', 'Other', $1, 'Leader', 1690, 'Orbit')`,
+  [password],
+);
+await db.exec("insert into public.app_admins (user_id) values ('admin')");
+const as = (user, fn, args = {}) =>
+  rpc(db, fn, { p_user_id: user, p_password: password, ...args });
+
+// --- Forms -----------------------------------------------------------------
+const form = {
+  format: 1, program: "frc", season: 2026, kind: "match", version: 1,
+  questions: [{ key: "shot", kind: "counter", en: "Balls shot" }],
+};
+let r = await as("strat", "scouting_form_publish", { p_body: form, p_base: 1, p_own_team: false });
+check("only an admin publishes the shared form", r.body?.code === "42501", r);
+r = await as("admin", "scouting_form_publish", { p_body: form, p_base: 1, p_own_team: false });
+check("the first published version is 2", r.body?.version === 2 && r.body?.publishedBy === "Admin", r);
+r = await as("admin", "scouting_form_publish", { p_body: form, p_base: 1, p_own_team: false });
+check("an old version cannot overwrite a newer one", r.body?.code === "PT409", r);
+r = await as("admin", "scouting_form_publish", { p_body: { ...form, questions: [] }, p_base: 2, p_own_team: false });
+check("the shared form is never empty", r.body?.code === "22023", r);
+r = await as("other", "scouting_form_publish", { p_body: form, p_base: 0, p_own_team: true });
+check("a Leader publishes their own team's questions", r.body?.version === 1 && r.body?.team === 1690, r);
+r = await as("scout", "scouting_forms_get", { p_after: 0 });
+check("a team gets the shared form, not another team's questions", r.body?.length === 1 && r.body[0].team === 0, r);
+r = await as("scout", "scouting_forms_get", { p_after: r.body[0].id });
+check("only newer forms are sent", r.body?.length === 0, r);
+r = await rpc(db, "scouting_forms_get", { p_user_id: "scout", p_password: "wrong", p_after: 0 });
+check("a wrong password is refused", r.body?.code === "28000", r);
+
+// --- Submitted forms ---------------------------------------------------------
+const row = (id, extra = {}) => ({
+  ID: id, uniqueKey: id, competition: "2026test", scouterId: "scout", scouterName: "Scout",
+  teamNum: 254, matchNum: 1, matchLevel: "qm", matchSet: 1, startPos: "Hub", exitPos: "Moved",
+  autoShoot: 5, autoIntake: 0, allianceCount: 0, neutralCount: 0, opponentCount: 0, teleopShoot: 20,
+  teleopIntake: 0, robotShowed: true, fuelCountsAreRanges: false, autoCycles: 0, autoFuelsDelivered: 0,
+  autoIntakeSpeed: 0, autoPerformance: 0, teleopCanShootMoving: false, teleopCycles: 0,
+  teleopFuelsDelivered: 0, teleopIntakeSpeed: 0, teleopAccuracy: 0, teleopPerformance: 0,
+  playedDefense: false, defenseRating: 0, dealtWithDefense: false, defenseResilience: 0, climbed: false,
+  climbLevel: "", climbTimeSeconds: 0, doingDefence: 0, standDefence: 0, driverSkill: 6, notes: "",
+  v4Data: "", durationSeconds: 60, createdAt: "2026-12-07T10:00:00Z", ...extra,
+});
+r = await as("scout", "submit_scouting", { p_row: row("old1") });
+check("a phone with V2.2.5 still submits", r.body === true, r);
+const filled = { formRef: "frc-2026-match-v2", answers: "{\"answers\":{}}", extraRef: "t1937", extraAnswers: "secret" };
+r = await as("scout", "submit_scouting", { p_row: row("new1", filled) });
+check("a V2.3 form is saved", r.body === true, r);
+r = await as("scout", "team_scouting_since", { p_since: null });
+const mine = r.body?.find((x) => x.ID === "new1");
+check("the team gets its own answers back", mine?.formRef === filled.formRef && mine?.extraAnswers === "secret", mine);
+r = await as("admin", "all_teams_scouting_since", { p_competition: "2026test", p_since: null });
+check("other teams never get the team's own answers",
+  r.body?.length === 2 && r.body.every((x) => !("extraAnswers" in x)) && r.body.some((x) => x.formRef === filled.formRef), r);
+const saved = async (id) =>
+  (await db.query(`select * from public."Scouting" where "ID" = $1`, [id])).rows[0];
+r = await as("admin", "leader_edit_form", { p_kind: "match", p_row: row("new1", { notes: "fixed" }) });
+let edited = await saved("new1");
+check("a V2.2.5 Leader cannot wipe the answers of a V2.3 form",
+  r.body?.code === "P0001" && edited.formRef === filled.formRef && edited.extraAnswers === "secret" && edited.notes === "", r);
+r = await as("admin", "leader_edit_form", { p_kind: "match", p_row: row("old1", { notes: "fixed" }) });
+edited = await saved("old1");
+check("a V2.2.5 Leader still corrects a form of V2.2.5",
+  r.body === true && !edited.formRef && edited.notes === "fixed" && edited.scouterId === "scout", edited);
+r = await as("admin", "leader_edit_form", {
+  p_kind: "match", p_row: row("new1", { ...filled, answers: "{\"answers\":{\"shot\":3}}", notes: "fixed", scouterId: "admin" }),
+});
+edited = await saved("new1");
+check("a V2.3 Leader corrects a V2.3 form, and it keeps its scouter",
+  r.body === true && edited.answers.includes("shot") && edited.notes === "fixed" && edited.scouterId === "scout", edited);
+r = await as("other", "leader_edit_form", { p_kind: "match", p_row: row("new1") });
+check("a Leader cannot edit another team's form", r.body?.code === "42501", r);
+
+// --- Pick list ---------------------------------------------------------------
+const list = (user, changes = [], since = null) =>
+  as(user, "pick_list_sync", { p_competition: "2026test", p_since: since, p_changes: changes });
+r = await list("scout");
+check("a Scouter does not see the pick list", r.body?.code === "42501", r);
+r = await list("strat", [{ robot: 254, position: 1, notes: "fast" }, { robot: 1678, position: 2 }]);
+check("Strategy makes the list", r.body?.rows?.length === 2, r);
+await list("admin", [{ robot: 254, position: 5 }]);
+r = await list("strat", [{ robot: 254, do_not_pick: true }]);
+const first = r.body.rows.find((x) => x.robot === 254);
+check("changes of two people to one team are merged",
+  first.position === 5 && first.do_not_pick && first.notes === "fast", first);
+const since = r.body.now;
+await db.exec("update public.pick_list set updated_at = updated_at - interval '1 minute'");
+r = await list("admin", [], since);
+check("only changes are sent", r.body?.rows?.length === 0, r);
+r = await list("other");
+check("another team has its own list", r.body?.rows?.length === 0, r);
+
+// --- Match plan --------------------------------------------------------------
+const plan = (user, body, base, match = "qm12") =>
+  as(user, "match_plan_save", { p_competition: "2026test", p_match: match, p_body: body, p_base: base });
+r = await plan("scout", { notes: "x" }, 0);
+check("a Scouter cannot write the plan", r.body?.code === "42501", r);
+r = await plan("strat", { defend: [254], notes: "one" }, 0);
+check("a plan is saved", r.body?.version === 1, r);
+r = await plan("admin", { notes: "two" }, 1);
+check("a plan is changed", r.body?.version === 2 && r.body.plan.notes === "two", r);
+r = await plan("strat", { notes: "three" }, 1);
+check("a plan somebody changed is not overwritten", r.body?.conflict === true && r.body.plan.notes === "two", r);
+r = await as("scout", "match_plans_get", { p_competition: "2026test" });
+check("the whole team reads the plan", r.body?.length === 1 && r.body[0].match === "qm12", r);
+
+// --- Pictures ----------------------------------------------------------------
+const picture = Buffer.from("x".repeat(300)).toString("base64");
+r = await as("admin", "form_image_put", { p_data: picture, p_own_team: false });
+const id = r.body;
+r = await as("other", "form_image_get", { p_id: id });
+check("a picture of the shared form opens for every team", r.body === picture, r);
+r = await as("scout", "form_image_put", { p_data: picture, p_own_team: true });
+check("a Scouter cannot upload pictures", r.body?.code === "42501", r);
+
+for (let i = 0; i < 31; i++) {
+  r = await as("other", "form_image_put", {
+    p_data: Buffer.from(`${i}`.padStart(300, "y")).toString("base64"), p_own_team: true,
+  });
+}
+check("a team cannot upload pictures without end", r.body?.code === "54000", r);
+r = await as("other", "form_image_put", {
+  p_data: Buffer.from("0".padStart(300, "y")).toString("base64"), p_own_team: true,
+});
+check("a picture it already has is still accepted", typeof r.body === "string", r);
+
+// === V3 =====================================================================
+// FTC team 1690 has the number of the FRC team above on purpose.
+await db.query(
+  `insert into public.ftc_users (id, name, password, role, team_number, team_name) values
+   ('f-lead', 'F Leader', $1, 'Leader', 11635, 'Quack'),
+   ('f-scout', 'F Scout', $1, 'Scouter', 11635, 'Quack'),
+   ('f-other', 'F Other', $1, 'Leader', 1690, 'Same number')`,
+  [password],
+);
+await db.exec(`insert into public.ftc_team_codes (team_number, scouter_code, leader_code) values
+  (11635, 'test-s', 'test-l'), (1690, 'test-s2', 'test-l2')`);
+const refused = (r, text) => r.status >= 400 && r.body?.message?.includes(text);
+const one = async (sql, values = []) => (await db.query(sql, values)).rows[0];
+
+// --- FTC Strategy role -------------------------------------------------------
+const signup = (fn, id, role, code, team = 11635, name = id) =>
+  rpc(db, fn, {
+    p_id: id, p_name: name, p_password: password, p_role: role, p_code: code,
+    p_team_number: team, p_team_name: "Quack",
+  });
+const codes = (user, strategy, leader = "", scouter = "") =>
+  rpc(db, "ftc_leader_update_team_role_codes", {
+    p_requester_id: user, p_password: password,
+    p_strategy_code: strategy, p_leader_code: leader, p_scouter_code: scouter,
+  });
+r = await signup("ftc_signup", "f-strat", "Strategy", "");
+check("FTC: no Strategy sign-up before the team has a Strategy code", refused(r, "has not set its access codes"), r);
+r = await codes("f-lead", "test-l");
+check("FTC: the Strategy code must differ from the others", refused(r, "must all be different"), r);
+r = await codes("f-lead", "test-t");
+check("FTC: a team without a Strategy code sets one", r.body === true, r);
+r = await codes("f-lead", "", "", "test-s3");
+let row1 = await one("select * from public.ftc_team_codes where team_number = 11635");
+check("FTC: an empty code keeps the old one",
+  r.body === true && row1.strategy_code === "test-t" && row1.leader_code === "test-l" && row1.scouter_code === "test-s3", row1);
+r = await codes("f-scout", "x");
+check("FTC: only a Leader changes the codes", refused(r, "Only a Leader"), r);
+for (const wrong of ["test-l", "test-s3", null, ""]) {
+  r = await signup("ftc_signup", "f-strat", "Strategy", wrong);
+  check(`FTC: a wrong Strategy code is refused (${wrong === null ? "null" : `"${wrong}"`})`,
+    refused(r, "Invalid team-specific role access code"), r);
+}
+r = await signup("ftc_signup", "f-strat", "Strategy", "test-t", 11635, "F Strategy");
+check("FTC: a Strategy member signs up", r.body?.[0]?.user_role === "Strategy", r);
+r = await signup("ftc_signup", "f-scout2", "Scouter", "test-s3", 11635, "F Scout 2");
+check("FTC: a Scouter still signs up", r.body?.[0]?.user_role === "Scouter", r);
+
+const assign = (user, to, kind) =>
+  rpc(db, "ftc_leader_set_match_assignments", {
+    p_requester_id: user, p_password: password, p_competition_id: "2627-ILCMP",
+    p_rows: [{ assigned_to: to, match_number: 3, team_number: 9662, kind }],
+  });
+const assignOne = (user, to, kind) =>
+  rpc(db, "ftc_leader_set_match_assignment", {
+    p_requester_id: user, p_password: password, p_assigned_to: to, p_competition_id: "2627-ILCMP",
+    p_match_level: "qm", p_set_number: 1, p_match_number: 4, p_assigned: true, p_team_number: 9662, p_kind: kind,
+  });
+for (const kind of ["scouting", "super"]) {
+  r = [await assign("f-lead", "f-strat", kind), await assignOne("f-lead", "f-strat", kind)];
+  check(`FTC: Strategy gets an assignment (${kind})`, r[0].body === 1 && r[1].body === true, r);
+}
+r = [await assign("f-lead", "f-scout", "super"), await assignOne("f-lead", "f-scout", "super")];
+check("FTC: a Scouter gets no Super Scouting", r.every((x) => refused(x, "Strategy member or a Leader")), r);
+r = await assign("f-other", "f-strat", "scouting");
+check("FTC: nobody is assigned by another team", refused(r, "from your team"), r);
+
+// --- FTC match forms ---------------------------------------------------------
+const columns = async (table) =>
+  (await db.query(
+    `select column_name, data_type, is_nullable, column_default from information_schema.columns
+     where table_schema = 'public' and table_name = $1 order by ordinal_position`, [table])).rows;
+r = [await columns("Scouting"), await columns("ftc_scouting")];
+check("FTC forms have the columns of FRC's", r[0].length > 40 && JSON.stringify(r[0]) === JSON.stringify(r[1]));
+const ftcRow = (id, extra = {}) =>
+  row(id, { competition: "2627-ILCMP", scouterId: "f-scout", scouterName: "F Scout", teamNum: 9662, ...filled, ...extra });
+const start = (await one("select clock_timestamp()::text as t")).t;
+r = await as("f-scout", "ftc_submit_scouting", { p_row: ftcRow("f1") });
+check("FTC: a form is saved", r.body === true, r);
+r = await as("f-scout", "ftc_submit_scouting", { p_row: ftcRow("f1", { notes: "again" }) });
+check("FTC: the same form can arrive twice", r.body === true, r);
+r = await as("f-scout", "ftc_submit_scouting", { p_row: ftcRow("f2", { uniqueKey: "f1", notes: "newer" }) });
+row1 = (await db.query("select * from public.ftc_scouting")).rows;
+check("FTC: a newer form of the same match replaces the old one", row1.length === 1 && row1[0].ID === "f2", row1);
+r = await as("f-scout", "ftc_submit_scouting", { p_row: ftcRow("f3", { scouterId: "f-strat" }) });
+check("FTC: nobody submits for somebody else", r.body?.code === "42501", r);
+r = await as("scout", "ftc_submit_scouting", { p_row: ftcRow("f3", { scouterId: "scout" }) });
+check("an FRC account cannot submit an FTC form", r.body?.code === "28000", r);
+r = await as("f-scout", "submit_scouting", { p_row: ftcRow("f3") });
+check("an FTC account cannot submit an FRC form", r.body?.code === "28000", r);
+r = await as("f-strat", "ftc_team_scouting_since", { p_since: null });
+check("FTC: the team reads its forms with its own answers",
+  r.body?.length === 1 && r.body[0].extraAnswers === "secret" && r.body[0].formRef === filled.formRef, r);
+const readAt = r.body[0].updated_at;
+r = await as("f-strat", "ftc_team_scouting_since", { p_since: readAt });
+check("FTC: only forms that changed are sent", r.body?.length === 0, r);
+r = await as("f-strat", "ftc_team_scouting_since", { p_since: null, p_after_at: readAt, p_after_id: "f1" });
+check("FTC: the next page starts after the last form", r.body?.length === 1, r);
+r = await as("f-strat", "ftc_team_scouting");
+check("FTC: all forms at once", r.body?.length === 1, r);
+r = [await as("f-other", "ftc_team_scouting_since", { p_since: null }), await as("f-other", "ftc_team_scouting")];
+check("FTC: another team sees none of them", r.every((x) => x.body?.length === 0), r);
+r = await as("other", "team_scouting_since", { p_since: null });
+check("the FRC team with that number sees none of them", r.body?.length === 0, r);
+r = await as("f-strat", "ftc_team_super_scouting_since", { p_since: null });
+check("FTC: Super Scouting is always empty", r.status === 200 && r.body?.length === 0, r);
+r = await as("scout", "ftc_team_super_scouting_since", { p_since: null });
+check("an FRC account is refused there too", r.body?.code === "28000", r);
+
+const edit = (user, extra, kind = "match") =>
+  as(user, "ftc_leader_edit_form", { p_kind: kind, p_row: ftcRow("f2", { uniqueKey: "f1", ...extra }) });
+r = await edit("f-lead", { notes: "fixed", scouterId: "f-lead" });
+row1 = await one(`select * from public.ftc_scouting where "ID" = 'f2'`);
+check("FTC: a Leader corrects a form, and it keeps its scouter",
+  r.body === true && row1.notes === "fixed" && row1.scouterId === "f-scout", row1);
+r = await edit("f-lead", { formRef: "" });
+check("FTC: an app without form files cannot wipe the answers", r.body?.code === "P0001", r);
+r = [await edit("f-strat", {}), await edit("f-other", {})];
+check("FTC: only a Leader of the same team corrects a form", r.every((x) => x.body?.code === "42501"), r);
+r = await edit("f-lead", {}, "pit");
+check("FTC: there are only match forms", refused(r, "Unknown form kind"), r);
+
+const remove = (user, id) =>
+  rpc(db, "ftc_delete_scouting_record", { p_record_id: id, p_requester_id: user, p_password: password });
+r = [await remove("f-other", "f2"), await remove("f-strat", "f2"), await remove("admin", "f2")];
+row1 = await one("select count(*)::int as n from public.ftc_scouting");
+check("FTC: others cannot delete a form", r.every((x) => x.body === false) && row1.n === 1, r);
+r = await remove("f-lead", "f2");
+row1 = await one("select count(*)::int as n from public.ftc_scouting");
+check("FTC: a Leader deletes a form of the team", r.body === true && row1.n === 0, r);
+r = await as("f-scout", "ftc_team_deleted_forms_since", { p_since: start });
+check("FTC: the team's phones hear about it", r.body?.some((x) => x.record_id === "f2" && x.kind === "scouting"), r);
+r = [await as("f-other", "ftc_team_deleted_forms_since", { p_since: start }),
+  await as("other", "team_deleted_forms_since", { p_since: start })];
+check("other teams do not", r.every((x) => x.body?.length === 0), r);
+await as("f-scout", "ftc_submit_scouting", { p_row: ftcRow("f4") });
+r = await remove("f-scout", "f4");
+check("FTC: a scout deletes an own form", r.body === true, r);
+
+await as("f-scout2", "ftc_submit_scouting", { p_row: ftcRow("f5", { scouterId: "f-scout2" }) });
+r = await as("f-scout2", "ftc_delete_account");
+row1 = await one(`select (select count(*) from public.ftc_scouting)::int as forms,
+  (select team_number from public.ftc_deleted_forms where record_id = 'f5') as team`);
+check("FTC: deleting an account deletes its forms, and the team hears it",
+  r.body === true && row1.forms === 0 && row1.team === 11635, row1);
+
+// --- FTC pick list and match plan ----------------------------------------------
+const ftcList = (user, changes = []) =>
+  as(user, "ftc_pick_list_sync", { p_competition: "2627-ILCMP", p_since: null, p_changes: changes });
+r = [await ftcList("f-scout"), await ftcList("strat")];
+check("FTC: the pick list is not for a Scouter or an FRC account",
+  r[0].body?.code === "42501" && r[1].body?.code === "28000", r);
+await ftcList("f-strat", [{ robot: 9662, position: 1, notes: "fast" }]);
+r = await ftcList("f-lead", [{ robot: 9662, taken: true }]);
+check("FTC: changes of two people are merged",
+  r.body?.rows?.length === 1 && r.body.rows[0].notes === "fast" && r.body.rows[0].taken === true, r);
+r = [await ftcList("f-other"), await as("other", "pick_list_sync", { p_competition: "2627-ILCMP" })];
+check("FTC: another team, also FRC's with that number, does not see it", r.every((x) => x.body?.rows?.length === 0), r);
+const ftcPlan = (user, notes, base) =>
+  as(user, "ftc_match_plan_save", { p_competition: "2627-ILCMP", p_match: "qm3", p_body: { notes }, p_base: base });
+r = await ftcPlan("f-scout", "x", 0);
+check("FTC: a Scouter cannot write the plan", r.body?.code === "42501", r);
+r = await ftcPlan("f-strat", "one", 0);
+check("FTC: a plan is saved", r.body?.version === 1 && r.body.match === "qm3", r);
+r = await ftcPlan("f-lead", "two", 1);
+check("FTC: a plan is changed", r.body?.version === 2 && r.body.plan.notes === "two", r);
+r = await ftcPlan("f-strat", "three", 1);
+check("FTC: a plan somebody changed is not overwritten", r.body?.conflict === true && r.body.plan.notes === "two", r);
+r = [await as("f-scout", "ftc_match_plans_get", { p_competition: "2627-ILCMP" }),
+  await as("f-other", "ftc_match_plans_get", { p_competition: "2627-ILCMP" })];
+check("FTC: the whole team reads the plan, another team does not", r[0].body?.length === 1 && r[1].body?.length === 0, r);
+
+// --- FTC team questions ----------------------------------------------------------
+const ftcForm = { ...form, program: "ftc" };
+const publish = (user, body, base, own = true) =>
+  as(user, "ftc_scouting_form_publish", { p_body: body, p_base: base, p_own_team: own });
+r = [await publish("f-lead", ftcForm, 1, false), await publish("f-lead", ftcForm, 1, null)];
+check("FTC: no FTC account publishes the shared form", r.every((x) => x.body?.code === "42501"), r);
+r = await as("admin", "scouting_form_publish", { p_body: ftcForm, p_base: 1, p_own_team: false });
+const shared = r.body;
+check("an admin publishes the shared FTC form", shared?.program === "ftc" && shared?.team === 0, r);
+r = await publish("f-strat", ftcForm, 0);
+check("FTC: only a Leader publishes the team's questions", r.body?.code === "42501", r);
+r = await publish("f-lead", form, 0);
+check("FTC: a form of FRC is refused", r.body?.code === "22023", r);
+r = await publish("f-lead", { ...ftcForm, questions: Array(81).fill(form.questions[0]) }, 0);
+check("FTC: at most 80 questions", r.body?.code === "22023", r);
+r = await publish("f-lead", ftcForm, 0);
+const own = r.body;
+check("FTC: a Leader publishes the team's questions",
+  own?.version === 1 && own?.team === 11635 && own?.program === "ftc" && own?.id > shared?.id, r);
+r = await publish("f-lead", ftcForm, 0);
+check("FTC: an old version cannot overwrite a newer one", r.body?.code === "PT409", r);
+r = await publish("f-lead", { ...ftcForm, questions: [] }, 1);
+check("FTC: a team takes back its questions", r.body?.version === 2, r);
+await publish("f-other", ftcForm, 0);
+r = await as("other", "scouting_form_publish", { p_body: ftcForm, p_base: 0, p_own_team: true });
+r = await as("f-scout", "ftc_scouting_forms_get", { p_after: 0 });
+check("FTC: a team gets the shared FTC form and its own, by id",
+  r.body?.map((x) => `${x.program} ${x.team} v${x.version}`).join() === "ftc 0 v2,ftc 11635 v1,ftc 11635 v2", r);
+r = await as("f-scout", "ftc_scouting_forms_get", { p_after: own.id });
+check("FTC: only newer forms are sent", r.body?.length === 1 && r.body[0].version === 2, r);
+r = await as("f-other", "ftc_scouting_forms_get", { p_after: shared.id });
+check("FTC: what an FRC team publishes never reaches the FTC team with its number", r.body?.length === 1, r);
+r = await as("other", "scouting_forms_get", { p_after: 0 });
+check("FTC teams' questions never reach the FRC team with that number",
+  !r.body?.some((x) => x.publishedBy === "F Other"), r);
+
+const ftcPicture = Buffer.from("z".repeat(300)).toString("base64");
+r = await as("f-lead", "ftc_form_image_put", { p_data: ftcPicture, p_own_team: true });
+const ftcId = r.body;
+r = [await as("f-scout", "ftc_form_image_get", { p_id: ftcId }), await as("f-other", "ftc_form_image_get", { p_id: ftcId }),
+  await as("admin", "form_image_get", { p_id: ftcId })];
+check("FTC: a team's picture is for that team", r[0].body === ftcPicture && r[1].body === null && r[2].body === null, r);
+r = await as("f-other", "ftc_form_image_get", { p_id: id });
+check("FTC: a picture of the shared forms opens", r.body === picture, r);
+r = [await as("f-scout", "ftc_form_image_put", { p_data: ftcPicture, p_own_team: true }),
+  await as("f-lead", "ftc_form_image_put", { p_data: ftcPicture, p_own_team: false })];
+check("FTC: only a Leader uploads, and only for the team", r.every((x) => x.body?.code === "42501"), r);
+
+// --- Pictures of the robots --------------------------------------------------------
+const photo = (user, extra = {}) =>
+  as(user, "robot_photo_put", { p_competition: "2026test", p_team: 254, p_image: picture, p_mime: "image/jpeg", ...extra });
+const photos = (user, since = null, competition = "2026test") =>
+  as(user, "robot_photos_since", { p_competition: competition, p_since: since });
+r = await photo("scout");
+const firstAt = r.body;
+check("a Scouter adds a picture of a robot", typeof firstAt === "string" && !Number.isNaN(Date.parse(firstAt)), r);
+r = await photos("other");
+check("every team gets it, without who took it",
+  r.body?.length === 1 && Object.keys(r.body[0]).sort().join() === "image,mime,team_number,updated_at" && r.body[0].image === picture, r);
+r = await photo("other", { p_image: ftcPicture, p_mime: "image/png" });
+r = await photos("scout", firstAt);
+check("a new picture replaces the old one", r.body?.length === 1 && r.body[0].image === ftcPicture && r.body[0].mime === "image/png", r);
+r = [await photos("scout", r.body[0].updated_at), await photos("scout", null, "2026other")];
+check("only newer pictures of that event are sent", r.every((x) => x.body?.length === 0), r);
+r = await photo("scout", { p_mime: "image/svg+xml" });
+check("other kinds of files are refused", refused(r, "JPEG, PNG or WebP"), r);
+r = await photo("scout", { p_mime: null });
+check("a picture without a kind is refused", refused(r, "JPEG, PNG or WebP"), r);
+r = await photo("scout", { p_team: 118, p_image: "A".repeat(500000) });
+check("a picture of 500000 characters is accepted", r.status === 200, r.status);
+r = await photo("scout", { p_team: 119, p_image: "A".repeat(500001) });
+check("a bigger one is refused", refused(r, "too big"), r);
+r = [await photo("scout", { p_image: "<script>" }), await photo("scout", { p_image: null }), await photo("scout", { p_image: "" })];
+check("something that is not a picture is refused", r.every((x) => refused(x, "Invalid picture")), r);
+r = [await photo("scout", { p_team: 0 }), await photo("scout", { p_competition: " " })];
+check("a picture needs a team and an event", r.every((x) => refused(x, "Choose an event")), r);
+r = [await photo("f-lead"), await photos("f-lead")];
+check("robot pictures are for FRC accounts", r.every((x) => x.body?.code === "28000"), r);
+
+// --- Sign-up with Google --------------------------------------------------------------
+const google = (n) => `00000000-0000-4000-8000-00000000000${n}`;
+await db.exec(`insert into public.team_role_codes (team_number, strategy_code, leader_code, scouter_code)
+  values (1937, 'test-t', 'test-l', 'test-s')
+  on conflict (team_number) do update set strategy_code = 'test-t', leader_code = 'test-l', scouter_code = 'test-s'`);
+// Joining an FRC team with a password needs the code of the role.
+const joinFrc = (id, role, code) => rpc(db, "app_signup",
+  { p_id: id, p_name: `Join ${id}`, p_password: "test-pass", p_role: role, p_code: code, p_team_number: 1937, p_team_name: "Team" });
+for (const role of ["Leader", "Strategy"]) {
+  for (const code of [null, "", "wrong", "test-s"]) {
+    r = await joinFrc(`no-${role}`, role, code);
+    check(`app_signup: no ${role} with ${code === null ? "a null code" : `"${code}"`}`, refused(r, "Invalid team-specific"), r);
+  }
+}
+await db.exec("update public.team_role_codes set leader_code = '' where team_number = 1937");
+r = [await joinFrc("no-empty", "Leader", ""), await joinFrc("no-empty", "Leader", null)];
+await db.exec("update public.team_role_codes set leader_code = 'test-l' where team_number = 1937");
+check("app_signup: an empty team code lets nobody in", r.every((x) => refused(x, "Invalid team-specific")), r);
+r = [await joinFrc("yes-l", "Leader", "test-l"), await joinFrc("yes-t", "Strategy", "test-t")];
+check("app_signup: the right code still works", r.every((x) => x.status === 200), r);
+await db.exec("delete from public.app_users where id in ('yes-l', 'yes-t')");
+for (const [program, table, team] of [["app", "app_users", 1937], ["ftc", "ftc_users", 11635]]) {
+  const fn = `${program}_google_signup`;
+  const scouterCode = program === "ftc" ? "test-s3" : "test-s";
+  const other = program === "ftc" ? "app" : "ftc";
+  const g = google(program === "ftc" ? 2 : 1), g2 = google(program === "ftc" ? 4 : 3);
+  const join = (sub, extra = {}) =>
+    rpc(db, fn, { p_name: `G ${program}`, p_role: "Strategy", p_team_number: team, p_team_name: "Team", p_code: "test-t", ...extra }, sub);
+  const count = async () => (await one(`select count(*)::int as n from public.${table}`)).n;
+  const before = await count();
+  r = await join(null);
+  check(`${fn}: refused without a Google sign-in`, r.status >= 400 && r.body?.code === "42501", r);
+  for (const code of ["wrong", "", null, scouterCode, "test-l"]) {
+    r = await join(g, { p_code: code });
+    check(`${fn}: a wrong code is refused (${code === null ? "null" : `"${code}"`})`, refused(r, "Invalid team-specific"), r);
+  }
+  r = await join(g, { p_role: "Leader", p_code: null });
+  check(`${fn}: no Leader without the code`, refused(r, "Invalid team-specific"), r);
+  r = [await join(g, { p_name: "  " }), await join(g, { p_name: null })];
+  check(`${fn}: a name is needed`, r.every((x) => refused(x, "Name cannot be empty")), r);
+  r = [await join(g, { p_name: "F LEADER" }), await join(g, { p_name: "scout" })];
+  check(`${fn}: a name of FRC or FTC is taken`, r.every((x) => refused(x, "already taken")), r);
+  r = [await join(g, { p_team_number: null }), await join(g, { p_team_name: null }), await join(g, { p_team_number: 99 })];
+  check(`${fn}: a team with codes is needed`, r.every((x) => x.status >= 400), r);
+  check(`${fn}: the refusals left nothing behind`, (await count()) === before);
+  r = await join(g);
+  const joined = r.body?.[0];
+  const login = (await rpc(db, `${program}_google_login`, {}, g)).body?.[0];
+  check(`${fn}: the answer is that of a Google login`,
+    joined?.user_role === "Strategy" && joined?.team_number === team && joined?.session_token?.length === 64 &&
+      JSON.stringify(Object.keys(joined)) === JSON.stringify(Object.keys(login)) && login.user_id === joined.user_id, r);
+  row1 = await one(`select * from public.${table} where id = $1`, [joined?.user_id]);
+  check(`${fn}: linked, with a long password that is not the token`,
+    row1?.google_sub === g && row1.password.length === 64 && row1.password !== joined.session_token, row1 && { sub: row1.google_sub });
+  const readFn = program === "ftc" ? "ftc_team_scouting" : "team_scouting";
+  r = await rpc(db, readFn, { p_user_id: joined?.user_id, p_password: joined?.session_token });
+  check(`${fn}: the session token works like a password`, r.status === 200, r);
+  r = [await join(g, { p_name: "G again" }),
+    await rpc(db, `${other}_google_signup`, { p_name: "G again", p_role: "Scouter", p_team_number: team, p_team_name: "Team", p_code: "x" }, g)];
+  check(`${fn}: one account for each Google account, FRC or FTC`, r.every((x) => refused(x, "Log in with Google instead")), r);
+  r = await join(g2, { p_name: `g ${program}` });
+  check(`${fn}: another Google account cannot take the name`, refused(r, "already taken"), r);
+}
+
+// --- Closed tables and helpers ------------------------------------------------------------
+const closed = [];
+for (const table of ["ftc_scouting", "ftc_deleted_forms", "ftc_pick_list", "ftc_match_plans", "ftc_scouting_forms",
+  "ftc_form_images", "robot_photos"]) {
+  const t = await one(
+    `select relrowsecurity as rls, has_table_privilege('anon', oid, 'select,insert,update,delete') as anon,
+            has_table_privilege('authenticated', oid, 'select,insert,update,delete') as auth
+     from pg_class where oid = $1::regclass`, [`public.${table}`]);
+  if (!t.rls || t.anon || t.auth) closed.push(table);
+}
+check("nobody reads the new tables directly", closed.length === 0, closed);
+r = await db.query(
+  `select p.proname from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and (p.proname like 'ftc\\_%' or p.proname like 'robot\\_photo%' or p.proname like '%google\\_signup')
+     and p.proname <> 'ftc_match_plan_json'
+     and (not p.prosecdef or not coalesce(p.proconfig::text, '') like '%search_path=public%')`);
+check("the FTC, picture and Google functions have a fixed search path", r.rows.length === 0, r.rows);
+
+// --- A third run, now with data ------------------------------------------------------------
+const everything = async () => {
+  const tables = (await db.query(
+    "select tablename as t from pg_tables where schemaname = 'public' order by 1")).rows;
+  const all = {};
+  for (const { t } of tables) {
+    all[t] = (await db.query(`select md5(coalesce(string_agg(x::text, '|' order by x::text), '')) as h from public."${t}" x`)).rows[0].h;
+  }
+  return all;
+};
+const was = await everything();
+try {
+  await runSetup(db);
+  const is = await everything();
+  const changed = Object.keys(is).filter((t) => is[t] !== was[t]);
+  check("running the setup again changes no row", changed.length === 0, changed);
+} catch (e) {
+  check("running the setup again changes no row", false, e.message);
+}
+
+console.log(failed ? `${failed} FAILED` : "ALL OK");
+process.exit(failed ? 1 : 0);

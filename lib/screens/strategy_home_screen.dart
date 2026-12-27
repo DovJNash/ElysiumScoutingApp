@@ -3,11 +3,14 @@ import 'package:flutter/material.dart' hide Text;
 import '../widgets/event_section.dart';
 import '../widgets/analytics_dashboard.dart';
 import '../widgets/event_bar.dart';
+import '../widgets/role_home.dart';
 import '../widgets/role_shell.dart';
 import '../widgets/scout_hub.dart';
+import '../widgets/strategy_section.dart';
+import '../services/team_rpc.dart';
 
-/// Strategy: Super Scouting first, plus match and pit scouting, the data and
-/// the schedule of the current event.
+/// Strategy: our next match and the pick list first (V2.3), then scouting,
+/// the data, the pick list with the match plans, and the event.
 class StrategyHomeScreen extends StatelessWidget {
   const StrategyHomeScreen({super.key});
 
@@ -15,10 +18,24 @@ class StrategyHomeScreen extends StatelessWidget {
   Widget build(BuildContext context) => RoleShell(
         destinations: [
           ShellDestination(
-            icon: Icons.assignment_ind_outlined,
-            selectedIcon: Icons.assignment_ind_rounded,
+            icon: Icons.home_outlined,
+            selectedIcon: Icons.home_rounded,
+            label: 'Home',
+            builder: (_) => WithCurrentEvent(
+              builder: (_, competition) => RoleHome(
+                key: ValueKey(competition.id),
+                competition: competition,
+              ),
+            ),
+          ),
+          ShellDestination(
+            icon: Icons.assignment_outlined,
+            selectedIcon: Icons.assignment_rounded,
             label: 'Scout',
-            builder: (_) => const ScoutHub(initial: ScoutKind.superScouting),
+            builder: (_) => ScoutHub(
+              // FTC's Super Scouting has no questions yet.
+              initial: isFtcAccount ? ScoutKind.match : ScoutKind.superScouting,
+            ),
           ),
           ShellDestination(
             icon: Icons.bar_chart_outlined,
@@ -29,6 +46,15 @@ class StrategyHomeScreen extends StatelessWidget {
                 key: ValueKey(competition.id),
                 fixedCompetition: competition,
               ),
+            ),
+          ),
+          ShellDestination(
+            icon: Icons.format_list_numbered_rounded,
+            selectedIcon: Icons.format_list_numbered_rounded,
+            label: 'Strategy',
+            builder: (_) => WithCurrentEvent(
+              builder: (_, competition) =>
+                  StrategySection(competition: competition),
             ),
           ),
           ShellDestination(

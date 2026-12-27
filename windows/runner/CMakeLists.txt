@@ -30,6 +30,11 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTT
 # Disable Windows macros that collide with C++ standard library functions.
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 
+# A test build with a name and a data folder of its own (README.md).
+if(NOT "$ENV{ELYSIUM_TEST_APP}" STREQUAL "")
+  target_compile_definitions(${BINARY_NAME} PRIVATE "ELYSIUM_TEST_APP")
+endif()
+
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)

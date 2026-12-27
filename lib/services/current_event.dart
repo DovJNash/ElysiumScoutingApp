@@ -224,6 +224,7 @@ class CurrentEvent extends ChangeNotifier {
       final updated = CompetitionInfo(
         id: now.id,
         name: now.name,
+        startDate: now.startDate,
         teams: [
           for (final t in teams)
             TeamInfo.fromTba(

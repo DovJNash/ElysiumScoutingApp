@@ -5,6 +5,7 @@ import 'package:flutter/material.dart' as material show Text;
 
 import '../services/ftc_logo_service.dart';
 import '../theme/elysium_theme.dart';
+import 'logo_plate.dart';
 import 'network_avatar.dart';
 
 /// An FTC team's logo: the one its Leader uploaded (V2.0), else its FIRST
@@ -30,17 +31,12 @@ class FtcTeamBadge extends StatelessWidget {
             height: size,
             child: uploaded != null
                 ? _picture(uploaded)
-                // Many of these are dark on a transparent background: the
-                // white keeps them readable in dark mode.
-                : ColoredBox(
-                    color: Colors.white,
-                    child: newUrl != null
-                        ? NetworkAvatar(
-                            urls: [newUrl],
-                            fallback: _picture(logos.scoutLogoOf(teamNumber)),
-                          )
-                        : _picture(logos.scoutLogoOf(teamNumber)),
-                  ),
+                : newUrl != null
+                    ? NetworkAvatar(
+                        urls: [newUrl],
+                        fallback: _picture(logos.scoutLogoOf(teamNumber)),
+                      )
+                    : _picture(logos.scoutLogoOf(teamNumber)),
           ),
         );
       },
@@ -51,7 +47,8 @@ class FtcTeamBadge extends StatelessWidget {
       ? _number()
       : Image.memory(
           logo,
-          fit: BoxFit.cover,
+          fit: BoxFit.contain,
+          frameBuilder: (_, child, __, ___) => LogoPlate(child: child),
           gaplessPlayback: true,
           errorBuilder: (_, __, ___) => _number(),
         );

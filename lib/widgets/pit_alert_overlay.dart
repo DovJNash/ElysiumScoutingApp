@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as m show Text;
 
+import '../models/form_file.dart';
 import '../models/match_title.dart';
 import '../models/team_model.dart';
 import '../services/locale_service.dart';
@@ -10,6 +11,7 @@ import 'localized_text.dart';
 import 'entry_detail_dialog.dart';
 import 'pit_map_view.dart';
 import 'pit_scouting_form.dart';
+import 'question_form.dart';
 
 /// Shows a "Send to Pit Scouting" alert (V1.5) on top of every screen of a
 /// Strategy member or Leader: who saw what, the robot's pit circled in red
@@ -64,14 +66,16 @@ class _PitAlertOverlayState extends State<PitAlertOverlay> {
     }
     final navigator = widget.navigatorKey.currentState;
     if (navigator == null) return;
-    // Leaving asks first, like the pit form in the Scout section.
+    // Leaving asks first, like the pit form in the Scout section. (V2.3: the
+    // unfinished form waits in the pit list.)
     Future<void> leave(BuildContext context) async {
-      final ok = await confirmDialog(
-        context,
-        title: 'Leave this form?',
-        message: 'The answers you entered for this team will be lost.',
-        confirmLabel: 'Leave',
-      );
+      final ok = keepsDrafts(FormKind.pit, alert.competition) ||
+          await confirmDialog(
+            context,
+            title: 'Leave this form?',
+            message: 'The answers you entered for this team will be lost.',
+            confirmLabel: 'Leave',
+          );
       if (ok && context.mounted) Navigator.of(context).pop();
     }
 

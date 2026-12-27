@@ -55,11 +55,22 @@ class CompetitionInfo {
   /// Account that created it in the app ('' for TBA events).
   final String createdBy;
 
+  /// The first day of a real event, "2027-01-18" ('' when unknown, and for
+  /// practice competitions).
+  final String startDate;
+
+  /// The event is still ahead: nothing can be scouted there yet (V3).
+  bool notStarted([DateTime? now]) {
+    final start = DateTime.tryParse(startDate);
+    return start != null && (now ?? DateTime.now()).isBefore(start);
+  }
+
   /// Whether [other] shows the same as this one.
   bool sameAs(CompetitionInfo other) =>
       id == other.id &&
       name == other.name &&
       createdBy == other.createdBy &&
+      startDate == other.startDate &&
       teams.length == other.teams.length &&
       [
         for (final (i, t) in teams.indexed)
@@ -73,6 +84,7 @@ class CompetitionInfo {
     required this.name,
     required this.teams,
     this.createdBy = '',
+    this.startDate = '',
   });
 
   factory CompetitionInfo.fromJson(Map<String, dynamic> json) {
@@ -389,6 +401,7 @@ class CompetitionRepository {
         return CompetitionInfo(
           id: event.key,
           name: event.label,
+          startDate: event.startDate,
           teams: teams
               .map(
                 (team) => TeamInfo.fromTba(
@@ -427,6 +440,24 @@ class CompetitionRepository {
     if (ftc) return base;
     final ids = base.map((c) => c.id).toSet();
     return [...base, ..._custom.where((c) => !ids.contains(c.id))];
+  }
+
+  /// The events of every season, or with [saved] what this device knows of
+  /// them without asking a server. The competitions Leaders created are in the
+  /// list of each season, so every event is kept once.
+  static Future<List<CompetitionInfo>> allCompetitions({
+    bool saved = false,
+  }) async {
+    final byId = <String, CompetitionInfo>{};
+    for (final year in seasons) {
+      final events = saved
+          ? await savedCompetitions(year: year)
+          : await loadCompetitions(year: year);
+      for (final event in events) {
+        byId[event.id] = event;
+      }
+    }
+    return byId.values.toList();
   }
 
   /// Newer teams of an event of the list.

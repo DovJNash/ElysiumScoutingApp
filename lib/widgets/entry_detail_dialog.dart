@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
+import 'filled_by.dart';
 import 'localized_text.dart';
 import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
@@ -43,32 +44,32 @@ Future<void> showEntryDetails(
                 const SizedBox(height: 12),
               ],
               ...shown.entries.map((e) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Translate first: the uppercase label is not a key.
-                          Text(LocaleService.instance.text(e.key).toUpperCase(),
-                              style: const TextStyle(
-                                  fontSize: 10,
-                                  letterSpacing: 1.2,
-                                  fontWeight: FontWeight.w600,
-                                  color: Elysium.primary)),
-                          const SizedBox(height: 2),
-                          if (isBlankAnswer(e.value))
-                            Text(
-                              'Left blank',
-                              style: TextStyle(
-                                color: Elysium.warning,
-                                fontStyle: FontStyle.italic,
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Translate first: the uppercase label is not a key.
+                        Text(LocaleService.instance.text(e.key).toUpperCase(),
+                            style: TextStyle(
+                                fontSize: 10,
+                                letterSpacing: 1.2,
                                 fontWeight: FontWeight.w600,
-                              ),
-                            )
-                          else
-                            Text(e.value),
-                        ],
-                      ),
-                    )),
+                                color: Elysium.blueTextOf(context))),
+                        const SizedBox(height: 2),
+                        if (isBlankAnswer(e.value))
+                          Text(
+                            'Left blank',
+                            style: TextStyle(
+                              color: Elysium.warning,
+                              fontStyle: FontStyle.italic,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          )
+                        else
+                          Text(e.value),
+                      ],
+                    ),
+                  )),
             ],
           ),
         ),
@@ -99,7 +100,7 @@ class LeftBlankLabel extends StatelessWidget {
       );
 }
 
-/// "Filled in by NAME · date" at the top of a submitted form.
+/// "Person filling out the form: NAME" and the date at the top of a submitted form.
 class FilledByBanner extends StatelessWidget {
   final String name;
 
@@ -141,8 +142,8 @@ class FilledByBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                material.Text(
-                  '${t('Filled in by')} ${name.trim().isEmpty ? '?' : name.trim()}',
+                FilledByLine(
+                  name,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 if (when.isNotEmpty || editing)

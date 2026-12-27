@@ -6,7 +6,6 @@ import 'dart:async';
 import '../models/user_model.dart';
 import '../screens/ftc_home_screen.dart' show changeFtcTeamLogo;
 import '../services/app_navigation.dart';
-import '../services/app_settings_service.dart';
 import '../services/auth_service.dart';
 import '../services/form_settings_service.dart';
 import '../services/current_event.dart';
@@ -27,8 +26,7 @@ import 'localized_text.dart';
 import 'my_submissions_sheet.dart';
 import 'profile_page.dart';
 import 'sync_status_badge.dart';
-import 'tba_refresh_button.dart';
-import 'what_is_shared_page.dart';
+import 'top_bar_buttons.dart';
 
 /// One section of a role's home (a bottom navigation item).
 class ShellDestination {
@@ -37,7 +35,7 @@ class ShellDestination {
   final String label;
   final WidgetBuilder builder;
 
-  /// Shows the event bar above the page.
+  /// The page is about the event: its name is in the header.
   final bool eventBar;
 
   const ShellDestination({
@@ -49,10 +47,10 @@ class ShellDestination {
   });
 }
 
-/// The home of every role: a top bar with the section name, the event bar,
-/// the page, and bottom navigation (a side rail on wide screens). Pages stay
-/// alive when switching, and while a form is open the navigation hides so
-/// the form gets the whole screen.
+/// The home of every role: a top bar with the event, the page, and the
+/// sections at the bottom of a phone or at the side of a laptop (V2.3; FTC
+/// too since V3). Pages stay alive when switching, and while a form is open the
+/// navigation hides so the form gets the whole screen.
 class RoleShell extends StatefulWidget {
   final List<ShellDestination> destinations;
   const RoleShell({super.key, required this.destinations});
@@ -62,12 +60,16 @@ class RoleShell extends StatefulWidget {
 }
 
 class _RoleShellState extends State<RoleShell> {
+  /// From this width the sections are at the side.
+  static const _sideWidth = 840.0;
+
   int _index = 0;
   final Set<int> _visited = {0};
 
   @override
   void initState() {
     super.initState();
+    AppNavigation.sectionRequest.addListener(_onSectionRequest);
     AppBack.instance.addListener(_refresh);
     FormFocus.instance.addListener(_refresh);
     MatchReminderService.instance.addListener(_maybeRemind);
@@ -84,12 +86,22 @@ class _RoleShellState extends State<RoleShell> {
 
   @override
   void dispose() {
+    AppNavigation.sectionRequest.removeListener(_onSectionRequest);
     AppBack.instance.removeListener(_refresh);
     FormFocus.instance.removeListener(_refresh);
     MatchReminderService.instance.removeListener(_maybeRemind);
     // Logged out (or another role screen takes over and starts it again).
     MatchReminderService.instance.stop();
     super.dispose();
+  }
+
+  /// The home screen opens a section (V2.3).
+  void _onSectionRequest() {
+    final label = AppNavigation.sectionRequest.value;
+    if (label == null || !mounted) return;
+    AppNavigation.sectionRequest.value = null;
+    final i = widget.destinations.indexWhere((d) => d.label == label);
+    if (i >= 0 && i != _index) _select(i);
   }
 
   static bool _updateOffered = false;
@@ -155,7 +167,10 @@ class _RoleShellState extends State<RoleShell> {
     final start = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        icon: const Icon(Icons.notifications_active_rounded),
+        icon: Icon(
+          Icons.notifications_active_rounded,
+          color: Theme.of(context).colorScheme.primary,
+        ),
         title: const Text('Your match is starting'),
         content: material.Text(
           '${t(reminder.matchTitle)}$when'
@@ -209,6 +224,7 @@ class _RoleShellState extends State<RoleShell> {
     final ftc = AuthService.instance.currentUser?.isFtc ?? false;
     final destination = widget.destinations[_index];
     final showNav = widget.destinations.length > 1 && !focus;
+    final side = MediaQuery.sizeOf(context).width >= _sideWidth;
 
     final pages = IndexedStack(
       index: _index,
@@ -225,7 +241,6 @@ class _RoleShellState extends State<RoleShell> {
 
     final content = Column(
       children: [
-        if (destination.eventBar && !focus) const EventBar(),
         Expanded(child: pages),
       ],
     );
@@ -238,103 +253,79 @@ class _RoleShellState extends State<RoleShell> {
         if (_index != 0) setState(() => _index = 0);
       },
       child: Scaffold(
-        appBar: AppBar(
-          // FTC (V2.1): the Elysium and BTJ logos, as on the FTC screens.
-          titleSpacing: ftc ? 16 : 0,
-          leading: ftc
-              ? null
-              : const Padding(
-                  padding: EdgeInsets.all(13),
-                  child: ElysiumLogo(size: 28, wordmark: false, onDark: true),
-                ),
-          automaticallyImplyLeading: false,
-          title: ftc
-              ? const FtcLogo(size: 28, onDark: true)
-              : const material.Text('Elysium 1937'),
-          actions: const [
-            SyncStatusBadge(),
-            SizedBox(width: 2),
-            _AccountButton(),
-            SizedBox(width: 6),
-          ],
-          // The sections as text tabs under the title (hidden while a form
-          // is open, so the form gets the whole screen).
-          bottom: showNav
-              ? PreferredSize(
-                  preferredSize: const Size.fromHeight(44),
-                  child: _TopTabs(
-                    labels: [for (final d in widget.destinations) d.label],
-                    index: _index,
-                    onSelect: _select,
+        // The live match screen has a top of its own.
+        appBar: FormFocus.instance.fullScreen
+            ? null
+            : AppBar(
+                toolbarHeight: focus ? null : EventTitle.height,
+                // FTC: the Elysium and BTJ logos are where FRC has the name.
+                titleSpacing: ftc ? 16 : 0,
+                leadingWidth: 46,
+                leading: ftc
+                    ? null
+                    : const Center(
+                        child: ElysiumLogo(
+                            size: 30, wordmark: false, onDark: true),
+                      ),
+                automaticallyImplyLeading: false,
+                title: focus || !destination.eventBar
+                    ? const AppName()
+                    : const EventTitle(),
+                actions: const [
+                  SyncStatusBadge(),
+                  TopBarButtons(),
+                  _AccountButton(),
+                ],
+              ),
+        bottomNavigationBar: showNav && !side
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: Theme.of(context).dividerColor),
                   ),
-                )
-              : null,
-        ),
+                ),
+                child: NavigationBar(
+                  selectedIndex: _index,
+                  onDestinationSelected: _select,
+                  destinations: [
+                    for (final d in widget.destinations)
+                      NavigationDestination(
+                        icon: Icon(d.icon),
+                        selectedIcon: Icon(d.selectedIcon),
+                        label: LocaleService.instance.text(d.label),
+                        // It would only repeat the label.
+                        tooltip: '',
+                      ),
+                  ],
+                ),
+              )
+            : null,
         // Always a Row: changing the body's shape would rebuild every tab and
         // throw away an open form.
         body: Row(
           children: [
+            if (showNav && side) ...[
+              NavigationRail(
+                selectedIndex: _index,
+                onDestinationSelected: _select,
+                labelType: NavigationRailLabelType.all,
+                useIndicator: false,
+                minWidth: 92,
+                scrollable: true,
+                destinations: [
+                  for (final d in widget.destinations)
+                    NavigationRailDestination(
+                      icon: Icon(d.icon),
+                      selectedIcon: Icon(d.selectedIcon),
+                      label: Text(d.label),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                    ),
+                ],
+              ),
+              const VerticalDivider(width: 1, thickness: 1),
+            ],
             Expanded(child: KeyedSubtree(key: _contentKey, child: content)),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The section tabs in the blue top bar: words, with a white line under the
-/// open one. Scrolls sideways when they do not fit.
-class _TopTabs extends StatelessWidget {
-  final List<String> labels;
-  final int index;
-  final ValueChanged<int> onSelect;
-  const _TopTabs({
-    required this.labels,
-    required this.index,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    Widget tab(int i) => InkWell(
-          onTap: () => onSelect(i),
-          child: Container(
-            height: 44,
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  width: 3,
-                  color: i == index ? Colors.white : Colors.transparent,
-                ),
-              ),
-            ),
-            child: Text(
-              labels[i],
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: i == index ? FontWeight.w600 : FontWeight.w400,
-                color: i == index ? Colors.white : Colors.white70,
-              ),
-            ),
-          ),
-        );
-    return LayoutBuilder(
-      builder: (context, box) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: box.maxWidth),
-          child: Row(
-            children: [
-              for (var i = 0; i < labels.length; i++)
-                labels.length <= 3
-                    ? SizedBox(
-                        width: box.maxWidth / labels.length, child: tab(i))
-                    : tab(i),
-            ],
-          ),
         ),
       ),
     );
@@ -369,8 +360,7 @@ class _AccountButton extends StatelessWidget {
   }
 }
 
-/// Everything that used to crowd the top bar: profile, forms, refresh,
-/// theme, language, Leader tools and log out.
+/// The account menu: profile, forms, Leader tools and log out.
 Future<void> showAccountSheet(BuildContext context) {
   final user = AuthService.instance.currentUser;
   if (user == null) return Future.value();
@@ -388,7 +378,6 @@ Future<void> showAccountSheet(BuildContext context) {
     useSafeArea: true,
     builder: (sheet) => ListenableBuilder(
       listenable: Listenable.merge([
-        AppSettingsService.instance,
         LocaleService.instance,
         NetworkService.instance,
       ]),
@@ -451,11 +440,6 @@ Future<void> showAccountSheet(BuildContext context) {
                 title: const Text('Admin tools'),
                 onTap: () => open(const AdminToolsPage()),
               ),
-            if (!ftc)
-              ListTile(
-                title: const Text('What is shared'),
-                onTap: () => open(const WhatIsSharedPage()),
-              ),
             if (isLeader && ftc)
               ListTile(
                 leading: FtcTeamBadge(teamNumber: user.teamNumber, size: 36),
@@ -466,40 +450,6 @@ Future<void> showAccountSheet(BuildContext context) {
                   unawaited(changeFtcTeamLogo(context));
                 },
               ),
-            if (!FormFocus.instance.active)
-              ListTile(
-                title: const Text('Change event'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  showEventPicker(context);
-                },
-              ),
-            ListTile(
-              title: const Text('Refresh competition data'),
-              onTap: () {
-                Navigator.of(context).pop();
-                refreshTbaData(context);
-              },
-            ),
-            const Divider(),
-            SwitchListTile(
-              title: const Text('Dark mode'),
-              value: AppSettingsService.instance.isDarkMode,
-              onChanged: AppSettingsService.instance.setDarkMode,
-            ),
-            ListTile(
-              title: const Text('Language'),
-              trailing: SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 'he', label: material.Text('עברית')),
-                  ButtonSegment(value: 'en', label: material.Text('English')),
-                ],
-                selected: {LocaleService.instance.locale.languageCode},
-                onSelectionChanged: (s) =>
-                    LocaleService.instance.setLocale(Locale(s.first)),
-              ),
-            ),
             const Divider(),
             ListTile(
               title: const Text(
@@ -522,7 +472,8 @@ Future<void> showAccountSheet(BuildContext context) {
                           'the internet and wait until they upload before '
                           'logging out.'
                       : FormFocus.instance.active
-                          ? 'The form you are filling in will be lost.'
+                          ? 'The form you started stays on this device, for '
+                              'when you sign in again.'
                           : 'You can sign in again any time.',
                   confirmLabel: 'Log out',
                 );

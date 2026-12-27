@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:uuid/uuid.dart';
 
+import '../models/form_entries.dart';
+import '../models/form_file.dart';
 import '../models/scouting_form_config.dart';
 import '../models/super_scouting_entry.dart';
 import '../models/super_scouting_v5.dart';
@@ -8,7 +10,9 @@ import '../models/team_model.dart';
 import '../services/app_navigation.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
+import '../services/form_drafts.dart';
 import '../services/form_edit_service.dart';
+import '../services/form_library.dart';
 import '../services/form_settings_service.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
@@ -20,10 +24,10 @@ import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'auto_direction_text_field.dart';
 import 'localized_text.dart';
-import 'alliance_text.dart';
 import 'app_back.dart';
 import 'assigned_match_card.dart';
 import 'scout_match_picker.dart';
+import 'question_form.dart';
 import 'responsive_counter_pad.dart';
 import 'team_picker.dart';
 
@@ -166,8 +170,9 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
             m.setNumber == request.setNumber &&
             m.matchNumber == request.matchNumber)
         .firstOrNull;
-    if (match == null) return;
-    setState(() => _match = match);
+    setState(() => _match = match ??
+        _unlistedMatch(
+            request.matchLevel, request.setNumber, request.matchNumber));
     if (request.hasTeam) _startForm(_teamInfo(request.teamNumber));
   }
 
@@ -247,73 +252,140 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       widget.competition.teams.where((t) => t.number == number).firstOrNull ??
       TeamInfo.unlisted(number);
 
+  /// V2.3: the questions of this event's game, and the unfinished form of
+  /// this match and robot. Fixed while the form is open.
+  TeamForm? _formFile;
+  FormDraft? _draft;
+
   void _startForm(TeamInfo team) => setState(() {
         _clearForm(); // never carry the previous robot's answers over
         _team = team;
         _startedAt = DateTime.now();
+        final match = _match!;
+        final library = FormLibrary.instance;
+        _draft = FormDrafts.instance[FormDraft.keyOf(
+          FormKind.superScouting,
+          widget.competition.id,
+          match.matchLevel,
+          match.setNumber,
+          match.matchNumber,
+          team.number,
+        )];
+        _formFile = (_draft == null
+                ? null
+                : library.formOfDraft(_draft!.formRef, _draft!.extraRef)) ??
+            library.formFor(FormKind.superScouting, widget.competition.id);
       });
+
+  void _continueDraft(FormDraft draft) {
+    setState(
+      () => _match = _matches
+              .where((m) =>
+                  m.matchLevel == draft.level &&
+                  m.setNumber == draft.set &&
+                  m.matchNumber == draft.number)
+              .firstOrNull ??
+          _unlistedMatch(draft.level, draft.set, draft.number),
+    );
+    _startForm(_teamInfo(draft.team));
+  }
+
+  /// Sends a V2.3 report. Throws when it could not be saved on the device.
+  Future<bool> _send(FormAnswers answers, int seconds) async {
+    final user = AuthService.instance.currentUser;
+    final team = _team, match = _match, form = _formFile;
+    if (user == null || team == null || match == null || form == null) {
+      return false;
+    }
+    final uniqueKey = SuperScoutingEntry.buildUniqueKey(
+      competition: widget.competition.id,
+      teamNum: team.number,
+      scouterId: user.id,
+      matchLevel: match.matchLevel,
+      matchSet: match.setNumber,
+      matchNumber: match.matchNumber,
+    );
+    if (!await _mayReplace(uniqueKey, team, match) || !mounted) return false;
+    final entry = superEntry(
+      form,
+      answers,
+      FormStamp(
+        id: const Uuid().v4(),
+        uniqueKey: uniqueKey,
+        competition: widget.competition.id,
+        scouterId: user.id,
+        scouterName: user.name,
+        team: team.number,
+        seconds: seconds,
+        createdAt: DateTime.now().toUtc().toIso8601String(),
+      ),
+      (
+        level: match.matchLevel,
+        set: match.setNumber,
+        number: match.matchNumber,
+      ),
+    );
+    final synced = await SyncService.instance.submitSuperScouting(entry);
+    if (mounted) _sent(team, match, synced);
+    return true;
+  }
+
+  /// Asks before a second report about the same robot and match.
+  Future<bool> _mayReplace(
+      String uniqueKey, TeamInfo team, TbaMatch match) async {
+    if (!DataRepository.instance.superScouting
+        .any((e) => e.uniqueKey == uniqueKey)) {
+      return true;
+    }
+    return confirmDialog(
+      context,
+      title: 'Report already exists',
+      message:
+          'You already wrote a Super Scouting report for Team ${team.number} in ${match.title}. Replace it?',
+      confirmLabel: 'Replace',
+    );
+  }
+
+  /// Back to the to-do list (or the match list), ready for the next one.
+  void _sent(TeamInfo team, TbaMatch match, bool synced) {
+    setState(() {
+      _submitting = false;
+      _team = null;
+      _match = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          synced
+              ? 'Super Scouting for Team ${team.number} (${match.title}) saved & synced!'
+              : 'Saved on this device. It will upload when internet returns.',
+        ),
+      ),
+    );
+  }
 
   /// No schedule loaded (e.g. offline): type the match number (a
   /// qualification or a practice match) and pick the robot from every team
   /// of the competition.
   Future<void> _enterMatchManually() async {
-    final controller = TextEditingController();
-    var practice = false;
-    final number = await showDialog<int>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          title: const Text('Match number'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PracticeSwitch(
-                practice: practice,
-                onChanged: (v) => setDialog(() => practice = v),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                decoration:
-                    const InputDecoration(hintMaxLines: 3, hintText: 'e.g. 12'),
-                onSubmitted: (v) => Navigator.of(context).pop(int.tryParse(v)),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () =>
-                  Navigator.of(context).pop(int.tryParse(controller.text)),
-              child: const Text('Continue'),
-            ),
-          ],
-        ),
-      ),
-    );
-    controller.dispose();
-    if (number == null || number <= 0 || !mounted) return;
-    final level = practice ? 'pm' : 'qm';
-    setState(
-      () => _match = TbaMatch(
+    final match = await askMatchNumber(context);
+    if (match == null || !mounted) return;
+    setState(() => _match = _unlistedMatch(match.level, 1, match.number));
+  }
+
+  /// A match that is not in the schedule on this device.
+  TbaMatch _unlistedMatch(String level, int set, int number) => TbaMatch(
         key: '${widget.competition.id}_$level$number',
         competitionKey: widget.competition.id,
         matchLevel: level,
         matchNumber: number,
-        setNumber: 1,
+        setNumber: set,
         redTeams: const [],
         blueTeams: const [],
         scheduledAt: null,
         redScore: null,
         blueScore: null,
-      ),
-    );
-  }
+      );
 
   @override
   void dispose() {
@@ -364,19 +436,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       matchSet: match.setNumber,
       matchNumber: match.matchNumber,
     );
-    final exists = DataRepository.instance.superScouting.any(
-      (e) => e.uniqueKey == uniqueKey,
-    );
-    if (exists) {
-      final overwrite = await confirmDialog(
-        context,
-        title: 'Report already exists',
-        message:
-            'You already wrote a Super Scouting report for Team ${team.number} in ${match.title}. Replace it?',
-        confirmLabel: 'Replace',
-      );
-      if (!overwrite) return;
-    }
+    if (!await _mayReplace(uniqueKey, team, match)) return;
     setState(() => _submitting = true);
 
     final duration = _startedAt == null
@@ -397,22 +457,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     } catch (_) {}
 
     _clearForm();
-    if (!mounted) return;
-    // Back to the to-do list (or the match list), ready for the next one.
-    setState(() {
-      _submitting = false;
-      _team = null;
-      _match = null;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          synced
-              ? 'Super Scouting for Team ${team.number} (${match.title}) saved & synced!'
-              : 'Saved on this device. It will upload when internet returns.',
-        ),
-      ),
-    );
+    if (mounted) _sent(team, match, synced);
   }
 
   /// Leader: saves the corrected report (it keeps its scouter).
@@ -535,13 +580,15 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
   }
 
   /// Back from the form to the robots, after asking.
+  /// (V2.3 keeps an unfinished form, so nothing is lost).
   Future<void> _leaveForm() async {
-    final leave = await confirmDialog(
-      context,
-      title: 'Leave this form?',
-      message: 'The answers you entered for this match will be lost.',
-      confirmLabel: 'Leave',
-    );
+    final leave = _formFile != null ||
+        await confirmDialog(
+          context,
+          title: 'Leave this form?',
+          message: 'The answers you entered for this match will be lost.',
+          confirmLabel: 'Leave',
+        );
     if (leave && mounted) {
       setState(() {
         _team = null;
@@ -568,6 +615,31 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
 
     final team = _team!;
     if (_reviewing) return _reviewView(team);
+    if (_formFile case final form?) {
+      final match = _match!;
+      return FormFocusMarker(
+        child: QuestionForm(
+          key: ValueKey('${match.key}|${team.number}'),
+          kind: FormKind.superScouting,
+          competition: widget.competition,
+          team: team,
+          match: (
+            level: match.matchLevel,
+            set: match.setNumber,
+            number: match.matchNumber,
+          ),
+          red: match.redTeams.contains(team.number)
+              ? true
+              : match.blueTeams.contains(team.number)
+                  ? false
+                  : null,
+          form: form,
+          draft: _draft,
+          onLeave: _leaveForm,
+          onSubmit: _send,
+        ),
+      );
+    }
     return FormFocusMarker(
       child: Column(
         children: [
@@ -701,15 +773,25 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       return const Center(child: CircularProgressIndicator());
     }
     final hasTodo = _assignments.isNotEmpty;
-    var mode = _mode ??
-        (hasTodo ? ScoutPickMode.assigned : ScoutPickMode.byMatch);
+    var mode =
+        _mode ?? (hasTodo ? ScoutPickMode.assigned : ScoutPickMode.byMatch);
     if (!hasTodo && mode == ScoutPickMode.assigned) {
       mode = ScoutPickMode.byMatch;
     }
-    final header = ScoutModeSwitch(
-      mode: mode,
-      showAssigned: hasTodo,
-      onChanged: (m) => setState(() => _mode = m),
+    final header = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        UnfinishedForms(
+          kind: FormKind.superScouting,
+          competition: widget.competition,
+          onContinue: _continueDraft,
+        ),
+        ScoutModeSwitch(
+          mode: mode,
+          showAssigned: hasTodo,
+          onChanged: (m) => setState(() => _mode = m),
+        ),
+      ],
     );
     if (mode == ScoutPickMode.assigned) {
       return AssignedMatchesPage(
@@ -832,14 +914,14 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
             alliance(
               'Red alliance',
               match.redTeams,
-              const Color(0xFFD32F2F),
+              allianceColor(context, true),
               done,
             ),
             const SizedBox(height: 8),
             alliance(
               'Blue alliance',
               match.blueTeams,
-              const Color(0xFF1E5BD8),
+              allianceColor(context, false),
               done,
             ),
           ],
@@ -1148,8 +1230,8 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
               else ...[
                 Text(
                   '$value / 5',
-                  style: const TextStyle(
-                    color: Elysium.primary,
+                  style: TextStyle(
+                    color: Elysium.blueTextOf(context),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1205,26 +1287,25 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
       _readOnly && selected.isEmpty
           ? const LeftBlankLabel()
           : Wrap(
-        spacing: 8,
-        children: options
-            .map(
-              (option) => ChoiceChip(
-                label: Text(option),
-                selected: selected == option,
-                onSelected: (_) => onPick(option),
-                showCheckmark: false,
-                selectedColor: Theme.of(context).colorScheme.primary,
-                labelStyle: TextStyle(
-                  color: selected == option
-                      ? Theme.of(context).colorScheme.onPrimary
-                      : Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            )
-            .toList(),
-      );
+              spacing: 8,
+              children: options
+                  .map(
+                    (option) => ChoiceChip(
+                      label: Text(option),
+                      selected: selected == option,
+                      onSelected: (_) => onPick(option),
+                      showCheckmark: false,
+                      selectedColor: Theme.of(context).colorScheme.primary,
+                      labelStyle: TextStyle(
+                        color: selected == option
+                            ? Theme.of(context).colorScheme.onPrimary
+                            : Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+                  )
+                  .toList(),
+            );
 }
-
 
 /// A submitted Super Scouting report shown in its form layout.
 class _SuperReviewScreen extends StatelessWidget {

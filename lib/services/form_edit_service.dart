@@ -4,6 +4,7 @@ import '../models/pit_scouting_entry.dart';
 import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
 import 'auth_service.dart';
+import 'team_rpc.dart';
 import 'data_repository.dart';
 import 'pit_scouting_service.dart';
 
@@ -27,10 +28,10 @@ class FormEditService {
   }
 
   static Future<void> _save(String kind, Map<String, dynamic> row) async {
-    final account = await AuthService.instance.credentials();
+    final account = await AuthService.instance.teamCredentials();
     if (account == null) throw StateError('Log in again.');
     await Supabase.instance.client.rpc(
-      'leader_edit_form',
+      teamFunction('leader_edit_form'),
       params: {
         'p_user_id': account.userId,
         'p_password': account.password,

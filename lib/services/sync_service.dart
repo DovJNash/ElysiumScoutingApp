@@ -7,9 +7,14 @@ import '../models/super_scouting_entry.dart';
 import '../models/user_model.dart';
 import 'auth_service.dart';
 import 'data_repository.dart';
+import 'form_library.dart';
 import 'local_db_service.dart';
+import 'match_plan_service.dart';
 import 'network_gate.dart';
+import 'pick_list_service.dart';
 import 'pit_scouting_service.dart';
+import 'robot_photo_service.dart';
+import 'team_rpc.dart';
 
 /// Offline-first sync engine.
 ///  * Every form is saved locally first (always works).
@@ -135,7 +140,7 @@ class SyncService extends ChangeNotifier {
   ) async {
     if (!_isOnline || NetworkGate.isOffline) return false;
     try {
-      final account = await AuthService.instance.credentials();
+      final account = await AuthService.instance.teamCredentials();
       if (account == null || account.userId != scouterId) return false;
       await _submit(function, row, account)
           .timeout(const Duration(seconds: 10));
@@ -252,7 +257,7 @@ class SyncService extends ChangeNotifier {
     // Every database call is checked against the signed-in account. Forms
     // and deletions of another account on this device wait until it signs
     // in again.
-    final account = await AuthService.instance.credentials();
+    final account = await AuthService.instance.teamCredentials();
 
     // 1. Deletions (the role is enforced again by the database function).
     for (final del in await _localDb.getPendingDeletions()) {
@@ -262,9 +267,9 @@ class SyncService extends ChangeNotifier {
       if (account == null || account.userId != requesterId) continue;
       try {
         final allowed = await _supabase.rpc(
-          tableName == 'Scouting'
+          teamFunction(tableName == 'Scouting'
               ? 'delete_scouting_record'
-              : 'delete_super_scouting_record',
+              : 'delete_super_scouting_record'),
           params: {
             'p_record_id': recordId,
             'p_requester_id': requesterId,
@@ -312,6 +317,17 @@ class SyncService extends ChangeNotifier {
     final pitError = await PitScoutingService.instance.syncPending();
     if (pitError != null) error ??= _describe(pitError);
 
+    // The pictures of robots taken without internet (V3).
+    await RobotPhotoService.instance.sendWaiting();
+
+    // 2c. Changes of the pick list and the match plans (V2.3).
+    await PickListService.instance.sendWaiting();
+    await MatchPlanService.instance.sendWaiting();
+
+    // 2d. New questions reach a phone that is never closed (V2.3).
+    unawaited(
+        FormLibrary.instance.refresh(olderThan: const Duration(minutes: 5)));
+
     // 3. Refresh the local cache from the server.
     final pullError = await _repo.pullRemote();
     if (pullError != null) error ??= _describe(pullError);
@@ -328,7 +344,7 @@ class SyncService extends ChangeNotifier {
     ({String userId, String password}) account,
   ) =>
       _supabase.rpc(
-        function,
+        teamFunction(function),
         params: {
           'p_user_id': account.userId,
           'p_password': account.password,

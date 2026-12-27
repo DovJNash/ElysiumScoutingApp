@@ -87,14 +87,14 @@ void main() {
       expect(bare.name, 'Team 555');
     });
 
-    test('the sign-up list is FIRST\'s Israeli list (110 teams)', () {
+    test('the sign-up list is FIRST\'s Israeli list (116 teams)', () {
       final source = File('assets/ftc_israel_teams.json').readAsStringSync();
       final teams = FtcDataService.parseTeamList(source);
-      expect(teams.length, 110);
+      expect(teams.length, 116);
       expect(teams.first.number, 9662);
       final btj = teams.firstWhere((t) => t.number == 13452);
       expect([btj.name, btj.city], ['BTJ', 'Jerusalem']);
-      expect(teams.map((t) => t.number).toSet().length, 110);
+      expect(teams.map((t) => t.number).toSet().length, 116);
     });
 
     test('a saved team reads back the same', () {
@@ -147,7 +147,7 @@ void main() {
     }
   });
 
-  testWidgets('FTC sign-up: a team typed in, Scouter and Leader only',
+  testWidgets('FTC sign-up: a team typed in, and the same roles as FRC',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     await LocaleService.instance.setLocale(const Locale('en'));
@@ -172,8 +172,8 @@ void main() {
     expect(find.text('What is your role?'), findsOneWidget);
     expect(find.text('Scouter'), findsOneWidget);
     expect(find.text('Leader'), findsOneWidget);
-    expect(find.text('Strategy'), findsNothing);
-    expect(find.text('Elysium × BTJ'), findsOneWidget);
+    expect(find.text('Strategy'), findsOneWidget);
+    expect(find.text('Elysium × BTJ'), findsNothing);
   });
 
   group('FTC team logos', () {

@@ -27,15 +27,17 @@ class DataExport {
     return switch (kind) {
       ExportKind.match => [
           for (final e in repo.scouting)
-            if (e.competition == competitionId && !e.isPractice) e.detailRows(),
+            if (e.competition == competitionId && !e.isPractice)
+              e.detailRows(table: true),
         ],
       ExportKind.superScouting => [
           for (final e in repo.superScouting)
-            if (e.competition == competitionId && !e.isPractice) e.detailRows(),
+            if (e.competition == competitionId && !e.isPractice)
+              e.detailRows(table: true),
         ],
       ExportKind.pit => [
           for (final e in PitScoutingService.instance.entries)
-            if (e.competition == competitionId) e.detailRows(),
+            if (e.competition == competitionId) e.detailRows(table: true),
         ],
     };
   }

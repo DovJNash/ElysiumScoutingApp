@@ -103,7 +103,7 @@ void main() {
           ['qm2', 'qm7', 'sf1']);
       expect([for (final m in t.matches) m.points], [30, 12, 50]);
       expect(t.matches[1].forms, 3);
-      expect(t.matches.first.playedDefense, isTrue);
+      expect(t.matches.first.did('defense'), isTrue);
       expect(t.matchesScouted, 3);
     });
   });

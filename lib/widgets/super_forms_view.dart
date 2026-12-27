@@ -10,6 +10,7 @@ import 'app_back.dart';
 import 'event_bar.dart';
 import 'localized_text.dart';
 import 'team_picker.dart';
+import 'filled_by.dart';
 import 'form_viewer.dart';
 
 /// The Super Scouting reports of the event, one by one: the teams that have
@@ -73,10 +74,10 @@ class _SuperFormsViewState extends State<SuperFormsView> {
                 '$number',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
-              subtitle: _info(number).name.isEmpty ||
-                      _info(number).name == '$number'
-                  ? null
-                  : Text(_info(number).name),
+              subtitle:
+                  _info(number).name.isEmpty || _info(number).name == '$number'
+                      ? null
+                      : Text(_info(number).name),
               trailing: material.Text(
                 '${counts[number]} ${LocaleService.instance.text(counts[number] == 1 ? 'report' : 'reports')}',
               ),
@@ -122,8 +123,12 @@ class _SuperFormsViewState extends State<SuperFormsView> {
                       : t(e.v5!.matchTitle),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: material.Text(
-                  '${e.scouterName} · ${_date(e.createdAtTime)}',
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FilledByLine(e.scouterName),
+                    material.Text(_date(e.createdAtTime)),
+                  ],
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => openSubmittedForm(context, superEntry: e),

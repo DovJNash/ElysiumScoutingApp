@@ -89,30 +89,47 @@ class _BackHandlerState extends State<BackHandler> {
 }
 
 /// While a form is being filled in, the role screen hides its navigation
-/// and event bar so the form gets the whole screen.
+/// and the event so the form gets the whole screen.
 class FormFocus extends ChangeNotifier {
   FormFocus._();
   static final FormFocus instance = FormFocus._();
 
   final Set<Object> _open = {};
+  final Set<Object> _full = {};
 
   bool get active => _open.isNotEmpty;
 
-  void _set(Object owner, bool open) {
-    final changed = open ? _open.add(owner) : _open.remove(owner);
-    if (changed) {
+  /// The form has a top of its own (the live match screen, V2.3): the blue
+  /// bar hides too.
+  bool get fullScreen => _full.isNotEmpty;
+
+  void _set(Object owner, {required bool open, bool full = false}) {
+    final changed = [
+      open ? _open.add(owner) : _open.remove(owner),
+      full ? _full.add(owner) : _full.remove(owner),
+    ];
+    if (changed.contains(true)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => notifyListeners());
     }
   }
 
   @visibleForTesting
-  void debugReset() => _open.clear();
+  void debugReset() {
+    _open.clear();
+    _full.clear();
+  }
 }
 
 /// Put around a form: the role screen goes full screen while it is shown.
 class FormFocusMarker extends StatefulWidget {
+  /// The form has a top of its own now, so the blue bar hides as well.
+  final bool fullScreen;
   final Widget child;
-  const FormFocusMarker({super.key, required this.child});
+  const FormFocusMarker({
+    super.key,
+    this.fullScreen = false,
+    required this.child,
+  });
 
   @override
   State<FormFocusMarker> createState() => _FormFocusMarkerState();
@@ -122,12 +139,18 @@ class _FormFocusMarkerState extends State<FormFocusMarker> {
   @override
   void initState() {
     super.initState();
-    FormFocus.instance._set(this, true);
+    FormFocus.instance._set(this, open: true, full: widget.fullScreen);
+  }
+
+  @override
+  void didUpdateWidget(covariant FormFocusMarker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    FormFocus.instance._set(this, open: true, full: widget.fullScreen);
   }
 
   @override
   void dispose() {
-    FormFocus.instance._set(this, false);
+    FormFocus.instance._set(this, open: false);
     super.dispose();
   }
 

@@ -1,4 +1,5 @@
 import '../services/locale_service.dart';
+import 'filled_form.dart';
 import 'super_scouting_v5.dart';
 
 class SuperScoutingEntry {
@@ -26,6 +27,9 @@ class SuperScoutingEntry {
 
   /// Super Scouting form V5 answers as JSON ('' for older reports).
   final String v5Data;
+
+  /// V2.3: the answers and the form file they belong to.
+  final FilledForm form;
   final int durationSeconds;
   final String createdAt;
   final bool isSynced;
@@ -53,6 +57,7 @@ class SuperScoutingEntry {
     this.shootingWhileMoving = '',
     this.climbCapability = '',
     this.v5Data = '',
+    this.form = FilledForm.none,
     required this.durationSeconds,
     required this.createdAt,
     this.isSynced = true,
@@ -117,6 +122,7 @@ class SuperScoutingEntry {
         shootingWhileMoving: shootingWhileMoving,
         climbCapability: climbCapability,
         v5Data: v5Data,
+        form: form,
         durationSeconds: durationSeconds,
         createdAt: createdAt,
         isSynced: isSynced ?? this.isSynced,
@@ -146,6 +152,7 @@ class SuperScoutingEntry {
         'shootingWhileMoving': shootingWhileMoving,
         'climbCapability': climbCapability,
         'v5Data': v5Data,
+        ...form.toMap(),
         'durationSeconds': durationSeconds,
         'createdAt': createdAt,
       };
@@ -183,6 +190,7 @@ class SuperScoutingEntry {
       shootingWhileMoving: s('shootingWhileMoving'),
       climbCapability: s('climbCapability'),
       v5Data: s('v5Data'),
+      form: FilledForm.fromMap(m),
       durationSeconds: (m['durationSeconds'] as num?)?.toInt() ?? 60,
       createdAt: (m['createdAt'] ?? DateTime.now().toUtc().toIso8601String())
           .toString(),
@@ -193,15 +201,17 @@ class SuperScoutingEntry {
   /// The V5 form answers, or null for reports from older versions.
   SuperV5Data? get v5 => SuperV5Data.tryDecode(v5Data);
 
-  Map<String, String> detailRows() {
-    final form = v5;
-    if (form != null) {
+  /// [table]: for a spreadsheet, see [FilledForm.detailRows].
+  Map<String, String> detailRows({bool table = false}) {
+    final old = v5;
+    if (old != null) {
+      final rows = form.detailRows(table: table);
       return {
         'Competition': competition,
-        if (form.hasMatch) 'Match': form.matchTitle,
+        if (old.hasMatch) 'Match': old.matchTitle,
         'Team': '$teamNum',
         'Scouter': scouterName,
-        ...form.detailRows(LocaleService.instance.text),
+        ...rows.isNotEmpty ? rows : old.detailRows(LocaleService.instance.text),
         'Synced': isSynced ? 'Yes' : 'Waiting for internet',
       };
     }

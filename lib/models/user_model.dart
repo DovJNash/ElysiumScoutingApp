@@ -42,6 +42,10 @@ class UserModel {
 
   bool get isFtc => program == Program.ftc;
 
+  /// Strategy members and Leaders see the numbers of the teams, and
+  /// write the pick list and the match plans (V2.3).
+  bool get plansMatches => role == 'Strategy' || role == 'Leader';
+
   /// Row returned by the login / sign-up RPCs. [program]: when the row does
   /// not say (app_login, ftc_signup...).
   factory UserModel.fromRpc(

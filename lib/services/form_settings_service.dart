@@ -4,8 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/form_file.dart';
 import '../models/scouting_form_config.dart';
 import 'auth_service.dart';
+
+export '../models/form_file.dart' show FormKind;
 
 /// One question a team can remove from its forms.
 class FormItem {
@@ -22,8 +25,6 @@ class FormItem {
   /// every team, so no team can remove it.
   bool get core => FormCatalog.core.contains(key);
 }
-
-enum FormKind { match, superScouting, pit }
 
 /// The questions that can be removed. Questions the form needs to work
 /// (the starting position, who won Autonomous) are not in the lists.
@@ -109,7 +110,7 @@ class FormCatalog {
 }
 
 /// The questions this team removed from its forms. Set by a Leader in
-/// Leader tools → Form Customization; every member of the team gets the
+/// Leader tools → Forms; every member of the team gets the
 /// same forms. Kept on the device too, so the forms stay the same offline.
 class FormSettingsService extends ChangeNotifier {
   FormSettingsService._();

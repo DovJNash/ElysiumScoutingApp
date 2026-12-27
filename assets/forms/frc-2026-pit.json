@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "program": "frc",
+  "season": 2026,
+  "kind": "pit",
+  "version": 1,
+  "game": "REBUILT",
+  "questions": [
+    {"key": "driveType", "kind": "choice", "en": "Drive type", "he": "סוג הנעה", "options": [{"value": "Tank", "he": "טנק"}, {"value": "Swerve", "he": "סוורב"}], "optional": true},
+    {"key": "swerveType", "kind": "text", "en": "Which swerve type?", "he": "איזה סוג סוורב?", "hint": {"en": "Module or brand, for example MK4i, MAXSwerve...", "he": "מודול או יצרן, למשל MK4i, MAXSwerve..."}, "optional": true, "lines": 1, "when": {"key": "driveType", "is": "Swerve"}},
+    {"key": "driveMotors", "kind": "multi", "en": "Drive motors", "he": "מנועי הנעה", "options": [{"value": "Kraken", "he": "קראקן"}, {"value": "NEO"}, {"value": "Falcon", "he": "פלקון"}], "optional": true},
+    {"key": "intakeLocations", "kind": "multi", "en": "Intake locations", "he": "מיקומי איסוף", "options": [{"value": "Floor", "he": "רצפה"}, {"value": "Depot"}, {"value": "Outpost"}], "optional": true},
+    {"key": "shooterType", "kind": "choice", "en": "Shooter type", "he": "סוג מערכת ירי", "options": [{"value": "Single", "he": "יחיד"}, {"value": "Double", "he": "כפול"}, {"value": "Wide", "he": "רחב"}, {"value": "Turret", "he": "צריח"}], "optional": true},
+    {"key": "shooterKind", "kind": "text", "en": "What kind exactly?", "he": "איזה סוג בדיוק?", "hint": {"en": "For example: double turret, double shooter...", "he": "למשל: צריח כפול, שוטר כפול..."}, "optional": true, "lines": 1, "when": {"key": "shooterType"}},
+    {"key": "conveyance", "kind": "choice", "en": "Conveyance / transport mechanism", "he": "מנגנון העברה / הובלה", "options": [{"value": "Spindle", "he": "ספינדל"}, {"value": "Rollers", "he": "רולרים"}, {"value": "Belts", "he": "רצועות"}], "optional": true},
+    {"key": "conveyanceDetails", "kind": "text", "en": "Conveyance details", "he": "פרטי מנגנון ההעברה", "hint": {"en": "Other mechanisms, how it is built...", "he": "מנגנונים נוספים, איך הוא בנוי..."}, "optional": true, "lines": 3},
+    {"key": "ballsInContainer", "kind": "number", "en": "Number of balls in the container", "he": "מספר ה-Fuel במכל", "optional": true},
+    {"key": "bps", "kind": "text", "en": "BPS (balls per second)", "he": "BPS (Fuel בשנייה)", "hint": {"en": "How fast the robot shoots, burst and sustained...", "he": "כמה מהר הרובוט יורה, בפרץ וברצף..."}, "optional": true, "lines": 3},
+    {"key": "accuracyDistance", "kind": "text", "en": "Shooting accuracy: distance", "he": "דיוק ירי: מרחק", "hint": {"en": "From which distances it shoots, and how accurate it is from each...", "he": "מאילו מרחקים הוא יורה ומה הדיוק מכל מרחק..."}, "optional": true, "lines": 3},
+    {"key": "accuracyMoving", "kind": "text", "en": "Shooting accuracy: while moving", "he": "דיוק ירי: בתנועה", "hint": {"en": "Whether it shoots while driving, and how accurate it is...", "he": "האם הוא יורה תוך כדי נסיעה ומה הדיוק..."}, "optional": true, "lines": 3},
+    {"key": "climbing", "kind": "multi", "en": "Climbing (which stages)", "he": "טיפוס (אילו שלבים)", "options": [{"value": "Nothing", "he": "כלום", "none": true}, {"value": "L1"}, {"value": "L2"}, {"value": "L3"}], "optional": true},
+    {"key": "crossBump", "kind": "yesNo", "en": "Can cross the bump", "he": "יכול לעבור על ה-Bump", "optional": true},
+    {"key": "crossTrench", "kind": "yesNo", "en": "Can pass under the trench", "he": "יכול לעבור מתחת לTrench", "optional": true},
+    {"key": "autonomous", "kind": "text", "en": "Autonomous type", "he": "סוג אוטונומי", "hint": {"en": "Describe the autonomous routines, paths and reliability...", "he": "תארו את שגרות האוטונומי, המסלולים והאמינות..."}, "optional": true, "lines": 3}
+  ]
+}

@@ -160,6 +160,7 @@ extension _PitCopy on PitScoutingEntry {
         defense: defense,
         otherNotes: otherNotes,
         v5Data: v5Data,
+        form: form,
         durationSeconds: durationSeconds,
         createdAt: createdAt,
         isSynced: isSynced ?? this.isSynced,

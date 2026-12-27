@@ -30,7 +30,7 @@ class AutoAssignPage extends StatefulWidget {
 }
 
 class _AutoAssignPageState extends State<AutoAssignPage> {
-  /// FTC (V2.1): 4 robots a match, and Super Scouting only for Leaders.
+  /// FTC: 4 robots a match.
   bool get _ftc => AuthService.instance.currentUser?.isFtc ?? false;
 
   late int _from;
@@ -197,9 +197,7 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            _ftc
-                ? 'Super Scouting goes to Leaders. They can also be match scouts.'
-                : 'Super Scouting goes to Strategy members and Leaders. They can also be match scouts.',
+            'Super Scouting goes to Strategy members and Leaders. They can also be match scouts.',
             style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13),
           ),
           const SizedBox(height: 16),
@@ -361,7 +359,7 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
                   if (plan.matchesBelowMinimum > 0)
                     Text(
                       _ftc
-                          ? 'Not enough people for 1 + 1 on all 4 robots (8 people, 4 of them Leaders). Here: $_presentCount people, $_presentSupers of them Leaders.'
+                          ? 'Not enough people for 1 + 1 on all 4 robots (8 people, 4 of them Strategy or Leaders). Here: $_presentCount people, $_presentSupers of them Strategy or Leaders.'
                           : 'Not enough people for 1 + 1 on all 6 robots (12 people, 6 of them Strategy or Leaders). Here: $_presentCount people, $_presentSupers of them Strategy or Leaders.',
                       style: TextStyle(
                         color: Elysium.mutedOf(context),

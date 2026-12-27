@@ -156,8 +156,8 @@ class StartPositionPicker extends StatelessWidget {
                 ? LocaleService.instance.text('No selection')
                 : LocaleService.instance.text(value),
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Elysium.primary,
+            style: TextStyle(
+              color: Elysium.blueTextOf(context),
               fontWeight: FontWeight.w600,
             ),
           ),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
-import '../config/supabase_config.dart';
+import '../models/team_model.dart';
 import '../services/locale_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
@@ -14,8 +14,8 @@ class TbaEventTeams {
   const TbaEventTeams(this.event, this.teams);
 }
 
-/// "Teams from a TBA event" (V1.5.1): every event on The Blue Alliance of a
-/// season, anywhere in the world. Tapping one pops with its teams.
+/// "Select event": every event on The Blue Alliance of a season the app has
+/// a form for, anywhere in the world. Tapping one pops with its teams.
 class TbaEventPickerPage extends StatefulWidget {
   const TbaEventPickerPage({super.key});
 
@@ -24,10 +24,8 @@ class TbaEventPickerPage extends StatefulWidget {
 }
 
 class _TbaEventPickerPageState extends State<TbaEventPickerPage> {
-  static const _firstYear = 2015;
-
   final _search = TextEditingController();
-  late int _year = SupabaseConfig.season;
+  int _year = CompetitionRepository.seasons.last;
   List<TbaEvent> _events = const [];
   bool _loading = true;
   String? _error;
@@ -110,7 +108,7 @@ class _TbaEventPickerPageState extends State<TbaEventPickerPage> {
     final muted = Elysium.mutedOf(context);
     return Scaffold(
       appBar: AppBar(
-        title: const ElysiumAppBarTitle('Teams from a TBA event'),
+        title: const ElysiumAppBarTitle('Select event'),
       ),
       body: Column(
         children: [
@@ -121,7 +119,7 @@ class _TbaEventPickerPageState extends State<TbaEventPickerPage> {
                 DropdownButton<int>(
                   value: _year,
                   items: [
-                    for (var y = SupabaseConfig.season; y >= _firstYear; y--)
+                    for (final y in CompetitionRepository.seasons.reversed)
                       DropdownMenuItem(value: y, child: material.Text('$y')),
                   ],
                   onChanged: (y) {

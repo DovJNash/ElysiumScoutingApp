@@ -3,18 +3,18 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
 import '../services/auth_service.dart';
+import '../services/auto_assign.dart';
 import '../models/team_model.dart';
-import '../models/user_model.dart';
 import '../services/match_assignment_service.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
-import 'form_customization_view.dart';
+import 'alliance_text.dart';
+import 'form_editor.dart';
 import 'home_button.dart';
 import 'localized_text.dart';
 import 'auto_assign_page.dart';
 import 'clear_assignments_page.dart';
-import 'shared_plan_page.dart';
 import '../services/current_event.dart';
 
 class LeaderOperationsPage extends StatefulWidget {
@@ -194,22 +194,6 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
     }
   }
 
-  /// The event's shared plan (V2.2.1 beta, FRC).
-  Future<void> _openSharedPlan() async {
-    final event = _event;
-    if (event == null) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => SharedPlanPage(
-          event: event,
-          matches: _matches,
-          members: _members,
-        ),
-      ),
-    );
-    await Future.wait([_loadAssignedMatches(), _loadRobotCounts()]);
-  }
-
   Future<void> _openClearAssignments() async {
     final event = _event;
     if (event == null || _matches.isEmpty) return;
@@ -257,8 +241,10 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
       '${assignment.setNumber}_${assignment.matchNumber}';
 
   /// Strategy members and Leaders can be given Super Scouting (V1.4.4).
-  bool get _canSuper =>
-      _member?.role == UserRole.strategy || _member?.role == UserRole.leader;
+  bool get _canSuper {
+    final member = _member;
+    return member != null && AutoAssign.canSuperScout(member);
+  }
 
   String get _effectiveKind => _canSuper ? _kind : MatchAssignment.scouting;
 
@@ -344,12 +330,12 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
     }
   }
 
-  /// FTC (V2.1): no Strategy role, and no forms to customize yet.
+  /// FTC seasons span two years.
   bool get _ftc => AuthService.instance.currentUser?.isFtc ?? false;
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: _ftc ? 2 : 3,
+        length: 3,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Leader tools'),
@@ -370,18 +356,17 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
                   icon: Icon(Icons.assignment_ind_rounded),
                   child: Text('Assignments'),
                 ),
-                if (!_ftc)
-                  const Tab(
-                    icon: Icon(Icons.tune_rounded),
-                    child: Text('Form Customization'),
-                  ),
+                const Tab(
+                  icon: Icon(Icons.tune_rounded),
+                  child: Text('Forms'),
+                ),
               ],
             ),
           ),
           body: TabBarView(children: [
             _accessCodes(),
             _assignments(),
-            if (!_ftc) const FormCustomizationView(),
+            const FormEditor(),
           ]),
         ),
       );
@@ -435,17 +420,15 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
                   labelText: LocaleService.instance.text('New Scouter code'),
                 ),
               ),
-              if (!_ftc) ...[
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _strategyCode,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    labelText: LocaleService.instance.text('New Strategy code'),
-                  ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _strategyCode,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: LocaleService.instance.text('New Strategy code'),
                 ),
-              ],
+              ),
               const SizedBox(height: 10),
               TextField(
                 controller: _leaderCode,
@@ -619,12 +602,6 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
                   icon: const Icon(Icons.event_busy_rounded),
                   label: const Text('Clear future assignments'),
                 ),
-                if (!_ftc)
-                  OutlinedButton.icon(
-                    onPressed: _openSharedPlan,
-                    icon: const Icon(Icons.groups_rounded),
-                    label: const Text('Shared plan'),
-                  ),
               ],
             ),
           const SizedBox(height: 8),
@@ -708,9 +685,9 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
             ],
           ),
           const SizedBox(height: 8),
-          alliance('Red', match.redTeams, const Color(0xFFD32F2F)),
+          alliance('Red', match.redTeams, allianceColor(context, true)),
           const SizedBox(height: 6),
-          alliance('Blue', match.blueTeams, const Color(0xFF1E5BD8)),
+          alliance('Blue', match.blueTeams, allianceColor(context, false)),
         ],
       ),
     );

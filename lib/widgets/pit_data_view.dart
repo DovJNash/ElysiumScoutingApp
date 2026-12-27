@@ -3,11 +3,13 @@ import 'package:flutter/material.dart' as material show Text;
 import '../models/pit_scouting_entry.dart';
 import '../models/scouting_form_config.dart';
 import '../models/team_model.dart';
+import '../services/form_library.dart';
 import '../services/locale_service.dart';
 import '../services/pit_scouting_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
 import 'team_picker.dart';
+import 'filled_by.dart';
 import 'form_viewer.dart';
 import '../services/auth_service.dart';
 import '../models/user_model.dart';
@@ -253,8 +255,11 @@ class _PitDataViewState extends State<PitDataView> {
   Widget _formCard(PitScoutingEntry entry) {
     final theme = Theme.of(context);
     final v5 = entry.v5Fields;
+    final answers = entry.form.detailRows();
     final fields = <(String, String)>[
-      if (v5 != null) ...[
+      if (entry.form.isNotEmpty) ...[
+        for (final e in answers.entries) (e.key, e.value),
+      ] else if (v5 != null) ...[
         for (final field in PitScoutingV5Config.fields)
           if (PitScoutingEntry.isAsked(field, v5))
             (field.label, v5[field.key] ?? ''),
@@ -269,6 +274,10 @@ class _PitDataViewState extends State<PitDataView> {
       ],
     ];
     final when = _when(entry.createdAt);
+    final person = TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: Elysium.mutedOf(context));
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 8),
@@ -289,14 +298,12 @@ class _PitDataViewState extends State<PitDataView> {
                   size: 16, color: Elysium.muted),
               const SizedBox(width: 6),
               Expanded(
-                child: material.Text(
-                  when.isEmpty
-                      ? entry.scouterName
-                      : '${entry.scouterName} • $when',
-                  style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Elysium.muted),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FilledByLine(entry.scouterName, style: person),
+                    if (when.isNotEmpty) material.Text(when, style: person),
+                  ],
                 ),
               ),
               if (!entry.isSynced)
@@ -311,12 +318,19 @@ class _PitDataViewState extends State<PitDataView> {
             ],
           ),
           const SizedBox(height: 10),
+          if (fields.isEmpty)
+            Text(
+              FormLibrary.instance.formOf(entry.form) == null
+                  ? 'This form cannot be shown yet'
+                  : 'Left blank',
+              style: TextStyle(color: Elysium.mutedOf(context)),
+            ),
           for (final field in fields) ...[
             Text(field.$1,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Elysium.primary)),
+                    color: Elysium.blueTextOf(context))),
             const SizedBox(height: 2),
             // The text a scouter typed is shown exactly as written.
             if (field.$2.trim().isEmpty)

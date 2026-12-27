@@ -5,10 +5,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/team_model.dart';
 import '../widgets/create_competition_page.dart';
+import '../widgets/practice_competition_page.dart';
 import '../widgets/entry_detail_dialog.dart';
 import '../widgets/localized_text.dart';
 import 'auth_service.dart';
 import 'current_event.dart';
+import 'locale_service.dart';
 import 'schedule_service.dart';
 
 /// Creating, editing and deleting the competitions a Leader made in the app.
@@ -42,58 +44,50 @@ class CompetitionActions {
     return password;
   }
 
-  static Future<void> create(BuildContext context) async {
+  /// "Add practice competition" (V3): a copy of a real event.
+  static Future<void> addPractice(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    final result = await Navigator.of(context).push<NewCompetition>(
-      MaterialPageRoute(
-        builder: (_) => CreateCompetitionPage(
-          existingIds:
-              CurrentEvent.instance.competitions.map((c) => c.id).toSet(),
-        ),
-      ),
+    final copy = await Navigator.of(context).push<PracticeCompetition>(
+      MaterialPageRoute(builder: (_) => const PracticeCompetitionPage()),
     );
-    if (result == null || !context.mounted) return;
+    if (copy == null || !context.mounted) return;
+    final user = AuthService.instance.currentUser;
+    if (user == null) return;
     final competition = CompetitionInfo(
-      id: result.id,
-      name: result.name,
-      teams: result.teams,
-      createdBy: AuthService.instance.currentUser?.id ?? '',
+      id: copy.competition.id,
+      name: copy.competition.name,
+      teams: copy.competition.teams,
+      createdBy: user.id,
     );
-
-    String? notice;
     try {
       await CompetitionRepository.createCompetition(
-        requesterId: AuthService.instance.currentUser!.id,
+        requesterId: user.id,
         requesterPassword: await _password(),
         competition: competition,
       );
-    } on StateError catch (error) {
-      _tell(messenger, error.message);
-      return;
-    } on PostgrestException catch (error) {
-      // The database refused it (e.g. the ID is taken): do not create it.
-      _tell(messenger, 'Could not create the competition: ${error.message}');
-      return;
     } catch (error) {
-      if (!_isOffline(error)) {
-        _tell(messenger,
-            'Could not create the competition: ${_errorText(error)}');
-        return;
-      }
-      CompetitionRepository.addCompetition(competition);
-      notice = 'No connection: the competition exists only on this device '
-          'until it is created again while online.';
+      _tell(
+        messenger,
+        _isOffline(error)
+            ? 'No connection. Try again when you are online.'
+            : LocaleService.instance
+                .text('Could not add the competition: {error}')
+                .replaceAll('{error}', _errorText(error)),
+      );
+      return;
     }
-    if (notice == null) {
-      // Quals: every team gets its random qualification matches right away.
-      try {
-        final quals = await ScheduleService.instance.generateQuals(competition);
-        notice = 'Competition created with ${quals.length} '
-            'qualification matches';
-      } catch (error) {
-        notice = 'Competition created, but the quals could not be generated '
-            '(${_errorText(error)}). Generate them from the Event tab.';
-      }
+    String notice;
+    try {
+      final quals = await ScheduleService.instance
+          .savePracticeQuals(competition, copy.quals);
+      notice = LocaleService.instance
+          .text('Practice competition added with {n} matches')
+          .replaceAll('{n}', '${quals.length}');
+    } catch (error) {
+      notice = LocaleService.instance
+          .text('The competition was added, but its matches were not saved '
+              '({error}). Generate them from the Event tab.')
+          .replaceAll('{error}', _errorText(error));
     }
     CurrentEvent.instance.upsert(competition);
     await CurrentEvent.instance.select(competition);
@@ -104,8 +98,8 @@ class CompetitionActions {
   /// team list gets new quals right away.
   static Future<void> edit(BuildContext context, CompetitionInfo comp) async {
     final messenger = ScaffoldMessenger.of(context);
-    final result = await Navigator.of(context).push<NewCompetition>(
-      MaterialPageRoute(builder: (_) => CreateCompetitionPage(initial: comp)),
+    final result = await Navigator.of(context).push<EditedCompetition>(
+      MaterialPageRoute(builder: (_) => EditCompetitionPage(initial: comp)),
     );
     if (result == null || !context.mounted) return;
     final updated = CompetitionInfo(

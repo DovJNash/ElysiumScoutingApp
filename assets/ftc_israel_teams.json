@@ -13,6 +13,11 @@
    "city": "Kfar Yona"
   },
   {
+   "number": 11452,
+   "name": "Metal Pancakes",
+   "city": "Modiin Maccabim Reut"
+  },
+  {
    "number": 11635,
    "name": "Quack Attack",
    "city": "Herzelia"
@@ -198,8 +203,13 @@
    "city": "Rishon Lezion"
   },
   {
+   "number": 24265,
+   "name": "Nova",
+   "city": "כפר קאסם"
+  },
+  {
    "number": 24321,
-   "name": "BLACK GHOST",
+   "name": "Voltix",
    "city": "Majd al kurom"
   },
   {
@@ -288,6 +298,11 @@
    "city": "Afula"
   },
   {
+   "number": 30368,
+   "name": "GreenBlitz",
+   "city": "Ramat Hashron"
+  },
+  {
    "number": 31164,
    "name": "AL-HEKMA EAGLES",
    "city": "Nazareth"
@@ -318,8 +333,13 @@
    "city": "Nazareth"
   },
   {
+   "number": 32684,
+   "name": "ADIGA TECH",
+   "city": "כפר כמא"
+  },
+  {
    "number": 32825,
-   "name": "ROBONAUTS",
+   "name": "MissFits",
    "city": "OM-ELFAHUM"
   },
   {
@@ -356,6 +376,11 @@
    "number": 33743,
    "name": "Playing For Them",
    "city": "Kiryat Ata"
+  },
+  {
+   "number": 33826,
+   "name": "ROBOSTROM",
+   "city": "kfar kasim"
   },
   {
    "number": 33849,
@@ -469,7 +494,7 @@
   },
   {
    "number": 38722,
-   "name": "Toxic Lizadrs",
+   "name": "Toxic Lizards",
    "city": "Sderot"
   },
   {
@@ -504,12 +529,12 @@
   },
   {
    "number": 39169,
-   "name": "amitBoys",
+   "name": "Shadow Lynx",
    "city": "hatzor haglilit"
   },
   {
    "number": 39170,
-   "name": "amitGirls",
+   "name": "The Fighters",
    "city": "hatzor haglilit"
   },
   {
@@ -520,7 +545,7 @@
   {
    "number": 39186,
    "name": "amirim",
-   "city": "Kfar Vrad im"
+   "city": "Kfar Vradim"
   },
   {
    "number": 39254,
@@ -534,7 +559,7 @@
   },
   {
    "number": 39427,
-   "name": "Ibn Rushd",
+   "name": "INFINITE TEAM",
    "city": "Jerusalem"
   },
   {
@@ -551,6 +576,11 @@
    "number": 39670,
    "name": "FreakBlitz",
    "city": "Ramat Hasharon"
+  },
+  {
+   "number": 40051,
+   "name": "Shaharit_High1",
+   "city": "jerusalem"
   }
  ]
 }

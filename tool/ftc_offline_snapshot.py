@@ -17,6 +17,7 @@ Run it before building a release, so the bundle is up to date.
 import base64
 import json
 import pathlib
+import re
 import sys
 import time
 import urllib.error
@@ -101,6 +102,47 @@ def scout_logos(teams):
     return logos
 
 
+OFFICIAL_LOGOS = "https://ftc-scoring.firstinspires.org/avatars/composed"
+LOGO_IMAGES = "https://cdn.ftcscout.org/avatars"
+ISRAEL_TEAMS = ROOT / "assets" / "ftc_israel_teams.json"
+
+
+def official_logos(known):
+    """Logos of the season's Israeli teams that are not in FTCScout's list of
+    teams ({team: base64 PNG}). The FTC Events site says which logo each team
+    has; FTCScout keeps the pictures. [known]: teams with a logo."""
+    israeli = {
+        t["number"] for t in json.loads(ISRAEL_TEAMS.read_text("utf-8"))["teams"]
+    }
+
+    def get(url):
+        request = urllib.request.Request(url, headers={"User-Agent": "scouting-app"})
+        with urllib.request.urlopen(request, timeout=40) as response:
+            return response.read(3_000_000)
+
+    logos = {}
+    try:
+        css = get(f"{OFFICIAL_LOGOS}/{SEASONS[-1]}.css").decode("utf-8")
+    except (urllib.error.URLError, UnicodeDecodeError) as error:
+        print(f"  official logos failed: {error}", flush=True)
+        return logos
+    for match in re.finditer(r"/avatars/composed/((\d+)_[0-9a-f-]+)", css):
+        team = int(match.group(2))
+        if team not in israeli or str(team) in known:
+            continue
+        try:
+            image = get(f"{LOGO_IMAGES}/{match.group(1)}.png")
+        except urllib.error.URLError as error:
+            print(f"  official logo of {team} failed: {error}", flush=True)
+            continue
+        if image.startswith(b"\x89PNG") and len(image) < 200_000:
+            logos[str(team)] = base64.b64encode(image).decode()
+        else:
+            print(f"  official logo of {team} is not a PNG", flush=True)
+    print(f"{len(logos)} more logos from the FTC Events site", flush=True)
+    return logos
+
+
 def main():
     teams = ask({"kind": "teams"})
     if not isinstance(teams, list) or not teams:
@@ -115,6 +157,7 @@ def main():
         "logos": team_logos(),
         "scout_logos": scout_logos(teams),
     }
+    snapshot["scout_logos"].update(official_logos(snapshot["scout_logos"]))
     print(
         f"{len(teams)} teams, {len(snapshot['logos'])} uploaded logos, "
         f"{len(snapshot['scout_logos'])} FTCScout logos",

@@ -17,6 +17,39 @@ import 'network_gate.dart';
 import 'locale_service.dart';
 import 'pit_scouting_service.dart';
 
+/// What is filled in for a sign-up with Google (V3), except the access code.
+class GoogleSignUp {
+  final String program;
+  final String role;
+  final String name;
+  final int teamNumber;
+  final String teamName;
+
+  const GoogleSignUp({
+    required this.program,
+    required this.role,
+    required this.name,
+    required this.teamNumber,
+    required this.teamName,
+  });
+
+  factory GoogleSignUp.fromMap(Map<String, dynamic> m) => GoogleSignUp(
+        program: Program.normalize(m['program']),
+        role: UserRole.normalize('${m['role'] ?? ''}'),
+        name: '${m['name'] ?? ''}',
+        teamNumber: (m['teamNumber'] as num?)?.toInt() ?? 0,
+        teamName: '${m['teamName'] ?? ''}',
+      );
+
+  Map<String, dynamic> toMap() => {
+        'program': program,
+        'role': role,
+        'name': name,
+        'teamNumber': teamNumber,
+        'teamName': teamName,
+      };
+}
+
 class AuthService extends ChangeNotifier {
   static final AuthService instance = AuthService._internal();
   AuthService._internal();
@@ -51,6 +84,8 @@ class AuthService extends ChangeNotifier {
     _currentUser = user;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefsKey, json.encode(user.toMap()));
+    // Signed in: a Google sign-up that was left open is not needed any more.
+    await prefs.remove(_googlePendingKey);
     notifyListeners();
   }
 
@@ -247,6 +282,9 @@ class AuthService extends ChangeNotifier {
       if (code == '42P01' || code == 'PGRST205') {
         return 'The server needs an update for this version of the app. Ask your team Leader.';
       }
+      if (e.message == 'Invalid team-specific role access code') {
+        return 'The access code is not the right one for this team and role.';
+      }
       return e.message;
     }
     final text = e.toString();
@@ -397,6 +435,17 @@ class AuthService extends ChangeNotifier {
   /// Result of the last Google step (shown on the sign-in / profile screen).
   final ValueNotifier<String?> googleMessage = ValueNotifier(null);
 
+  /// What was filled in for a Google sign-up that did not succeed, without
+  /// the access code: on the website the app starts again on the way back.
+  GoogleSignUp? _failedSignUp;
+
+  /// The sign-up to open again, once (then null).
+  GoogleSignUp? takeFailedGoogleSignUp() {
+    final form = _failedSignUp;
+    _failedSignUp = null;
+    return form;
+  }
+
   Set<String> _googleNames = {};
   StreamSubscription<AuthState>? _authSub;
 
@@ -411,22 +460,62 @@ class AuthService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     _googleNames =
         (prefs.getStringList(_googleAccountsKey) ?? const []).toSet();
-    _authSub ??= _supabase.auth.onAuthStateChange.listen((state) {
-      if (state.session != null &&
-          (state.event == AuthChangeEvent.signedIn ||
-              state.event == AuthChangeEvent.initialSession)) {
-        unawaited(_completeGoogle());
-      }
-    });
-    if (_supabase.auth.currentSession != null) unawaited(_completeGoogle());
+    // Left at Google and never came back: do not keep the access code.
+    final left = _readMap(prefs, _googlePendingKey);
+    if (left.isNotEmpty && _tooOld(left)) await prefs.remove(_googlePendingKey);
+    _authSub ??= _supabase.auth.onAuthStateChange.listen(
+      (state) {
+        if (state.session != null &&
+            (state.event == AuthChangeEvent.signedIn ||
+                state.event == AuthChangeEvent.initialSession)) {
+          unawaited(_completeGoogle());
+        }
+      },
+      onError: (Object e) {
+        // Cancelled at Google, or Google refused. Not: no internet.
+        if (e is AuthException && e is! AuthRetryableFetchException) {
+          unawaited(_googleStopped());
+        }
+      },
+    );
+    if (_supabase.auth.currentSession != null) {
+      unawaited(_completeGoogle());
+    } else if (kIsWeb) {
+      // The website is back from Google (or never got there) without a
+      // sign-in.
+      await _googleStopped();
+    }
+  }
+
+  Future<void> _googleStopped() async {
+    final prefs = await SharedPreferences.getInstance();
+    final pending = _readMap(prefs, _googlePendingKey);
+    if (pending.isEmpty) return;
+    await prefs.remove(_googlePendingKey);
+    if (pending['action'] == 'signup') {
+      _failedSignUp = GoogleSignUp.fromMap(pending);
+    }
+    googleMessage.value = 'Google sign-in was not finished. Try again.';
+  }
+
+  /// A sign-up that was left open at Google for longer than this is dropped.
+  static const _googleTime = Duration(minutes: 15);
+
+  static bool _tooOld(Map<String, dynamic> pending) {
+    final at = DateTime.tryParse('${pending['at']}');
+    return at != null && DateTime.now().difference(at).abs() > _googleTime;
   }
 
   /// Opens Google. [pending] says what to do when it comes back:
-  /// `{'action': 'login'}` or `{'action': 'link'}`.
+  /// `{'action': 'login'}`, `{'action': 'link'}`, or 'signup' with what was
+  /// filled in ([GoogleSignUp]) and the access code.
   Future<void> _startGoogle(Map<String, dynamic> pending) async {
     googleMessage.value = null;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_googlePendingKey, json.encode(pending));
+    await prefs.setString(
+      _googlePendingKey,
+      json.encode({...pending, 'at': DateTime.now().toIso8601String()}),
+    );
     try {
       await _supabase.auth.signInWithOAuth(
         OAuthProvider.google,
@@ -445,17 +534,32 @@ class AuthService extends ChangeNotifier {
 
   Future<void> linkGoogle() => _startGoogle({'action': 'link'});
 
+  /// A new account without a password (V3): checked and made by the server
+  /// when Google comes back.
+  Future<void> signUpWithGoogle(GoogleSignUp form, String accessCode) async {
+    if (form.name.trim().isEmpty) throw Exception('Name cannot be empty.');
+    if (accessCode.trim().isEmpty) {
+      throw Exception('Enter the access code your team Leader gave you.');
+    }
+    await _startGoogle({
+      ...form.toMap(),
+      'action': 'signup',
+      'code': accessCode.trim(),
+    });
+  }
+
   bool _completing = false;
 
   Future<void> _completeGoogle() async {
     if (_completing) return;
     _completing = true;
+    Map<String, dynamic> pending = const {};
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_googlePendingKey);
       if (raw == null) return; // not a sign-in this app started
       await prefs.remove(_googlePendingKey);
-      final pending = Map<String, dynamic>.from(json.decode(raw) as Map);
+      pending = Map<String, dynamic>.from(json.decode(raw) as Map);
       switch (pending['action']) {
         case 'login':
           var rows = List<Map<String, dynamic>>.from(
@@ -477,12 +581,33 @@ class AuthService extends ChangeNotifier {
           if (rows.isEmpty) {
             await _supabase.auth.signOut();
             googleMessage.value =
-                'No account is linked to this Google account yet. Log in '
-                'with your name and password, then link Google from your '
-                'profile.';
+                'No account is linked to this Google account yet. Create an '
+                'account first: you can do that with Google too.';
             return;
           }
           await _googleSignedIn(rows.first);
+        case 'signup':
+          if (_tooOld(pending)) {
+            throw Exception('Google sign-in was not finished. Try again.');
+          }
+          final form = GoogleSignUp.fromMap(pending);
+          final result = await _supabase.rpc(
+            form.program == Program.ftc
+                ? 'ftc_google_signup'
+                : 'app_google_signup',
+            params: {
+              'p_name': form.name.trim(),
+              'p_role': UserRole.normalize(form.role),
+              'p_team_number': form.teamNumber,
+              'p_team_name': form.teamName.trim(),
+              'p_code': '${pending['code'] ?? ''}',
+            },
+          ).timeout(const Duration(seconds: 20));
+          final rows = List<Map<String, dynamic>>.from(result as List);
+          if (rows.isEmpty) {
+            throw Exception('Sign up failed. Please try again.');
+          }
+          await _googleSignedIn({...rows.first, 'program': form.program});
         case 'link':
           final user = _currentUser;
           final password = await currentPassword();
@@ -497,6 +622,9 @@ class AuthService extends ChangeNotifier {
               'with Google.';
       }
     } catch (e) {
+      if (pending['action'] == 'signup' && _currentUser == null) {
+        _failedSignUp = GoogleSignUp.fromMap(pending);
+      }
       googleMessage.value = _friendly(e);
       try {
         if (_currentUser == null) await _supabase.auth.signOut();

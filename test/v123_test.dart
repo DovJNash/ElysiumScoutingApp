@@ -28,7 +28,7 @@ void main() {
         home: Scaffold(
           body: Column(
             children: [
-              const EventBar(),
+              const EventTitle(),
               Expanded(
                 child: WithCurrentEvent(
                   builder: (_, competition) => Text('Page of ${competition.id}'),

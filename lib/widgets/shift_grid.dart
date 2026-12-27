@@ -20,11 +20,15 @@ class ShiftGrid extends StatelessWidget {
   /// What each person does: member id -> match key -> assignment kind.
   final Map<String, Map<String, String>> cells;
 
+  /// Next to the title of the breaks.
+  final Widget? breaksAction;
+
   const ShiftGrid({
     super.key,
     required this.matches,
     required this.members,
     required this.cells,
+    this.breaksAction,
   });
 
   static const double _box = 20;
@@ -86,6 +90,27 @@ class ShiftGrid extends StatelessWidget {
     return breaks;
   }
 
+  /// The same breaks as numbers only ("5\u20136"), for [matches] of one phase.
+  static List<String> breakNumbers(
+    List<TbaMatch> matches,
+    Map<String, String>? cells,
+  ) {
+    final runs = <List<TbaMatch>>[];
+    var working = true;
+    for (final m in matches) {
+      final free = cells?[_key(m)] == null;
+      if (free && working) runs.add([]);
+      if (free) runs.last.add(m);
+      working = !free;
+    }
+    return [
+      for (final run in runs)
+        run.length == 1
+            ? '\u2066${numberOf(run.first)}\u2069'
+            : '\u2066${numberOf(run.first)}\u2013${numberOf(run.last)}\u2069',
+    ];
+  }
+
   Widget _cell(BuildContext context, String? kind) {
     final empty = kind == null;
     return Container(
@@ -97,7 +122,7 @@ class ShiftGrid extends StatelessWidget {
             ? null
             : kind == MatchAssignment.superScouting
                 ? Elysium.warning
-                : Elysium.primary,
+                : Elysium.primaryNow,
         border: empty ? Border.all(color: Elysium.mutedOf(context)) : null,
         borderRadius: BorderRadius.circular(3),
       ),
@@ -233,15 +258,22 @@ class ShiftGrid extends StatelessWidget {
           spacing: 16,
           runSpacing: 6,
           children: [
-            legend(Elysium.primary, 'Match scouting'),
+            legend(Elysium.primaryNow, 'Match scouting'),
             legend(Elysium.warning, 'Super Scouting'),
             legend(null, 'Break'),
           ],
         ),
         const SizedBox(height: 14),
-        Text(
-          'Breaks',
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Breaks',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+              ),
+            ),
+            if (breaksAction != null) breaksAction!,
+          ],
         ),
         const SizedBox(height: 4),
         for (final m in members)

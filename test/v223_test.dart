@@ -121,8 +121,8 @@ void main() {
     ]);
     await tester.tap(find.text('Qualification 4'));
     await tester.pumpAndSettle();
-    expect(find.text('Noa'), findsOneWidget);
-    await tester.tap(find.text('Dan'));
+    expect(find.textContaining('Noa'), findsOneWidget);
+    await tester.tap(find.textContaining('Dan'));
     await tester.pumpAndSettle();
     expect(find.text('From Dan'), findsOneWidget);
     expect(find.text('From Noa'), findsNothing);

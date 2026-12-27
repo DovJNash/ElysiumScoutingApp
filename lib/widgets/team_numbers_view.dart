@@ -1,79 +1,159 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart' hide Text;
+import '../models/form_file.dart';
 import '../models/match_title.dart';
+import '../models/old_forms.dart';
+import '../models/robot_spot.dart';
 import '../models/scouting_entry.dart';
 import '../models/team_model.dart';
 import '../services/analytics_service.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
+import '../services/form_library.dart';
 import '../services/locale_service.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'alliance_text.dart';
 import 'entry_detail_dialog.dart';
+import 'filled_by.dart';
 import 'form_viewer.dart';
 import 'localized_text.dart';
+import 'robot_spot_picker.dart';
+import 'sort_table.dart';
 import 'team_picker.dart';
 
 /// A number the teams can be sorted by.
-enum TeamMetric {
-  points(
+@immutable
+class TeamMetric {
+  /// 'points', or the id of a number of the form ("shot.auto", "climb").
+  final String id;
+  final String label;
+  final String meaning;
+  final NumberStyle style;
+  const TeamMetric._(this.id, this.label, this.meaning, this.style);
+
+  static const points = TeamMetric._(
+    'points',
     'Points',
     'Our estimate of the points the robot scores in a match: fuel scored and '
         'climbs. Not an official score.',
-  ),
-  autoFuel('Auto fuel', 'Average fuel scored in Autonomous, per match.'),
-  teleopFuel(
+    NumberStyle.amount,
+  );
+  static const autoFuel = TeamMetric._(
+    'shot.auto',
+    'Auto fuel',
+    'Average fuel scored in Autonomous, per match.',
+    NumberStyle.amount,
+  );
+  static const teleopFuel = TeamMetric._(
+    'shot.teleop',
     'Teleop fuel',
     'Average fuel scored in Teleop and Endgame, per match.',
-  ),
-  delivered(
+    NumberStyle.amount,
+  );
+  static const delivered = TeamMetric._(
+    'delivered',
     'Delivered',
     'Average fuel passed to the alliance\'s zone, per match.',
-  ),
-  climb('Climb', 'In how many of its matches the robot climbed in Endgame.'),
-  defense(
+    NumberStyle.amount,
+  );
+  static const climb = TeamMetric._(
+    'climb',
+    'Climb',
+    'In how many of its matches the robot climbed in Endgame.',
+    NumberStyle.share,
+  );
+  static const defense = TeamMetric._(
+    'defense',
     'Defense',
     'How well it defended, from 1 to 5. Only matches in which it played '
         'defense count.',
-  ),
-  handling(
+    NumberStyle.rating,
+  );
+  static const handling = TeamMetric._(
+    'handling',
     'Handling defense',
     'How well it coped with robots defending against it, from 1 to 5.',
-  ),
-  driver('Driver', 'How well it was driven, from 1 to 5, as the scouts saw.');
+    NumberStyle.rating,
+  );
+  static const driver = TeamMetric._(
+    'driver',
+    'Driver',
+    'How well it was driven, from 1 to 5, as the scouts saw.',
+    NumberStyle.rating,
+  );
 
-  final String label;
-  final String meaning;
-  const TeamMetric(this.label, this.meaning);
+  /// The numbers of the 2026 game.
+  static const values = [
+    points,
+    autoFuel,
+    teleopFuel,
+    delivered,
+    climb,
+    defense,
+    handling,
+    driver,
+  ];
+
+  /// The numbers of [form], the points first. A question that means the same
+  /// as in 2026 keeps the name it always had here.
+  static List<TeamMetric> of(FormFile form) => [
+        if (form.questions.any((q) => q.scores))
+          form.season == 2026 && form.program == 'frc'
+              ? points
+              : const TeamMetric._(
+                  'points',
+                  'Points',
+                  'Our estimate of the points the robot scores in a match, from '
+                      'the answers in the forms. Not an official score.',
+                  NumberStyle.amount,
+                ),
+        for (final n in form.numbers)
+          values.where((m) => m.id == n.id && _isOld(n.question)).firstOrNull ??
+              TeamMetric._(
+                n.id,
+                n.label,
+                switch (n.style) {
+                  NumberStyle.amount => 'Average per match, from the forms.',
+                  NumberStyle.share =>
+                    'In how many of its matches it did this.',
+                  NumberStyle.rating => 'From 1 to 5, as the scouts saw.',
+                },
+                n.style,
+              ),
+      ];
 
   /// null = the forms say nothing about it for this team.
-  double? of(TeamStandingSummary t) {
-    double? rated(double v) => v > 0 ? v : null;
-    return switch (this) {
-      points => t.compositeRating,
-      autoFuel => t.avgAutoFuel,
-      teleopFuel => t.avgTeleopFuel,
-      delivered => t.avgDelivered,
-      climb => t.climbRate,
-      defense => rated(t.avgDefense),
-      handling => rated(t.avgHandling),
-      driver => rated(t.avgDriver),
-    };
-  }
+  double? valueOf(TeamStandingSummary t) => id == 'points'
+      ? (t.matches.any((m) => m.points != null) ? t.compositeRating : null)
+      : t.averages[id];
 
-  String format(double? v) => switch (this) {
-        _ when v == null => '-',
-        climb => '${(v * 100).round()}%',
-        defense || handling || driver => '${shortNumber(v)}/5',
-        _ => shortNumber(v),
-      };
+  /// The question the number comes from.
+  FormQuestion? questionOf(FormFile form) => form.question(id.split('.').first);
+
+  String format(num? v) => v == null
+      ? '-'
+      : switch (style) {
+          NumberStyle.share => '${(v * 100).round()}%',
+          NumberStyle.rating => '${shortNumber(v)}/5',
+          NumberStyle.amount => shortNumber(v),
+        };
+
+  @override
+  bool operator ==(Object other) => other is TeamMetric && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
+/// Whether [q] still asks what it asked in the 2026 form.
+bool _isOld(FormQuestion q) =>
+    oldMatchForm.question(q.key)?.label.en == q.label.en;
+
 /// 199.0 -> "199", 126.333 -> "126.3".
-String shortNumber(double v) {
+String shortNumber(num v) {
   final text = v.toStringAsFixed(1);
   return text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
 }
@@ -84,12 +164,12 @@ List<(int?, TeamStandingSummary)> rankTeams(
   List<TeamStandingSummary> standings,
   TeamMetric metric,
 ) {
-  final known = standings.where((t) => metric.of(t) != null).toList()
+  final known = standings.where((t) => metric.valueOf(t) != null).toList()
     ..sort((a, b) {
-      final byValue = metric.of(b)!.compareTo(metric.of(a)!);
+      final byValue = metric.valueOf(b)!.compareTo(metric.valueOf(a)!);
       return byValue != 0 ? byValue : a.teamNum.compareTo(b.teamNum);
     });
-  final unknown = standings.where((t) => metric.of(t) == null).toList()
+  final unknown = standings.where((t) => metric.valueOf(t) == null).toList()
     ..sort((a, b) => a.teamNum.compareTo(b.teamNum));
   return [
     for (final (i, t) in known.indexed) (i + 1, t),
@@ -127,6 +207,9 @@ Color warningOf(BuildContext context) =>
 /// stays when switching between our forms and all forms.
 class TeamListChoice {
   TeamMetric metric = TeamMetric.points;
+
+  /// The worst first (only the table on a laptop).
+  bool reversed = false;
   TbaMatch? match;
   String search = '';
 }
@@ -233,9 +316,21 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
   Widget build(BuildContext context) {
     final muted = TextStyle(color: Elysium.mutedOf(context));
     final choice = widget.choice;
-    final metric = choice.metric;
+    final metrics = TeamMetric.of(
+      widget.standings.firstOrNull?.form ??
+          FormLibrary.instance.dataForm(widget.competition.id),
+    );
+    // Another game may not have the number that was chosen before.
+    if (!metrics.contains(choice.metric)) {
+      choice.metric = metrics.firstOrNull ?? TeamMetric.points;
+    }
+    final metric = metrics.firstWhere(
+      (m) => m == choice.metric,
+      orElse: () => TeamMetric.points,
+    );
     final ranked = rankTeams(widget.standings, metric);
-    final peak = ranked.fold<double>(0, (m, r) => max(m, metric.of(r.$2) ?? 0));
+    final peak =
+        ranked.fold<double>(0, (m, r) => max(m, metric.valueOf(r.$2) ?? 0));
     final anyClimb =
         widget.standings.any((t) => t.climbRate > 0 || t.autoClimbRate > 0);
 
@@ -290,6 +385,98 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
       ];
     }
 
+    return LayoutBuilder(builder: (context, constraints) {
+      final table = match == null && constraints.maxWidth >= tableWidth;
+      return _list(context, ranked, metrics, metric, rows, anyClimb,
+          table: table);
+    });
+  }
+
+  /// The table of a laptop: every number at once.
+  Widget _table(List<(int?, TeamStandingSummary)> ranked,
+      List<TeamMetric> metrics, TeamMetric metric) {
+    final choice = widget.choice;
+    final query = choice.search.trim().toLowerCase();
+    var rows = [
+      for (final r in ranked)
+        if (query.isEmpty ||
+            '${r.$2.teamNum}'.contains(query) ||
+            r.$2.teamName.toLowerCase().contains(query))
+          r,
+    ];
+    if (choice.reversed) {
+      rows = sortRows(rows, (r) => metric.valueOf(r.$2), highFirst: false);
+    }
+    return SortTable<(int?, TeamStandingSummary)>(
+      sortedBy: metrics.indexOf(metric) + 2,
+      highFirst: !choice.reversed,
+      onSort: (i) {
+        if (i < 2) return;
+        setState(() {
+          final next = metrics[i - 2];
+          choice.reversed = next == choice.metric && !choice.reversed;
+          choice.metric = next;
+        });
+      },
+      onTap: (r) => _open(r.$1, r.$2),
+      rows: rows,
+      columns: [
+        SortColumn(
+          label: 'Team',
+          width: 210,
+          value: (r) => r.$2.teamNum,
+          cell: (r) => Row(children: [
+            SizedBox(
+              width: 28,
+              child: Text(r.$1 == null ? '-' : '${r.$1}',
+                  style: TextStyle(color: Elysium.mutedOf(context))),
+            ),
+            TeamLogo(
+              team: TeamInfo(
+                  number: r.$2.teamNum,
+                  name: r.$2.teamName,
+                  logoUrl: r.$2.logoUrl),
+              size: 26,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('${r.$2.teamNum} — ${r.$2.teamName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ]),
+        ),
+        SortColumn.number(
+          label: 'Matches',
+          width: 72,
+          value: (r) => r.$2.matchesScouted,
+          text: (v) => '$v',
+        ),
+        for (final m in metrics)
+          SortColumn.number(
+            label: m.label,
+            meaning: m.meaning,
+            width: 90,
+            value: (r) => m.valueOf(r.$2),
+            text: m.format,
+          ),
+      ],
+    );
+  }
+
+  Widget _list(
+    BuildContext context,
+    List<(int?, TeamStandingSummary)> ranked,
+    List<TeamMetric> metrics,
+    TeamMetric metric,
+    List<Widget> rows,
+    bool anyClimb, {
+    required bool table,
+  }) {
+    final muted = TextStyle(color: Elysium.mutedOf(context));
+    final choice = widget.choice;
+    final match = choice.match;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
@@ -297,28 +484,29 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
         const SizedBox(height: 12),
         Row(
           children: [
-            Text('Sort by', style: muted),
-            const SizedBox(width: 10),
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 240),
-                child: DropdownButton<TeamMetric>(
-                  isExpanded: true,
-                  value: metric,
-                  onChanged: (v) {
-                    if (v != null) setState(() => choice.metric = v);
-                  },
-                  items: [
-                    for (final m in TeamMetric.values)
-                      // No robot climbs in some events: nothing to sort then.
-                      if (m != TeamMetric.climb || anyClimb || metric == m)
-                        DropdownMenuItem(value: m, child: Text(m.label)),
-                  ],
+            if (!table) Text('Sort by', style: muted),
+            if (!table) const SizedBox(width: 10),
+            if (!table)
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 240),
+                  child: DropdownButton<TeamMetric>(
+                    isExpanded: true,
+                    value: metric,
+                    onChanged: (v) {
+                      if (v != null) setState(() => choice.metric = v);
+                    },
+                    items: [
+                      for (final m in metrics)
+                        // No robot climbs in some events: nothing to sort then.
+                        if (m != TeamMetric.climb || anyClimb || metric == m)
+                          DropdownMenuItem(value: m, child: Text(m.label)),
+                    ],
+                  ),
                 ),
               ),
-            ),
             if (_matches.isNotEmpty || match != null) ...[
-              const SizedBox(width: 10),
+              if (!table) const SizedBox(width: 10),
               Flexible(
                 child: OutlinedButton(
                   onPressed: _chooseMatch,
@@ -329,8 +517,10 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
             ],
           ],
         ),
-        const SizedBox(height: 8),
-        Text(metric.meaning, style: muted),
+        if (!table) ...[
+          const SizedBox(height: 8),
+          Text(metric.meaning, style: muted),
+        ],
         if (match == null) ...[
           const SizedBox(height: 12),
           TextField(
@@ -351,7 +541,7 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
               child: const Text('Show all teams'),
             ),
           ),
-        ...rows,
+        if (table) _table(ranked, metrics, metric) else ...rows,
       ],
     );
   }
@@ -378,13 +568,17 @@ class _TeamRow extends StatelessWidget {
 
   /// Why the number is 0 or missing, so it isn't read as a bad robot.
   String? get _why {
-    final value = metric.of(team);
+    final value = metric.valueOf(team);
     if (value == null) {
-      return switch (metric) {
-        TeamMetric.defense => 'Did not play defense',
-        TeamMetric.handling => 'Nobody defended against it',
-        _ => 'Not rated in the forms',
-      };
+      final question = metric.questionOf(team.form);
+      if (question != null &&
+          !question.zero.isEmpty &&
+          team.rates[question.key] == 0) {
+        return question.zero.shown;
+      }
+      return metric.style == NumberStyle.rating
+          ? 'Not rated in the forms'
+          : 'Nobody saw it yet';
     }
     if (metric != TeamMetric.points || value > 0) return null;
     return team.defenseRate > 0
@@ -395,7 +589,7 @@ class _TeamRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final muted = TextStyle(color: Elysium.mutedOf(context), fontSize: 13);
-    final value = metric.of(team);
+    final value = metric.valueOf(team);
     final why = _why;
     return InkWell(
       onTap: onTap,
@@ -569,24 +763,21 @@ class TeamNumbersPage extends StatelessWidget {
     final t = team;
     final n = t.matchesScouted;
     final muted = TextStyle(color: Elysium.mutedOf(context));
-    final peak = t.matches.fold<double>(0, (m, x) => max(m, x.points));
-    final defended = t.matches.where((m) => m.playedDefense).length;
-    final faced = t.matches.where((m) => m.facedDefense).length;
-    final climbed = t.matches.where((m) => m.climbLevel.isNotEmpty).length;
-    final autoClimbed = t.matches.where((m) => m.autoClimbed).length;
-    final from = [
-      for (final e in t.collectRates.entries)
-        if (e.value > 0) _t(e.key),
-    ];
+    final peak = t.matches.fold<double>(0, (m, x) => max(m, x.points ?? 0));
 
     // "2 of 3 matches", with the rating when there is one.
-    String times(int count, [double rating = 0]) => count == 0
-        ? _t('No')
-        : [
-            _t('{count} of {n} matches', {'count': count, 'n': n}),
-            if (rating > 0)
-              _t('rating {rating}/5', {'rating': shortNumber(rating)}),
-          ].join(' • ');
+    String times(FormQuestion q, {double? rating, String answer = ''}) {
+      final seen = t.matches.where((m) => m.done.containsKey(q.key)).length;
+      final count = t.matches.where((m) => m.did(q.key)).length;
+      if (seen == 0) return _t('Nobody saw it yet');
+      if (count == 0) return _t('No');
+      return [
+        _t('{count} of {n} matches', {'count': count, 'n': seen}),
+        if (rating != null)
+          _t('rating {rating}/5', {'rating': shortNumber(rating)}),
+        if (answer.isNotEmpty) q.option(answer)?.shown ?? _t(answer),
+      ].join(' • ');
+    }
 
     Widget line(String label, String value) => Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -624,26 +815,13 @@ class TeamNumbersPage extends StatelessWidget {
                 style: muted),
           const SizedBox(height: 8),
           line('Points per match (our estimate)',
-              shortNumber(t.compositeRating)),
-          line('Auto fuel', shortNumber(t.avgAutoFuel)),
-          line('Teleop fuel', shortNumber(t.avgTeleopFuel)),
-          line('Delivered', shortNumber(t.avgDelivered)),
-          line('Auto climb', times(autoClimbed)),
-          line(
-            'Endgame climb',
-            climbed == 0
-                ? _t('No')
-                : '${times(climbed)} • ${t.commonClimbLevel}',
-          ),
-          line('Played defense', times(defended, t.avgDefense)),
-          line('Faced defense', times(faced, t.avgHandling)),
-          line(
-            'Driver',
-            t.avgDriver > 0
-                ? '${shortNumber(t.avgDriver)}/5'
-                : _t('Not rated in the forms'),
-          ),
-          if (from.isNotEmpty) line('Collects from', from.join(', ')),
+              t.pointsRange == null ? '-' : shortNumber(t.compositeRating)),
+          for (final q in t.form.questions)
+            if (q.kind == QuestionKind.robot)
+              ..._starts(context, q)
+            else
+              for (final (label, value) in _answers(q, times))
+                line(label, value),
           const SizedBox(height: 24),
           const SectionTitle('Every scouted match',
               subtitle:
@@ -653,6 +831,103 @@ class TeamNumbersPage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Where the robot started (V3, FTC).
+  List<Widget> _starts(BuildContext context, FormQuestion q) {
+    final spots = [
+      for (final m in team.matches)
+        if (RobotSpot.parse(m.picked[q.key] ?? '') case final spot?) spot,
+    ];
+    if (spots.isEmpty) return const [];
+    return [
+      const SizedBox(height: 12),
+      Text(q.title),
+      const SizedBox(height: 8),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: RobotSpotsView(question: q, spots: spots),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        'All matches, shown on the red side.',
+        style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13),
+      ),
+      const SizedBox(height: 4),
+    ];
+  }
+
+  /// The names the 2026 questions have on this page.
+  static const _names = {
+    'autoClimb': 'Auto climb',
+    'climb': 'Endgame climb',
+    'defense': 'Played defense',
+    'handling': 'Faced defense',
+    'driver': 'Driver',
+    'collect': 'Collects from',
+  };
+
+  /// The same question can be asked in Autonomous and in Teleop.
+  String _titleOf(FormQuestion q) => team.form.questions
+          .any((o) => o.key != q.key && o.title == q.title)
+      ? '${q.title} (${_t(q.period == autoPeriod ? 'Autonomous' : 'Teleop')})'
+      : q.title;
+
+  /// What the page says about one question: a name and a value.
+  List<(String, String)> _answers(
+    FormQuestion q,
+    String Function(FormQuestion q, {double? rating, String answer}) times,
+  ) {
+    final name = _isOld(q) ? _names[q.key] ?? q.title : _titleOf(q);
+    switch (q.kind) {
+      case QuestionKind.counter:
+      case QuestionKind.number:
+        return [
+          for (final m in TeamMetric.of(team.form))
+            if (m != TeamMetric.points && m.id.split('.').first == q.key)
+              (m.label, m.format(m.valueOf(team))),
+        ];
+      case QuestionKind.yesNo:
+        return [(name, times(q))];
+      case QuestionKind.rating:
+        final rating = team.averages[q.key];
+        return [
+          (
+            name,
+            !q.zero.isEmpty
+                ? times(q, rating: rating)
+                : rating == null
+                    ? _t('Not rated in the forms')
+                    : '${shortNumber(rating)}/5',
+          ),
+        ];
+      case QuestionKind.choice when q.options.any((o) => o.none):
+        return [(name, times(q, answer: team.common[q.key] ?? ''))];
+      case QuestionKind.choice:
+      case QuestionKind.field:
+        final answer = team.common[q.key] ?? '';
+        if (answer.isEmpty) return const [];
+        final seen =
+            team.matches.where((m) => m.picked[q.key]!.isNotEmpty).length;
+        final same =
+            team.matches.where((m) => m.picked[q.key] == answer).length;
+        return [
+          (
+            name,
+            '${q.option(answer)?.shown ?? _t(answer)} • '
+                '${_t('{count} of {n} matches', {'count': same, 'n': seen})}',
+          ),
+        ];
+      case QuestionKind.multi:
+        final seen = [
+          for (final e in (team.shares[q.key] ?? const {}).entries)
+            if (e.value > 0) q.option(e.key)?.shown ?? _t(e.key),
+        ];
+        return seen.isEmpty ? const [] : [(name, seen.join(', '))];
+      case QuestionKind.robot: // the picture above
+      case QuestionKind.text:
+        return const [];
+    }
   }
 
   /// The form of the match; with several scouts, first choose whose.
@@ -677,14 +952,55 @@ class TeamNumbersPage extends StatelessWidget {
     await openSubmittedForm(context, match: own ?? form, canEdit: own != null);
   }
 
+  /// The short line under a match: what was counted and what it did.
+  List<String> _matchDetails(TeamMatchNumbers m, FormQuestion q) {
+    final old = _isOld(q);
+    final picked = m.picked[q.key] ?? '';
+    return switch (q.kind) {
+      QuestionKind.counter when q.split && q.topic == QuestionTopic.scoring => [
+          for (final (period, name) in [
+            (autoPeriod, 'Autonomous'),
+            (teleopPeriod, 'Teleop'),
+          ])
+            if (m.values['${q.key}.$period'] case final v?)
+              '${_t(name)} ${shortNumber(v)}',
+        ],
+      // Only what gave points: a form can count a lot more than fits here.
+      QuestionKind.counter when q.split => [
+          if (q.scores || q.outOf.isNotEmpty || q.extra)
+            if ((m.values['${q.key}.$autoPeriod'] ?? 0) +
+                    (m.values['${q.key}.$teleopPeriod'] ?? 0)
+                case final v when v > 0)
+              '${q.title} ${shortNumber(v)}',
+        ],
+      QuestionKind.counter || QuestionKind.number => [
+          if (m.values[q.key] case final v? when v > 0)
+            '${old ? _t('Delivered') : q.title} ${shortNumber(v)}',
+        ],
+      QuestionKind.yesNo => [
+          if (m.did(q.key) && (q.scores || q.data))
+            old && q.key == 'autoClimb'
+                ? _t('Auto climb')
+                : q.title.endsWith('?')
+                    ? '${q.title} ${_t('Yes')}'
+                    : q.title,
+        ],
+      QuestionKind.choice
+          when picked != 'No' && m.did(q.key) && (q.scores || q.data) =>
+        [
+          '${old ? _t('Climb') : q.title} '
+              '${q.option(picked)?.shown ?? _t(picked)}',
+        ],
+      QuestionKind.rating
+          when q.topic == QuestionTopic.defense && m.did(q.key) =>
+        [_t('Played defense')],
+      _ => const [],
+    };
+  }
+
   Widget _matchRow(BuildContext context, TeamMatchNumbers m, double peak) {
     final details = [
-      '${_t('Autonomous')} ${shortNumber(m.autoFuel)}',
-      '${_t('Teleop')} ${shortNumber(m.teleopFuel)}',
-      if (m.delivered > 0) '${_t('Delivered')} ${shortNumber(m.delivered)}',
-      if (m.autoClimbed) _t('Auto climb'),
-      if (m.climbLevel.isNotEmpty) '${_t('Climb')} ${m.climbLevel}',
-      if (m.playedDefense) _t('Played defense'),
+      for (final q in team.form.questions) ..._matchDetails(m, q),
       if (m.forms > 1) _t('{n} scouts', {'n': m.forms}),
     ];
     return InkWell(
@@ -705,14 +1021,14 @@ class TeamNumbersPage extends StatelessWidget {
                     child: Text(fullMatchTitle(m.level, m.set, m.number),
                         style: const TextStyle(fontWeight: FontWeight.w600)),
                   ),
-                  Text(shortNumber(m.points),
+                  Text(m.points == null ? '-' : shortNumber(m.points!),
                       style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                           fontFeatures: [FontFeature.tabularFigures()])),
                 ]),
                 const SizedBox(height: 5),
-                ShareBar(share: peak <= 0 ? 0 : m.points / peak),
+                ShareBar(share: peak <= 0 ? 0 : (m.points ?? 0) / peak),
                 const SizedBox(height: 4),
                 Text(details.join(' • '),
                     style: TextStyle(
@@ -745,7 +1061,7 @@ class _FormSheet extends StatelessWidget {
             for (final e in match.entries)
               ListTile(
                 onTap: () => Navigator.of(context).pop(e),
-                title: Text(e.scouterName),
+                title: FilledByLine(e.scouterName),
                 // The direction marks keep the date readable in Hebrew.
                 subtitle: e.createdAt.isEmpty
                     ? null

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as m show Text;
 
 import '../models/team_model.dart';
 import '../models/user_model.dart';
@@ -6,70 +7,94 @@ import '../services/auth_service.dart';
 import '../services/competition_actions.dart';
 import '../services/current_event.dart';
 import '../services/locale_service.dart';
+import '../services/team_rpc.dart';
 import '../theme/elysium_theme.dart';
+import 'auto_direction_text_field.dart' show textDirectionOf;
 import 'localized_text.dart';
+import 'shrink_text.dart';
 
-/// The bar under the top bar: the event everything is about. Tap to change.
-class EventBar extends StatelessWidget {
-  const EventBar({super.key});
+/// The name of the app in the top bar. FTC: the Elysium and BTJ logos.
+class AppName extends StatelessWidget {
+  const AppName({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ListenableBuilder(
-      listenable: CurrentEvent.instance,
-      builder: (context, _) {
-        final events = CurrentEvent.instance;
-        final competition = events.competition;
-        return Material(
-          color: theme.colorScheme.surface,
-          child: InkWell(
-            onTap: () => showEventPicker(context),
-            child: Container(
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: theme.dividerColor)),
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: isFtcAccount
+            ? const FtcLogo(size: 26, onDark: true)
+            : const m.Text(
+                'Elysium 1937',
+                style: TextStyle(
+                    fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w700),
               ),
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 10, 12),
-              child: Row(
+      );
+}
+
+/// The name of the app and under it the event everything is about, in the
+/// blue bar (V2.3: one header instead of two). Tap to change the event.
+class EventTitle extends StatelessWidget {
+  /// The height of the blue bar with it.
+  static const height = 66.0;
+
+  const EventTitle({super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: CurrentEvent.instance,
+        builder: (context, _) {
+          final events = CurrentEvent.instance;
+          return InkWell(
+            onTap: () => showEventPicker(context),
+            child: SizedBox(
+              height: height,
+              width: double.infinity,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      competition?.name ?? 'Choose your event',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14.5,
-                        color: competition == null
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.onSurface,
-                      ),
+                  const AppName(),
+                  ShrinkText(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            events.competition?.name ?? 'Choose your event',
+                            // An English name is cut at its end in Hebrew too.
+                            textDirection:
+                                textDirectionOf(events.competition?.name ?? ''),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              height: 21 / 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        if (events.loading)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 6),
+                            child: SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
+                            ),
+                          )
+                        else
+                          const Icon(Icons.arrow_drop_down_rounded,
+                              size: 21, color: Colors.white),
+                      ],
                     ),
                   ),
-                  if (events.loading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 8),
-                      child: SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                  Text(
-                    'Change',
-                    style: TextStyle(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13.5,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
                 ],
               ),
             ),
-          ),
-        );
-      },
-    );
-  }
+          );
+        },
+      );
 }
 
 /// Shown by a tab that needs an event while none is chosen.
@@ -219,7 +244,7 @@ class _EventPicker extends StatelessWidget {
                                 .text('Teams not published yet')
                             : '${competition.teams.length} '
                                 '${LocaleService.instance.text('teams')}'
-                                '${CompetitionRepository.isCustom(competition.id) ? ' · ${LocaleService.instance.text('Made in the app')}' : ''}',
+                                '${CompetitionRepository.isCustom(competition.id) ? ' · ${LocaleService.instance.text('Practice')}' : ''}',
                       ),
                       trailing: isLeader &&
                               user != null &&
@@ -275,10 +300,10 @@ class _EventPicker extends StatelessWidget {
               TextButton.icon(
                 onPressed: () {
                   Navigator.of(context).pop();
-                  CompetitionActions.create(outerContext);
+                  CompetitionActions.addPractice(outerContext);
                 },
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('Create competition'),
+                label: const Text('Add practice competition'),
               ),
             ],
           ],

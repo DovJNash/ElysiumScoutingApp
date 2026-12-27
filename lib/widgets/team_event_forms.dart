@@ -14,6 +14,7 @@ import '../services/locale_service.dart';
 import '../services/pit_scouting_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart' show FilledByBanner;
+import 'filled_by.dart';
 import 'form_viewer.dart';
 import 'localized_text.dart';
 
@@ -109,41 +110,36 @@ class _TeamEventFormsState extends State<TeamEventForms> {
         if (e.competition == widget.eventId && e.teamNum == widget.team) e,
     ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
-    Widget row(String title, String details, VoidCallback onTap) => InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      if (details.isNotEmpty)
-                        material.Text(
-                          details,
-                          style: TextStyle(color: muted, fontSize: 13),
-                        ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.chevron_right_rounded, color: muted),
-              ],
-            ),
-          ),
-        );
-
-    // The direction marks keep the date readable in Hebrew.
-    String details(String createdAt, [String scouter = '']) {
+    const strong = TextStyle(fontWeight: FontWeight.w600);
+    final small = TextStyle(color: muted, fontSize: 13);
+    // Who filled the form in is the first line when there is no match.
+    Widget row(
+        String title, String name, String createdAt, VoidCallback onTap) {
       final time = FilledByBanner.formatTime(createdAt);
-      return [
-        if (scouter.isNotEmpty) scouter,
-        if (time.isNotEmpty) '\u2066$time\u2069',
-      ].join(' · ');
+      return InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (title.isNotEmpty) Text(title, style: strong),
+                    if (name.isNotEmpty || title.isEmpty)
+                      FilledByLine(name, style: title.isEmpty ? strong : small),
+                    // The direction marks keep the date readable in Hebrew.
+                    if (time.isNotEmpty)
+                      material.Text('\u2066$time\u2069', style: small),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: muted),
+            ],
+          ),
+        ),
+      );
     }
 
     List<Widget> group(String title, List<Widget> rows) => rows.isEmpty
@@ -179,7 +175,8 @@ class _TeamEventFormsState extends State<TeamEventForms> {
           for (final e in matches)
             row(
               fullMatchTitle(e.matchLevel, e.matchSet, e.matchNum),
-              details(e.createdAt, e.scouterName),
+              e.scouterName,
+              e.createdAt,
               // Forms of other teams can only be read.
               () => openSubmittedForm(
                 context,
@@ -191,16 +188,18 @@ class _TeamEventFormsState extends State<TeamEventForms> {
         ...group('Super Scouting', [
           for (final e in reports)
             row(
+              e.v5?.matchTitle ?? '',
               e.scouterName,
-              details(e.createdAt),
+              e.createdAt,
               () => openSubmittedForm(context, superEntry: e),
             ),
         ]),
         ...group('Pit Scouting', [
           for (final e in pits)
             row(
+              '',
               e.scouterName,
-              details(e.createdAt),
+              e.createdAt,
               () => openSubmittedForm(context, pit: e),
             ),
         ]),

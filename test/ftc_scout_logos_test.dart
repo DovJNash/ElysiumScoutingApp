@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:frc_scouting_app/services/ftc_data_service.dart';
 import 'package:frc_scouting_app/services/ftc_logo_service.dart';
 import 'package:frc_scouting_app/widgets/ftc_team_badge.dart';
+import 'package:frc_scouting_app/widgets/logo_plate.dart';
 import 'package:frc_scouting_app/widgets/network_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,14 +73,18 @@ void main() {
     await show(tester, 9662);
     expect(shown(tester), scoutLogo);
     expect(find.text('9662'), findsNothing);
-    final behind = tester.widget<ColoredBox>(find.ancestor(
-      of: find.byType(Image),
-      matching: find.descendant(
-        of: find.byType(FtcTeamBadge),
-        matching: find.byType(ColoredBox),
-      ),
-    ));
-    expect(behind.color, Colors.white, reason: 'readable in dark mode');
+    // The plate comes with the picture, which is read in the background.
+    for (var i = 0; i < 20 && find.byType(LogoPlate).evaluate().isEmpty; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(
+      find.ancestor(
+          of: find.byType(RawImage), matching: find.byType(LogoPlate)),
+      findsWidgets,
+      reason: 'readable in dark mode',
+    );
   });
 
   testWidgets('a logo the Leader uploaded comes first', (tester) async {
@@ -121,7 +126,8 @@ void main() {
       for (final row in data['teams'] as List)
         if (row['avatar'] != null) row['number'] as int,
     ];
-    expect(logos.keys.toSet(), withAddress.toSet());
+    // FIRST's own list has a few logos that FTCScout's teams do not have.
+    expect(logos.keys, containsAll(withAddress));
     expect(logos, isNotEmpty);
     for (final e in logos.entries) {
       expect(img.decodePng(e.value), isNotNull, reason: '${e.key}');

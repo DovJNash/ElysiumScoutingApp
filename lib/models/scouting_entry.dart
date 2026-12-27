@@ -1,3 +1,4 @@
+import 'filled_form.dart';
 import 'scouting_form_config.dart';
 import 'scouting_v4.dart';
 import '../services/locale_service.dart';
@@ -48,6 +49,9 @@ class ScoutingEntry {
 
   /// Scouting form V4 answers as JSON ('' for forms from older versions).
   final String v4Data;
+
+  /// V2.3: the answers and the form file they belong to.
+  final FilledForm form;
   final int durationSeconds;
   final String createdAt;
   final bool isSynced;
@@ -95,6 +99,7 @@ class ScoutingEntry {
     required this.driverSkill,
     required this.notes,
     this.v4Data = '',
+    this.form = FilledForm.none,
     required this.durationSeconds,
     required this.createdAt,
     this.isSynced = true,
@@ -164,6 +169,7 @@ class ScoutingEntry {
         driverSkill: driverSkill,
         notes: notes,
         v4Data: v4Data,
+        form: form,
         durationSeconds: durationSeconds,
         createdAt: createdAt,
         isSynced: isSynced ?? this.isSynced,
@@ -213,6 +219,7 @@ class ScoutingEntry {
         'driverSkill': driverSkill,
         'notes': notes,
         'v4Data': v4Data,
+        ...form.toMap(),
         'durationSeconds': durationSeconds,
         'createdAt': createdAt,
       };
@@ -283,6 +290,7 @@ class ScoutingEntry {
       driverSkill: i('driverSkill', 1),
       notes: (m['notes'] ?? '').toString(),
       v4Data: (m['v4Data'] ?? '').toString(),
+      form: FilledForm.fromMap(m),
       durationSeconds: i('durationSeconds', 60),
       createdAt: (m['createdAt'] ?? DateTime.now().toUtc().toIso8601String())
           .toString(),
@@ -295,7 +303,20 @@ class ScoutingEntry {
 
   bool get isV4 => v4 != null;
 
-  Map<String, String> detailRows() {
+  /// [table]: for a spreadsheet, see [FilledForm.detailRows].
+  Map<String, String> detailRows({bool table = false}) {
+    final rows = form.detailRows(table: table);
+    if (form.isNotEmpty && (rows.isNotEmpty || !robotShowed)) {
+      return {
+        'Competition': competition,
+        'Match': fullMatchTitle(matchLevel, matchSet, matchNum),
+        'Team': '$teamNum',
+        'Scouter': scouterName,
+        'Robot showed up': robotShowed ? 'Yes' : 'No',
+        ...rows,
+        'Synced': isSynced ? 'Yes' : 'Waiting for internet',
+      };
+    }
     final v4Form = v4;
     if (v4Form == null) return _legacyDetailRows();
     return {
@@ -305,6 +326,7 @@ class ScoutingEntry {
       'Scouter': scouterName,
       'Robot showed up': robotShowed ? 'Yes' : 'No',
       ...v4Form.asCombined().detailRows(LocaleService.instance.text),
+      ...rows,
       'Notes': notes,
       'Synced': isSynced ? 'Yes' : 'Waiting for internet',
     };

@@ -16,6 +16,11 @@ extension ColorAlpha on Color {
 /// text tabs, white pages, grey lines, square-ish corners, and big flat
 /// colored blocks in the forms.
 class Elysium {
+  /// The font that comes with the app. A style that replaces one of the theme
+  /// has to name it: the website cannot use the fonts of the device, and
+  /// without internet the Hebrew of another font is drawn as boxes.
+  static const String font = 'Rubik';
+
   // Brand
   static const Color primary = Color(0xFF0164CC); // logo blue
   static const Color primaryDark = Color(0xFF0A4A99);
@@ -85,7 +90,7 @@ class Elysium {
   static const double radius = 4;
 
   /// Shown in the account menu and on the welcome screen.
-  static const String version = '2.2.5';
+  static const String version = '3.0.0';
 
   static const String iconAsset = 'assets/images/elysium_icon.png';
   static const String iconWhiteAsset = 'assets/images/elysium_icon_white.png';
@@ -95,6 +100,15 @@ class Elysium {
   /// Readable text/icon color on top of [c].
   static Color onColor(Color c) =>
       c.computeLuminance() > 0.55 ? text : Colors.white;
+
+  /// The colour of the program in use: FRC's logo blue, or orange for FTC.
+  static Color get primaryNow => _ftcNow ? ftcOrange : primary;
+
+  /// The same as a text: lighter in dark mode.
+  static Color blueTextOf(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? (_ftcNow ? ftcDarkPrimary : darkPrimary)
+          : primaryNow;
 
   /// Muted text color of the current theme (FRC or FTC, light or dark).
   static Color mutedOf(BuildContext context) =>
@@ -224,7 +238,7 @@ class Elysium {
         );
     final base = ThemeData(
       useMaterial3: true,
-      fontFamily: 'Rubik',
+      fontFamily: font,
       brightness: brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
@@ -266,7 +280,7 @@ class Elysium {
         iconTheme: const IconThemeData(color: Colors.white),
         actionsIconTheme: const IconThemeData(color: Colors.white),
         titleTextStyle: const TextStyle(
-          fontFamily: 'Rubik',
+          fontFamily: font,
           fontSize: 19,
           fontWeight: FontWeight.w600,
           color: Colors.white,
@@ -301,7 +315,8 @@ class Elysium {
           foregroundColor: dark ? Colors.white : onPrimary,
           minimumSize: const Size(64, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          textStyle: const TextStyle(
+              fontFamily: font, fontWeight: FontWeight.w600, fontSize: 15),
           shape: shape,
         ),
       ),
@@ -314,7 +329,8 @@ class Elysium {
           elevation: 0,
           shadowColor: Colors.transparent,
           minimumSize: const Size(64, 48),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          textStyle: const TextStyle(
+              fontFamily: font, fontWeight: FontWeight.w600, fontSize: 15),
           shape: shape,
         ),
       ),
@@ -323,14 +339,16 @@ class Elysium {
           foregroundColor: text,
           side: BorderSide(color: border),
           minimumSize: const Size(64, 48),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          textStyle: const TextStyle(
+              fontFamily: font, fontWeight: FontWeight.w600, fontSize: 15),
           shape: shape,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: primary,
-          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+          textStyle:
+              const TextStyle(fontFamily: font, fontWeight: FontWeight.w600),
           shape: shape,
         ),
       ),
@@ -343,7 +361,8 @@ class Elysium {
           minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
           shape: WidgetStatePropertyAll(shape),
           textStyle: const WidgetStatePropertyAll(
-            TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+            TextStyle(
+                fontFamily: font, fontWeight: FontWeight.w600, fontSize: 14),
           ),
           side: WidgetStatePropertyAll(BorderSide(color: border)),
           backgroundColor: WidgetStateProperty.resolveWith(
@@ -369,7 +388,7 @@ class Elysium {
         elevation: 0,
         height: 62,
         indicatorColor: Colors.transparent,
-        overlayColor: WidgetStatePropertyAll(primary.fade(0.06)),
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
             size: 24,
@@ -391,10 +410,10 @@ class Elysium {
         indicatorColor: Colors.transparent,
         selectedIconTheme: IconThemeData(color: primary),
         unselectedIconTheme: IconThemeData(color: muted),
-        selectedLabelTextStyle:
-            TextStyle(color: primary, fontWeight: FontWeight.w700),
-        unselectedLabelTextStyle:
-            TextStyle(color: muted, fontWeight: FontWeight.w500),
+        selectedLabelTextStyle: TextStyle(
+            fontFamily: font, color: primary, fontWeight: FontWeight.w700),
+        unselectedLabelTextStyle: TextStyle(
+            fontFamily: font, color: muted, fontWeight: FontWeight.w500),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: surface,
@@ -411,7 +430,7 @@ class Elysium {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         titleTextStyle: TextStyle(
-          fontFamily: 'Rubik',
+          fontFamily: font,
           fontSize: 19,
           fontWeight: FontWeight.w700,
           color: text,
@@ -427,7 +446,8 @@ class Elysium {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: dark ? raised : text,
-        contentTextStyle: TextStyle(color: dark ? text : Colors.white),
+        contentTextStyle:
+            TextStyle(fontFamily: font, color: dark ? text : Colors.white),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       ),
@@ -462,7 +482,8 @@ class Elysium {
           color: dark ? raised : text,
           borderRadius: BorderRadius.circular(4),
         ),
-        textStyle: TextStyle(color: dark ? text : Colors.white, fontSize: 12),
+        textStyle: TextStyle(
+            fontFamily: font, color: dark ? text : Colors.white, fontSize: 12),
       ),
     );
   }

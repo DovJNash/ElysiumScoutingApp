@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
+import '../services/locale_service.dart';
 import '../services/sync_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
@@ -12,7 +13,8 @@ class SyncStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: SyncService.instance,
+      listenable:
+          Listenable.merge([SyncService.instance, LocaleService.instance]),
       builder: (context, _) {
         final sync = SyncService.instance;
         final pending = sync.pendingCount;
@@ -43,22 +45,27 @@ class SyncStatusBadge extends StatelessWidget {
           healthy = true;
         }
 
+        // On a phone only the icon and the number of waiting forms: the bar
+        // is full there. What it means shows when it is held (or tapped, when
+        // a tap has nothing else to do).
+        final small = MediaQuery.sizeOf(context).width < 480;
+
         // All good: show nothing. The badge only appears when forms are
         // waiting or something is wrong.
         if (healthy) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+        return Tooltip(
+          message: small ? LocaleService.instance.text(label) : '',
+          triggerMode: sync.isOnline ? null : TooltipTriggerMode.tap,
           child: InkWell(
-            onTap: () {
-              if (problem) {
-                _showProblem(context, sync);
-              } else if (sync.isOnline) {
-                sync.syncAll();
-              }
-            },
+            onTap: !sync.isOnline
+                ? null
+                : problem
+                    ? () => _showProblem(context, sync)
+                    : sync.syncAll,
             borderRadius: BorderRadius.circular(6),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              padding: EdgeInsets.symmetric(
+                  horizontal: small ? 6 : 12, vertical: small ? 14 : 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -73,13 +80,14 @@ class SyncStatusBadge extends StatelessWidget {
                     )
                   else
                     Icon(icon, size: 16, color: Colors.white),
-                  const SizedBox(width: 6),
-                  Text(label,
-                      style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight:
-                              healthy ? FontWeight.w400 : FontWeight.w600,
-                          color: Colors.white)),
+                  if (!small || pending > 0) SizedBox(width: small ? 3 : 6),
+                  if (!small || pending > 0)
+                    Text(small ? '$pending' : label,
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight:
+                                healthy ? FontWeight.w400 : FontWeight.w600,
+                            color: Colors.white)),
                 ],
               ),
             ),

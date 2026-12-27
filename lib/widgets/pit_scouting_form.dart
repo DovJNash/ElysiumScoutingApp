@@ -2,11 +2,15 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/form_entries.dart';
+import '../models/form_file.dart';
 import '../models/pit_scouting_entry.dart';
 import '../models/scouting_form_config.dart';
 import '../models/team_model.dart';
 import '../services/auth_service.dart';
+import '../services/form_drafts.dart';
 import '../services/form_edit_service.dart';
+import '../services/form_library.dart';
 import '../services/form_settings_service.dart';
 import '../services/locale_service.dart';
 import '../services/pit_scouting_service.dart';
@@ -14,7 +18,9 @@ import '../theme/elysium_theme.dart';
 import 'auto_direction_text_field.dart';
 import 'form_blocks.dart';
 import 'entry_detail_dialog.dart';
+import 'filled_form_page.dart';
 import 'localized_text.dart';
+import 'question_form.dart';
 import 'team_picker.dart';
 
 /// Pit Scouting form (V5) for one team: every question is a short paragraph.
@@ -105,9 +111,64 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
   bool _editing = false;
   bool get _readOnly => _reviewing && !_editing;
 
+  /// V2.3: the questions of this event's game, and the unfinished form of
+  /// this team. Fixed while the form is open. The questions below (V5) are
+  /// only for forms that were filled in before V2.3.
+  TeamForm? _formFile;
+  FormDraft? _draft;
+
+  void _openFormFile() {
+    final library = FormLibrary.instance;
+    final draft = _draft = FormDrafts.instance[FormDraft.keyOf(FormKind.pit,
+        widget.competition.id, '', 1, 0, widget.team.number, widget.visitTag)];
+    _formFile = (draft == null
+            ? null
+            : library.formOfDraft(draft.formRef, draft.extraRef)) ??
+        library.formFor(FormKind.pit, widget.competition.id);
+  }
+
+  /// Sends a V2.3 form.
+  Future<bool> _send(FormAnswers answers, int seconds) async {
+    final user = AuthService.instance.currentUser;
+    if (user == null) return false;
+    final entry = pitEntry(
+      _formFile!,
+      answers,
+      FormStamp(
+        id: const Uuid().v4(),
+        uniqueKey: PitScoutingEntry.buildUniqueKey(
+          competition: widget.competition.id,
+          teamNum: widget.team.number,
+          scouterId: user.id,
+          visit: widget.visitTag,
+        ),
+        competition: widget.competition.id,
+        scouterId: user.id,
+        scouterName: user.name,
+        team: widget.team.number,
+        seconds: seconds,
+        createdAt: DateTime.now().toUtc().toIso8601String(),
+      ),
+      visitMatch: _visitMatch,
+      malfunction: _visitMatch.isEmpty
+          ? ''
+          : answers.textOf(PitScoutingV5Config.malfunctionKey).trim(),
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    await PitScoutingService.instance.submit(entry);
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Pit scouting saved locally and synced when available'),
+      ),
+    );
+    if (mounted) widget.onSubmitted();
+    return true;
+  }
+
   @override
   void initState() {
     super.initState();
+    if (!_reviewing) _openFormFile();
     if (widget.review?.v5Fields case final answers?) {
       for (final MapEntry(:key, :value) in answers.entries) {
         final controller = _controllers[key];
@@ -277,6 +338,19 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
   @override
   Widget build(BuildContext context) {
     if (_reviewing) return _reviewView();
+    if (_formFile case final form?) {
+      return QuestionForm(
+        kind: FormKind.pit,
+        competition: widget.competition,
+        team: widget.team,
+        visit: widget.visitTag,
+        form: form,
+        first: [if (_visitMatch.isNotEmpty) malfunctionQuestion(_visitMatch)],
+        draft: _draft,
+        onLeave: widget.onBack,
+        onSubmit: _send,
+      );
+    }
     final theme = Theme.of(context);
     return Column(
       children: [
@@ -416,9 +490,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
                                 children: [
                                   _fieldWidget(field),
                                   if (_readOnly &&
-                                      (answers[field.key] ?? '')
-                                          .trim()
-                                          .isEmpty)
+                                      (answers[field.key] ?? '').trim().isEmpty)
                                     const LeftBlankLabel(),
                                 ],
                               ),
@@ -432,8 +504,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
                       child: ElevatedButton.icon(
                         onPressed: _submitting ? null : _saveEdit,
                         icon: const Icon(Icons.save_rounded),
-                        label:
-                            Text(_submitting ? 'Saving...' : 'Save changes'),
+                        label: Text(_submitting ? 'Saving...' : 'Save changes'),
                       ),
                     ),
                   const SizedBox(height: 16),
@@ -554,7 +625,8 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
                   selected: selected(option),
                   showCheckmark: false,
                   selectedColor: theme.colorScheme.primary,
-                  backgroundColor: dark ? Elysium.darkRaisedNow : Elysium.surface2,
+                  backgroundColor:
+                      dark ? Elysium.darkRaisedNow : Elysium.surface2,
                   labelStyle: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: selected(option)

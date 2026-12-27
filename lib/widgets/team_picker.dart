@@ -7,6 +7,7 @@ import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
 import 'ftc_team_badge.dart';
 import 'localized_text.dart';
+import 'logo_plate.dart';
 import 'network_avatar.dart';
 
 class TeamLogo extends StatelessWidget {
@@ -48,15 +49,15 @@ class TeamLogo extends StatelessWidget {
         style: TextStyle(
           fontSize: size * 0.28,
           fontWeight: FontWeight.w700,
-          color: Elysium.primary,
+          color: Elysium.primaryNow,
         ),
       ),
     );
 
     Widget content;
     if (team.number == 1937) {
-      content = Padding(
-        padding: EdgeInsets.all(size * 0.1),
+      content = LogoPlate(
+        padding: size * 0.1,
         child: Image.asset(
           Elysium.iconAsset,
           fit: BoxFit.contain,
@@ -71,7 +72,8 @@ class TeamLogo extends StatelessWidget {
       // from The Blue Alliance.
       content = Image.asset(
         'assets/offline/avatars/${team.number}.png',
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
+        frameBuilder: LogoPlate.frame,
         errorBuilder: (_, __, ___) =>
             NetworkAvatar(urls: _urls, fallback: fallback),
       );

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart' hide Text;
 
+import '../models/form_file.dart';
 import '../models/team_model.dart';
 import '../services/app_navigation.dart';
+import '../services/form_drafts.dart';
+import '../services/locale_service.dart';
+import '../services/team_rpc.dart';
 import '../services/pit_map_service.dart';
 import '../services/pit_scouting_service.dart';
 import '../screens/scouter_home_screen.dart';
@@ -13,6 +17,7 @@ import 'localized_text.dart';
 import 'form_blocks.dart';
 import 'pit_map_view.dart';
 import 'pit_scouting_form.dart';
+import 'question_form.dart';
 import 'super_scouting_page.dart';
 import 'team_picker.dart';
 
@@ -31,6 +36,10 @@ class ScoutHub extends StatefulWidget {
     this.initial = ScoutKind.match,
   });
 
+  /// The form type another screen wants to open (V2.3).
+  static final ValueNotifier<ScoutKind?> request =
+      ValueNotifier<ScoutKind?>(null);
+
   @override
   State<ScoutHub> createState() => _ScoutHubState();
 }
@@ -44,13 +53,30 @@ class _ScoutHubState extends State<ScoutHub> {
     super.initState();
     FormFocus.instance.addListener(_refresh);
     AppNavigation.scoutRequest.addListener(_onScoutRequest);
+    ScoutHub.request.addListener(_onKindRequest);
     _onScoutRequest();
+    // This section may open for the first time because of the request.
+    if (ScoutHub.request.value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onKindRequest());
+    }
+  }
+
+  void _onKindRequest() {
+    final kind = ScoutHub.request.value;
+    if (kind == null || !mounted) return;
+    ScoutHub.request.value = null;
+    if (!widget.kinds.contains(kind) || kind == _kind) return;
+    setState(() {
+      _kind = kind;
+      _visited.add(kind);
+    });
   }
 
   @override
   void dispose() {
     FormFocus.instance.removeListener(_refresh);
     AppNavigation.scoutRequest.removeListener(_onScoutRequest);
+    ScoutHub.request.removeListener(_onKindRequest);
     super.dispose();
   }
 
@@ -79,15 +105,21 @@ class _ScoutHubState extends State<ScoutHub> {
 
   Widget _page(ScoutKind kind) => WithCurrentEvent(
         prompt: 'Choose the competition you are scouting.',
-        builder: (context, competition) => switch (kind) {
-          ScoutKind.match => ScouterHomeScreen(
-              embedded: true,
-              competition: competition,
-            ),
-          ScoutKind.superScouting =>
-            SuperScoutingPage(competition: competition),
-          ScoutKind.pit => PitScoutingTab(competition: competition),
-        },
+        builder: (context, competition) => competition.notStarted()
+            ? EventNotStarted(competition: competition)
+            : switch (kind) {
+                ScoutKind.match => ScouterHomeScreen(
+                    embedded: true,
+                    competition: competition,
+                  ),
+                ScoutKind.superScouting when isFtcAccount =>
+                  const FormComingSoon(FormKind.superScouting),
+                ScoutKind.pit when isFtcAccount =>
+                  const FormComingSoon(FormKind.pit),
+                ScoutKind.superScouting =>
+                  SuperScoutingPage(competition: competition),
+                ScoutKind.pit => PitScoutingTab(competition: competition),
+              },
       );
 
   @override
@@ -124,6 +156,45 @@ class _ScoutHubState extends State<ScoutHub> {
   }
 }
 
+/// FTC's Super Scouting and Pit Scouting: they have their place, and their
+/// questions come later (V3).
+class FormComingSoon extends StatelessWidget {
+  final FormKind kind;
+  const FormComingSoon(this.kind, {super.key});
+
+  @override
+  Widget build(BuildContext context) => EmptyState(
+        icon: Icons.assignment_outlined,
+        title: 'Coming soon',
+        message: kind == FormKind.pit
+            ? 'The questions of Pit Scouting will be added here.'
+            : 'The questions of Super Scouting will be added here.',
+      );
+}
+
+/// Instead of a form, for an event that is still ahead (V3).
+class EventNotStarted extends StatelessWidget {
+  final CompetitionInfo competition;
+  const EventNotStarted({super.key, required this.competition});
+
+  @override
+  Widget build(BuildContext context) {
+    final start = DateTime.parse(competition.startDate);
+    return EmptyState(
+      icon: Icons.event_rounded,
+      title: 'This event has not started yet',
+      message: LocaleService.instance
+          .text('You can scout here from {date}.')
+          .replaceAll('{date}',
+              '\u2066${start.day}.${start.month}.${start.year}\u2069'),
+      action: OutlinedButton(
+        onPressed: () => showEventPicker(context),
+        child: const Text('Choose another event'),
+      ),
+    );
+  }
+}
+
 /// Pit scouting: choose a team of the event (on the Nexus pit map when the
 /// event has one, V1.5, or from the list), then fill in its pit form.
 class PitScoutingTab extends StatefulWidget {
@@ -136,6 +207,9 @@ class PitScoutingTab extends StatefulWidget {
 
 class _PitScoutingTabState extends State<PitScoutingTab> {
   TeamInfo? _team;
+
+  /// The unfinished form of a pit visit after a match (V1.5).
+  FormDraft? _visit;
   PitMap? _map;
   bool _showList = false;
 
@@ -170,18 +244,34 @@ class _PitScoutingTabState extends State<PitScoutingTab> {
     return TeamInfo.unlisted(number);
   }
 
+  void _open(TeamInfo team) => setState(() {
+        _team = team;
+        _visit = null;
+      });
+
   Widget _picker() {
     final list = TeamPicker(
       competition: widget.competition,
-      accent: Elysium.primary,
+      accent: Elysium.primaryNow,
       onBack: null,
-      onSelected: (picked) => setState(() => _team = picked),
+      onSelected: _open,
+    );
+    final unfinished = UnfinishedForms(
+      kind: FormKind.pit,
+      competition: widget.competition,
+      onContinue: (draft) => setState(() {
+        _team = _teamInfo(draft.team);
+        _visit = draft.visit.isEmpty ? null : draft;
+      }),
     );
     final map = _map;
     // A map without teams in its pits cannot be used to pick one.
-    if (map == null || !map.hasTeams) return list;
+    if (map == null || !map.hasTeams) {
+      return Column(children: [unfinished, Expanded(child: list)]);
+    }
     return Column(
       children: [
+        unfinished,
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
           child: SizedBox(
@@ -230,8 +320,7 @@ class _PitScoutingTabState extends State<PitScoutingTab> {
                             child: PitMapView(
                               map: map,
                               done: done,
-                              onTeam: (number) =>
-                                  setState(() => _team = _teamInfo(number)),
+                              onTeam: (number) => _open(_teamInfo(number)),
                             ),
                           ),
                         ),
@@ -244,14 +333,16 @@ class _PitScoutingTabState extends State<PitScoutingTab> {
     );
   }
 
-  /// Back to the team list, after asking.
+  /// Back to the team list, after asking (V2.3 keeps an unfinished form, so
+  /// nothing is lost).
   Future<void> _leaveForm() async {
-    final leave = await confirmDialog(
-      context,
-      title: 'Leave this form?',
-      message: 'The answers you entered for this team will be lost.',
-      confirmLabel: 'Leave',
-    );
+    final leave = keepsDrafts(FormKind.pit, widget.competition.id) ||
+        await confirmDialog(
+          context,
+          title: 'Leave this form?',
+          message: 'The answers you entered for this team will be lost.',
+          confirmLabel: 'Leave',
+        );
     if (leave && mounted) setState(() => _team = null);
   }
 
@@ -264,9 +355,12 @@ class _PitScoutingTabState extends State<PitScoutingTab> {
       onBack: _leaveForm,
       child: FormFocusMarker(
         child: PitScoutingForm(
-          key: ValueKey('${widget.competition.id}_${team.number}'),
+          key: ValueKey(
+              '${widget.competition.id}_${team.number}_${_visit?.visit}'),
           competition: widget.competition,
           team: team,
+          visitMatch: _visit?.visitTitle,
+          visitTag: _visit?.visit ?? '',
           onBack: _leaveForm,
           onSubmitted: () => setState(() => _team = null),
         ),

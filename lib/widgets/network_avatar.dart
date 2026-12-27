@@ -2,8 +2,10 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'logo_plate.dart';
+
 /// A team logo from the internet: the first of [urls] that loads, else
-/// [fallback].
+/// [fallback]. The logo stands on a white plate, the fallback does not.
 class NetworkAvatar extends StatefulWidget {
   final List<String> urls;
   final Widget fallback;
@@ -38,7 +40,10 @@ class _NetworkAvatarState extends State<NetworkAvatar> {
       return Image.network(
         widget.urls[_i],
         key: ValueKey(widget.urls[_i]),
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
+        frameBuilder: (context, child, frame, sync) => frame == null
+            ? widget.fallback
+            : LogoPlate.frame(context, child, frame, sync),
         webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
         errorBuilder: (_, __, ___) {
           _next();
@@ -49,7 +54,7 @@ class _NetworkAvatarState extends State<NetworkAvatar> {
     return CachedNetworkImage(
       imageUrl: widget.urls[_i],
       imageBuilder: (context, provider) =>
-          Image(image: provider, fit: BoxFit.cover),
+          LogoPlate(child: Image(image: provider, fit: BoxFit.contain)),
       errorWidget: (_, __, ___) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) setState(() => _i++);

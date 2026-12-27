@@ -15,7 +15,6 @@ import '../models/team_model.dart';
 import '../widgets/ftc_team_badge.dart';
 import '../widgets/team_picker.dart';
 import '../widgets/team_request_page.dart';
-import '../widgets/what_is_shared_page.dart';
 import '../widgets/localized_text.dart';
 
 enum _AuthView {
@@ -66,7 +65,33 @@ class _AuthScreenState extends State<AuthScreen> {
     AuthService.instance.biometricAccountName().then((name) {
       if (mounted) setState(() => _biometricName = name);
     });
+    AuthService.instance.googleMessage.addListener(_openFailedSignUp);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openFailedSignUp());
   }
+
+  /// A sign-up with Google failed: back to its form. On the website the app
+  /// started again in between; elsewhere the form is still open.
+  void _openFailedSignUp() {
+    if (!mounted) return;
+    final form = AuthService.instance.takeFailedGoogleSignUp();
+    if (form == null || _view == _AuthView.signUpForm) return;
+    ProgramTheme.instance.signUpProgram = form.program;
+    setState(() {
+      _program = form.program;
+      _role = form.role;
+      _name.text = form.name;
+      _selectedTeam = TbaTeam(
+        number: form.teamNumber,
+        name: form.teamName,
+        logoUrl: _ftc ? '' : _avatarUrl(form.teamNumber),
+      );
+      _error = null;
+      _view = _AuthView.signUpForm;
+    });
+  }
+
+  static String _avatarUrl(int team) =>
+      'https://www.thebluealliance.com/avatar/2027/frc$team.png';
 
   Future<void> _biometricLogin() async {
     setState(() {
@@ -84,10 +109,24 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Future<void> _google() async {
+  Future<void> _google({bool signUp = false}) async {
     setState(() => _error = null);
     try {
-      await AuthService.instance.loginWithGoogle();
+      final auth = AuthService.instance;
+      if (signUp) {
+        await auth.signUpWithGoogle(
+          GoogleSignUp(
+            program: _program,
+            role: _role,
+            name: _name.text,
+            teamNumber: _selectedTeam!.number,
+            teamName: _selectedTeam!.name,
+          ),
+          _code.text,
+        );
+      } else {
+        await auth.loginWithGoogle();
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
@@ -97,6 +136,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   void dispose() {
+    AuthService.instance.googleMessage.removeListener(_openFailedSignUp);
     _name.dispose();
     _password.dispose();
     _code.dispose();
@@ -142,6 +182,7 @@ class _AuthScreenState extends State<AuthScreen> {
         v == _AuthView.programSelect) {
       ProgramTheme.instance.signUpProgram = Program.frc;
     }
+    AuthService.instance.googleMessage.value = null;
     setState(() {
       _error = null;
       _view = v;
@@ -271,7 +312,7 @@ class _AuthScreenState extends State<AuthScreen> {
         _selectedTeam = TbaTeam(
           number: number,
           name: name,
-          logoUrl: 'https://www.thebluealliance.com/avatar/2027/frc$number.png',
+          logoUrl: _avatarUrl(number),
         );
         _error = null;
         _view = _AuthView.roleSelect;
@@ -349,8 +390,6 @@ class _AuthScreenState extends State<AuthScreen> {
         fit: StackFit.expand,
         children: [...previous, if (current != null) current],
       );
-
-  bool get _dark => Theme.of(context).brightness == Brightness.dark;
 
   /// Theme toggle + language switch.
   Widget _headerActions({bool onBar = false}) {
@@ -453,6 +492,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      _googleMessage(const EdgeInsets.only(bottom: 14)),
                       SizedBox(
                         height: 52,
                         child: ElevatedButton(
@@ -519,7 +559,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: ftc
-                        ? const FtcLogo(size: 28, onDark: true, named: true)
+                        ? const FtcLogo(size: 28, onDark: true)
                         : const ElysiumLogo(size: 30, onDark: true),
                   ),
                 ),
@@ -628,8 +668,7 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 20),
         option(Program.frc, 'FRC', const ElysiumLogo(size: 30, wordmark: false),
             Elysium.primary),
-        option(Program.ftc, 'FTC', const FtcLogo(size: 30, named: true),
-            Elysium.ftcOrange),
+        option(Program.ftc, 'FTC', const FtcLogo(size: 30), Elysium.ftcOrange),
         Text(
           "Your account stays in the program you choose. You can't change "
           'it later.',
@@ -901,12 +940,12 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 20),
         card(UserRole.scouter, 'You fill in a form for each match you watch.',
             Icons.edit_note_rounded),
-        // FTC has Scouters and Leaders only (V2.0).
-        if (!_ftc)
-          card(
-              UserRole.strategy,
-              'Super scouting, team data and alliance picks.',
-              Icons.insights_rounded),
+        card(
+            UserRole.strategy,
+            _ftc
+                ? 'Match plans, team data and alliance picks.'
+                : 'Super scouting, team data and alliance picks.',
+            Icons.insights_rounded),
         card(
             UserRole.leader,
             _ftc
@@ -919,38 +958,42 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
         if (!_ftc) ...[
           const SizedBox(height: 8),
-          ..._networkLinks(),
+          _teamRequestLink(),
         ],
       ],
     );
   }
 
-  /// FRC (V2.2.1 beta): add a team that is not on the app yet, and what
-  /// the shared network shares.
-  List<Widget> _networkLinks({bool askOnly = false}) => [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => TeamRequestPage(
-                teamNumber: _selectedTeam?.number,
-                teamName: _selectedTeam?.name,
-              ),
-            )),
-            child: const Text('Team not on the app yet? Ask to add it'),
-          ),
-        ),
-        if (!askOnly)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => const WhatIsSharedPage(),
-              )),
-              child: const Text('What is shared'),
+  /// FRC (V2.2.1 beta): add a team that is not on the app yet.
+  Widget _teamRequestLink() => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => TeamRequestPage(
+              teamNumber: _selectedTeam?.number,
+              teamName: _selectedTeam?.name,
             ),
-          ),
-      ];
+          )),
+          child: const Text('Team not on the app yet? Ask to add it'),
+        ),
+      );
+
+  /// How the last Google step ended (nothing when it went well).
+  Widget _googleMessage(EdgeInsets padding) => ValueListenableBuilder<String?>(
+        valueListenable: AuthService.instance.googleMessage,
+        builder: (context, message, _) => message == null
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: padding,
+                child: Text(
+                  message,
+                  style: const TextStyle(
+                    color: Elysium.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+      );
 
   /// The sign-up failed because the team has no codes on the app yet.
   bool get _teamNotSetUp {
@@ -966,8 +1009,8 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _credentials(bool isSignUp) {
     // Every role needs its team's code (Scouters too, since V1.2).
     final needsCode = isSignUp;
-    final quickSignIn = !isSignUp &&
-        (_biometricName != null || AuthService.googleSignInAvailable);
+    final google = AuthService.googleSignInAvailable;
+    final quickSignIn = google || (!isSignUp && _biometricName != null);
     final muted = _mutedColor(context);
     return SingleChildScrollView(
       key: ValueKey(isSignUp ? 'signup' : 'login'),
@@ -987,7 +1030,9 @@ class _AuthScreenState extends State<AuthScreen> {
             _RoleBadge(role: _role, onChange: () => _go(_AuthView.roleSelect)),
             if (_selectedTeam != null) ...[
               const SizedBox(height: 8),
-              _teamSummary(onChange: _openRegistration),
+              _teamSummary(
+                onChange: _ftc ? _openFtcRegistration : _openRegistration,
+              ),
             ],
           ],
           const SizedBox(height: 22),
@@ -1045,8 +1090,7 @@ class _AuthScreenState extends State<AuthScreen> {
           if (_error != null) ...[
             const SizedBox(height: 14),
             _errorBox(_error!),
-            if (isSignUp && !_ftc && _teamNotSetUp)
-              ..._networkLinks(askOnly: true),
+            if (isSignUp && !_ftc && _teamNotSetUp) _teamRequestLink(),
           ],
           const SizedBox(height: 22),
           SizedBox(
@@ -1090,34 +1134,29 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
           ],
-          // Google is for signing in to an account that already
-          // linked it (Profile); new accounts use a name and password.
-          if (!isSignUp && AuthService.googleSignInAvailable) ...[
+          // Signing up needs the name and the code above, no password (V3).
+          if (google) ...[
             const SizedBox(height: 12),
             SizedBox(
               height: 52,
               child: OutlinedButton.icon(
-                onPressed: _loading ? null : _google,
+                onPressed: _loading ? null : () => _google(signUp: isSignUp),
                 icon: const Icon(Icons.account_circle_rounded),
-                label: const Text('Continue with Google'),
+                label: Text(
+                  isSignUp ? 'Sign up with Google' : 'Continue with Google',
+                ),
               ),
             ),
+            if (isSignUp) ...[
+              const SizedBox(height: 8),
+              Text(
+                'With Google you do not need a password.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: muted),
+              ),
+            ],
           ],
-          ValueListenableBuilder<String?>(
-            valueListenable: AuthService.instance.googleMessage,
-            builder: (context, message, _) => message == null
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      message,
-                      style: const TextStyle(
-                        color: Elysium.danger,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-          ),
+          _googleMessage(const EdgeInsets.only(top: 12)),
         ],
       ),
     );

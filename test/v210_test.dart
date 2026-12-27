@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frc_scouting_app/config/supabase_config.dart';
 import 'package:frc_scouting_app/models/user_model.dart';
-import 'package:frc_scouting_app/screens/ftc_home_screen.dart';
 import 'package:frc_scouting_app/services/auth_service.dart';
 import 'package:frc_scouting_app/services/current_event.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
@@ -308,19 +307,6 @@ void main() {
   });
 
   group('V2.1 FTC screens', () {
-    testWidgets('the Scout tab: coming soon, the account and the forms',
-        (tester) async {
-      await signIn(ftcLeader);
-      await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(body: FtcComingSoonPage(showForms: true)),
-      ));
-      expect(find.text('Coming soon'), findsWidgets);
-      expect(find.text('Match scouting'), findsOneWidget);
-      expect(find.text('Pit scouting'), findsOneWidget);
-      expect(find.text('Super Scouting'), findsOneWidget);
-      expect(find.textContaining('Leader tools'), findsOneWidget);
-    });
-
     testWidgets('a match without robots says so, not a lone "vs"',
         (tester) async {
       await signIn(ftcLeader);
@@ -329,18 +315,6 @@ void main() {
       ));
       expect(find.text('Teams not listed'), findsOneWidget);
       expect(find.textContaining('vs'), findsNothing);
-    });
-
-    testWidgets('the other tabs say what will be there', (tester) async {
-      await signIn(ftcScouter);
-      await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(
-          body:
-              FtcComingSoonPage(message: 'The forms you send will show here.'),
-        ),
-      ));
-      expect(find.text('The forms you send will show here.'), findsOneWidget);
-      expect(find.text('Match scouting'), findsNothing);
     });
 
     testWidgets('FTC teams show the FTC badge, FRC teams their avatar',
@@ -371,7 +345,6 @@ void main() {
           'No events are available for this season yet.',
           'The forms you send will show here.',
           'Until then, the event and its schedule already work.',
-          'Super Scouting goes to Leaders. They can also be match scouts.',
           'The Scouter and Leader codes must be different',
           'Teams not listed',
         ]) {
@@ -379,7 +352,8 @@ void main() {
         }
         expect(
           he.text('Not enough people for 1 + 1 on all 4 robots (8 people, 4 '
-              'of them Leaders). Here: 5 people, 2 of them Leaders.'),
+              'of them Strategy or Leaders). Here: 5 people, 2 of them '
+              'Strategy or Leaders.'),
           contains('כאן: 5 אנשים, 2 מהם'),
         );
       } finally {

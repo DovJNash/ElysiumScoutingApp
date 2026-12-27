@@ -1,8 +1,11 @@
 import 'dart:math';
+
+import '../models/form_file.dart';
+import '../models/old_forms.dart';
 import '../models/scouting_entry.dart';
-import '../models/scouting_form_config.dart';
 import '../models/super_scouting_entry.dart';
 import '../models/team_model.dart';
+import 'form_library.dart';
 
 /// One scouted match of a robot: the median of its forms.
 class TeamMatchNumbers {
@@ -13,29 +16,33 @@ class TeamMatchNumbers {
   /// The forms the scouts sent for this robot in this match.
   final List<ScoutingEntry> entries;
   int get forms => entries.length;
-  final double autoFuel;
-  final double teleopFuel;
-  final double delivered;
-  final bool autoClimbed;
-  final String climbLevel; // '' = did not climb
-  final bool playedDefense;
-  final bool facedDefense;
-  final double points;
+
+  /// The numbers of the form, by [FormNumber.id] (null: nobody saw it).
+  final Map<String, double?> values;
+
+  /// By question: whether the robot did it (climbed, played defense), as the
+  /// median of 0 and 1. Not here when nobody saw it.
+  final Map<String, double> done;
+
+  /// By question: the answer most of its scouts chose ('' = did not).
+  final Map<String, String> picked;
+
+  /// null when nobody saw anything that gives points.
+  final double? points;
 
   const TeamMatchNumbers({
     required this.level,
     required this.set,
     required this.number,
     required this.entries,
-    required this.autoFuel,
-    required this.teleopFuel,
-    required this.delivered,
-    required this.autoClimbed,
-    required this.climbLevel,
-    required this.playedDefense,
-    required this.facedDefense,
+    required this.values,
+    required this.done,
+    required this.picked,
     required this.points,
   });
+
+  /// Yes when at least half of its scouts saw it.
+  bool did(String key) => (done[key] ?? 0) > 0;
 
   static const _levels = ['pm', 'qm', 'ef', 'qf', 'sf', 'f'];
 
@@ -48,147 +55,141 @@ class TeamMatchNumbers {
   }
 }
 
+/// How much a robot's points change from match to match.
+enum Consistency {
+  unknown('Too few matches to tell'),
+  steady('Steady'),
+  varies('Varies'),
+  changing('Changes a lot');
+
+  final String label;
+  const Consistency(this.label);
+}
+
 class TeamStandingSummary {
   final int teamNum;
   final String teamName;
   final String logoUrl;
-  final int matchesScouted;
   final int superReportsCount;
-
-  /// Averages per match form (V1.4.7, from the form with one Teleop step).
-  final double avgAutoFuel;
-  final double avgTeleopFuel;
-  final double avgDelivered;
-
-  /// Share of the forms (0..1).
-  final double autoClimbRate;
-  final double climbRate;
-
-  /// The Endgame climb level seen most ('' when it never climbed).
-  final String commonClimbLevel;
-
-  /// 1..5 averages over the forms that rated it (0 = never rated).
-  final double avgDriver;
-  final double defenseRate;
-  final double avgDefense;
-  final double facedDefenseRate;
-  final double avgHandling;
-
-  /// Share of the forms in which it collected from each place
-  /// ([ScoutingFormConfig.collectSources]).
-  final Map<String, double> collectRates;
-
-  final double estimatedBps;
-  final double estimatedMissPercent;
-
-  /// Estimated points per match: fuel scored, an Autonomous climb (15) and
-  /// the Endgame climb (L1 10, L2 20, L3 30).
-  final double compositeRating;
   final List<SuperScoutingEntry> superEntries;
+
+  /// The questions the numbers are about.
+  final FormFile form;
+
+  /// Averages of the scouted matches, by [FormNumber.id]. null when the
+  /// forms say nothing about it.
+  final Map<String, double?> averages;
+
+  /// By question: the share (0..1) of its matches in which it did it.
+  final Map<String, double> rates;
+
+  /// By question: the answer seen most, without "did not" ('' = never).
+  final Map<String, String> common;
+
+  /// Questions with several answers: the share of its matches by answer.
+  final Map<String, Map<String, double>> shares;
+
+  /// Estimated points per match, from the points of the form's questions.
+  final double compositeRating;
 
   /// Every scouted match, in the order they were played.
   final List<TeamMatchNumbers> matches;
+  int get matchesScouted => matches.length;
 
   const TeamStandingSummary({
     required this.teamNum,
     required this.teamName,
     required this.logoUrl,
-    required this.matchesScouted,
-    required this.superReportsCount,
-    required this.avgAutoFuel,
-    required this.avgTeleopFuel,
-    required this.avgDelivered,
-    required this.autoClimbRate,
-    required this.climbRate,
-    required this.commonClimbLevel,
-    required this.avgDriver,
-    required this.defenseRate,
-    required this.avgDefense,
-    required this.facedDefenseRate,
-    required this.avgHandling,
-    required this.collectRates,
-    required this.estimatedBps,
-    required this.estimatedMissPercent,
-    required this.compositeRating,
-    required this.superEntries,
+    this.superReportsCount = 0,
+    this.superEntries = const [],
+    required this.form,
+    this.averages = const {},
+    this.rates = const {},
+    this.common = const {},
+    this.shares = const {},
+    this.compositeRating = 0,
     this.matches = const [],
   });
+
+  // What every game has, by what the question is about.
+
+  double? _average(QuestionTopic topic, [String? period]) {
+    final q = form.about(topic);
+    if (q == null) return null;
+    return averages[period != null && q.split ? '${q.key}.$period' : q.key];
+  }
+
+  double _rate(QuestionTopic topic) => rates[form.about(topic)?.key] ?? 0;
+
+  double get avgAutoFuel => _average(QuestionTopic.scoring, autoPeriod) ?? 0;
+  double get avgTeleopFuel =>
+      _average(QuestionTopic.scoring, teleopPeriod) ?? 0;
+  double get avgDelivered => _average(QuestionTopic.delivery) ?? 0;
+  double get autoClimbRate => _rate(QuestionTopic.autoClimb);
+  double get climbRate => _rate(QuestionTopic.climb);
+
+  /// The climb seen most ('' when it never climbed).
+  String get commonClimbLevel =>
+      common[form.about(QuestionTopic.climb)?.key] ?? '';
+
+  /// 1..5 over the matches that rated it (0 = never rated).
+  double get avgDriver => _average(QuestionTopic.driving) ?? 0;
+  double get defenseRate => _rate(QuestionTopic.defense);
+  double get avgDefense => _average(QuestionTopic.defense) ?? 0;
+  double get facedDefenseRate => _rate(QuestionTopic.handling);
+  double get avgHandling => _average(QuestionTopic.handling) ?? 0;
+  Map<String, double> get collectRates =>
+      shares[form.about(QuestionTopic.collect)?.key] ?? const {};
+
+  List<double> get _points => [
+        for (final m in matches)
+          if (m.points case final p?) p,
+      ];
+
+  /// The points of its worst and its best match (null: nothing scouted).
+  (double, double)? get pointsRange {
+    final p = _points;
+    return p.isEmpty ? null : (p.reduce(min), p.reduce(max));
+  }
+
+  Consistency get consistency {
+    final p = _points;
+    if (p.length < 3) return Consistency.unknown;
+    final mean = p.reduce((a, b) => a + b) / p.length;
+    if (mean <= 0) return Consistency.steady;
+    final spread = sqrt(
+      p.fold<double>(0, (sum, v) => sum + (v - mean) * (v - mean)) / p.length,
+    );
+    return switch (spread / mean) {
+      < 0.2 => Consistency.steady,
+      < 0.45 => Consistency.varies,
+      _ => Consistency.changing,
+    };
+  }
 }
 
-/// What one match form says, in the terms of the current form (V1.4.7).
-/// Forms from before the V4 form use their older number columns.
+/// What one match form says, whatever version of the app sent it.
 class FormFacts {
-  final double autoFuel;
-  final double teleopFuel;
-  final double delivered;
-  final bool autoClimbed;
-  final String climbLevel; // '' = did not climb in the Endgame
-  final int driver; // 1..5, 0 = not rated
-  final bool playedDefense;
-  final int defense; // 1..5, 0 = no defense
-  final bool facedDefense;
-  final int handling; // 1..5, 0 = did not face defense
-  final Set<String> collectedFrom;
+  final FormFile form;
+  final FormAnswers answers;
+  const FormFacts(this.form, this.answers);
 
-  const FormFacts({
-    required this.autoFuel,
-    required this.teleopFuel,
-    required this.delivered,
-    required this.autoClimbed,
-    required this.climbLevel,
-    required this.driver,
-    required this.playedDefense,
-    required this.defense,
-    required this.facedDefense,
-    required this.handling,
-    required this.collectedFrom,
-  });
+  factory FormFacts.of(ScoutingEntry entry, {FormFile form = oldMatchForm}) =>
+      FormFacts(form, answersOf(entry, form: form));
 
-  static const Map<String, int> climbPoints = {'L1': 10, 'L2': 20, 'L3': 30};
-  static const int autoClimbPoints = 15;
+  Map<String, double?> get pointParts => form.pointParts(answers);
 
+  /// The estimated points; what was not seen counts as nothing.
   double get points =>
-      autoFuel +
-      teleopFuel +
-      (autoClimbed ? autoClimbPoints : 0) +
-      (climbPoints[climbLevel] ?? 0);
+      pointParts.values.fold(0, (sum, points) => sum + (points ?? 0));
 
-  factory FormFacts.of(ScoutingEntry e) {
-    final v = e.v4?.asCombined();
-    if (v == null) {
-      final driver = (e.driverSkill / 2).round().clamp(0, 5);
-      return FormFacts(
-        autoFuel: e.estimatedFuelValue(e.autoShoot),
-        teleopFuel: e.estimatedFuelValue(e.teleopShoot),
-        delivered: 0,
-        autoClimbed: false,
-        climbLevel: '',
-        driver: driver,
-        playedDefense: e.doingDefence > 0,
-        defense:
-            e.doingDefence > 0 ? (e.doingDefence / 2).round().clamp(1, 5) : 0,
-        facedDefense: false,
-        handling: 0,
-        collectedFrom: const {},
-      );
-    }
-    final active = v.teleopActive;
-    return FormFacts(
-      autoFuel: v.autoBallsShot.toDouble(),
-      teleopFuel: v.teleopBallsShot.toDouble(),
-      delivered: v.teleopBallsDelivered.toDouble(),
-      autoClimbed: v.auto.moved && v.auto.climbed,
-      climbLevel: v.endgameClimbLevel,
-      driver: v.driverSkill,
-      playedDefense: v.playedDefense,
-      defense: v.defenseRating,
-      facedDefense: v.facedDefense,
-      handling: v.defenseResilience,
-      collectedFrom: {
-        if (v.auto.moved && v.auto.collected) ...v.auto.collectSources,
-        ...active.collectSources,
-      },
-    );
+  Set<String> get collectedFrom {
+    final q = form.about(QuestionTopic.collect);
+    if (q == null) return const {};
+    return {
+      for (final place in answers.list(q.key))
+        if (!(q.option(place)?.none ?? false)) place,
+    };
   }
 }
 
@@ -224,121 +225,187 @@ class AnalyticsService {
   /// answer is the share of yes). The team's numbers are the average of its
   /// matches, so one careless form cannot move them much, and a robot
   /// scouted by five people counts as much as one scouted by one.
+  ///
+  /// V2.3: the numbers come from [form] (the match form of the season). An
+  /// answer that is empty or "Didn't see" changes no number.
   static List<TeamStandingSummary> computeTeamStandings({
     required CompetitionInfo competition,
     required List<ScoutingEntry> scoutingEntries,
     required List<SuperScoutingEntry> superEntries,
+    FormFile? form,
   }) {
-    final compScouting = scoutingEntries
-        .where((e) => e.competition == competition.id && !e.isPractice)
-        .toList();
-    final compSuper = superEntries
-        .where((e) => e.competition == competition.id && !e.isPractice)
-        .toList();
+    final asked = form ?? FormLibrary.instance.dataForm(competition.id);
+    final catalog = {for (final t in competition.teams) t.number: t};
+    final byTeam = <int, List<ScoutingEntry>>{};
+    for (final e in scoutingEntries) {
+      if (e.competition != competition.id || e.isPractice) continue;
+      byTeam.putIfAbsent(e.teamNum, () => []).add(e);
+    }
+    final supers = <int, List<SuperScoutingEntry>>{};
+    for (final e in superEntries) {
+      if (e.competition != competition.id || e.isPractice) continue;
+      supers.putIfAbsent(e.teamNum, () => []).add(e);
+    }
+    return [
+      for (final MapEntry(key: team, value: entries) in byTeam.entries)
+        _summary(
+          catalog[team] ?? TeamInfo.unlisted(team),
+          entries,
+          supers[team] ?? const [], // already newest-first
+          asked,
+        ),
+    ]..sort((a, b) => b.compositeRating.compareTo(a.compositeRating));
+  }
 
-    final Map<int, TeamInfo> catalog = {
-      for (final t in competition.teams) t.number: t
-    };
-    final allTeams = <int>{...compScouting.map((e) => e.teamNum)};
-
-    final summaries = <TeamStandingSummary>[];
-
-    for (final teamNum in allTeams) {
-      final info = catalog[teamNum] ?? TeamInfo.unlisted(teamNum);
-      final rows = compScouting.where((e) => e.teamNum == teamNum).toList();
-      final supers = compSuper.where((e) => e.teamNum == teamNum).toList();
-
-      // The forms of each match of this robot.
-      final byMatch = <(String, int, int), List<(ScoutingEntry, FormFacts)>>{};
-      for (final e in rows) {
-        byMatch.putIfAbsent((e.matchLevel, e.matchSet, e.matchNum),
-            () => []).add((e, FormFacts.of(e)));
-      }
-      final matches = [
-        for (final m in byMatch.values) [for (final (_, facts) in m) facts],
-      ];
-      double meanOf(List<double> v) =>
-          v.isEmpty ? 0.0 : v.reduce((a, b) => a + b) / v.length;
-      double avg(num Function(FormFacts) f) =>
-          meanOf([for (final m in matches) _median(m.map(f))]);
-      double rate(bool Function(FormFacts) f) => avg((x) => f(x) ? 1 : 0);
-      // A 1..5 rating: the median of the forms that gave one in each match,
-      // averaged over the matches that have one.
-      double rated(int Function(FormFacts) f) => meanOf([
-            for (final m in matches)
-              if (m.any((x) => f(x) > 0)) _median(m.map(f).where((v) => v > 0)),
-          ]);
-
-      final levels = <String, int>{};
-      for (final m in matches) {
-        final level = _mostCommon(m.map((f) => f.climbLevel));
-        if (level.isNotEmpty) levels[level] = (levels[level] ?? 0) + 1;
-      }
-      final commonLevel = _mostCommon(
-        levels.entries.expand((e) => List.filled(e.value, e.key)),
-      );
-
-      // Shown next to the Super Scouting reports only (not in the rating).
-      final estBps = meanOf(
-          supers.map((s) => _firstNumber(s.bps)).whereType<double>().toList());
-      final estMiss = meanOf(supers
-          .map((s) => _firstNumber(s.missPercent))
-          .whereType<double>()
-          .toList());
-
-      summaries.add(TeamStandingSummary(
-        teamNum: teamNum,
-        teamName: info.name,
-        logoUrl: info.logoUrl,
-        matchesScouted: matches.length,
-        superReportsCount: supers.length,
-        avgAutoFuel: avg((f) => f.autoFuel),
-        avgTeleopFuel: avg((f) => f.teleopFuel),
-        avgDelivered: avg((f) => f.delivered),
-        autoClimbRate: rate((f) => f.autoClimbed),
-        climbRate: rate((f) => f.climbLevel.isNotEmpty),
-        commonClimbLevel: commonLevel,
-        avgDriver: rated((f) => f.driver),
-        defenseRate: rate((f) => f.playedDefense),
-        avgDefense: rated((f) => f.defense),
-        facedDefenseRate: rate((f) => f.facedDefense),
-        avgHandling: rated((f) => f.handling),
-        collectRates: {
-          for (final source in ScoutingFormConfig.collectSources)
-            source: rate((f) => f.collectedFrom.contains(source)),
-        },
-        estimatedBps: estBps,
-        estimatedMissPercent: estMiss,
-        compositeRating: max(0.0, avg((f) => f.points)),
-        superEntries: supers, // already newest-first
-        matches: [
-          for (final (i, MapEntry(key: (level, set, number), :value))
-              in byMatch.entries.indexed)
-            if (matches[i] case final forms)
-              TeamMatchNumbers(
-                level: level,
-                set: set,
-                number: number,
-                entries: [for (final (entry, _) in value) entry],
-                autoFuel: _median(forms.map((f) => f.autoFuel)),
-                teleopFuel: _median(forms.map((f) => f.teleopFuel)),
-                delivered: _median(forms.map((f) => f.delivered)),
-                // Yes when at least half of the scouts saw it.
-                autoClimbed:
-                    _median(forms.map((f) => f.autoClimbed ? 1 : 0)) > 0,
-                climbLevel: _mostCommon(forms.map((f) => f.climbLevel)),
-                playedDefense:
-                    _median(forms.map((f) => f.playedDefense ? 1 : 0)) > 0,
-                facedDefense:
-                    _median(forms.map((f) => f.facedDefense ? 1 : 0)) > 0,
-                points: max(0.0, _median(forms.map((f) => f.points))),
-              ),
-        ]..sort(TeamMatchNumbers.inOrder),
-      ));
+  static TeamStandingSummary _summary(
+    TeamInfo team,
+    List<ScoutingEntry> entries,
+    List<SuperScoutingEntry> supers,
+    FormFile form,
+  ) {
+    // The forms of each match of this robot.
+    final byMatch = <(String, int, int), List<FormFacts>>{};
+    final entriesOf = <(String, int, int), List<ScoutingEntry>>{};
+    for (final e in entries) {
+      final key = (e.matchLevel, e.matchSet, e.matchNum);
+      byMatch.putIfAbsent(key, () => []).add(FormFacts.of(e, form: form));
+      entriesOf.putIfAbsent(key, () => []).add(e);
     }
 
-    summaries.sort((a, b) => b.compositeRating.compareTo(a.compositeRating));
-    return summaries;
+    /// The median of the forms of a match that say something (null: none).
+    double? middle(List<FormFacts> forms, num? Function(FormFacts) f) {
+      final known = [
+        for (final x in forms)
+          if (f(x) case final v?) v,
+      ];
+      return known.isEmpty ? null : _median(known);
+    }
+
+    double? mean(Iterable<double?> values) {
+      final known = values.whereType<double>().toList();
+      return known.isEmpty
+          ? null
+          : known.reduce((a, b) => a + b) / known.length;
+    }
+
+    /// The average over the matches that say something.
+    double? average(num? Function(FormFacts) f) =>
+        mean([for (final forms in byMatch.values) middle(forms, f)]);
+
+    final numbers = form.numbers;
+    int? did(FormQuestion q, FormFacts f) => switch (q.did(f.answers)) {
+          null => null,
+          final did => did ? 1 : 0,
+        };
+
+    // Points a scout did not see count as what the robot usually gets there,
+    // so "Didn't see" does not look like a worse robot.
+    final usual = {
+      for (final q in form.questions)
+        if (q.scores) q.key: average((f) => f.pointParts[q.key]) ?? 0,
+    };
+    double? total(FormFacts f) {
+      final parts = f.pointParts;
+      if (parts.values.every((p) => p == null)) return null;
+      return parts.entries
+          .fold<double>(0, (sum, p) => sum + (p.value ?? usual[p.key] ?? 0));
+    }
+
+    final matches = [
+      for (final MapEntry(key: (level, set, number), value: forms)
+          in byMatch.entries)
+        TeamMatchNumbers(
+          level: level,
+          set: set,
+          number: number,
+          entries: entriesOf[(level, set, number)]!,
+          values: {
+            for (final n in numbers)
+              n.id: middle(forms, (f) => n.of(f.answers)),
+          },
+          done: {
+            for (final q in form.questions)
+              if (middle(forms, (f) => did(q, f)) case final share?)
+                q.key: share,
+          },
+          picked: {
+            for (final q in form.questions)
+              if (q.kind == QuestionKind.choice || q.kind == QuestionKind.field)
+                q.key: _mostPicked(q, [
+                  for (final f in forms)
+                    if (f.answers.has(q.key)) f.answers.textOf(q.key),
+                ])
+              else if (q.kind == QuestionKind.robot)
+                q.key: [
+                  for (final f in forms)
+                    if (f.answers.has(q.key)) f.answers.textOf(q.key),
+                ].firstOrNull ??
+                    '',
+          },
+          points: switch (middle(forms, total)) {
+            null => null,
+            final p => max(0.0, p),
+          },
+        ),
+    ];
+
+    return TeamStandingSummary(
+      teamNum: team.number,
+      teamName: team.name,
+      logoUrl: team.logoUrl,
+      superReportsCount: supers.length,
+      superEntries: supers,
+      form: form,
+      averages: {
+        for (final n in numbers) n.id: average((f) => n.of(f.answers))
+      },
+      rates: {
+        for (final q in form.questions)
+          if (average((f) => did(q, f)) case final share?) q.key: share,
+      },
+      common: {
+        for (final q in form.questions)
+          if (q.kind == QuestionKind.choice || q.kind == QuestionKind.field)
+            q.key: _mostPicked(q, [
+              for (final m in matches)
+                if (m.picked[q.key]!.isNotEmpty) m.picked[q.key]!,
+            ]),
+      },
+      shares: {
+        for (final q in form.questions)
+          if (q.kind == QuestionKind.multi)
+            q.key: {
+              for (final o in q.options)
+                if (!o.none)
+                  o.value: average((f) => !f.answers.has(q.key)
+                          ? null
+                          : f.answers.list(q.key).contains(o.value)
+                              ? 1
+                              : 0) ??
+                      0,
+            },
+      },
+      compositeRating: max(0.0, mean([for (final m in matches) m.points]) ?? 0),
+      matches: matches..sort(TeamMatchNumbers.inOrder),
+    );
+  }
+
+  /// The answer chosen most, '' for "did not". A tie goes to the later
+  /// answer of the question (L3 over L2 over "Did not climb").
+  static String _mostPicked(FormQuestion q, List<String> values) {
+    final counts = <String, int>{};
+    for (final v in values) {
+      final none = q.option(v)?.none ?? false;
+      counts.update(none ? '' : v, (n) => n + 1, ifAbsent: () => 1);
+    }
+    if (counts.isEmpty) return '';
+    int place(String v) => q.options.indexWhere((o) => o.value == v);
+    return (counts.entries.toList()
+          ..sort((a, b) => b.value != a.value
+              ? b.value.compareTo(a.value)
+              : place(b.key).compareTo(place(a.key))))
+        .first
+        .key;
   }
 
   /// Leader ranking = Accuracy 55% + Volume 25% + Speed 20%.
@@ -353,6 +420,7 @@ class AnalyticsService {
     required List<ScoutingEntry> scoutingEntries,
     required List<SuperScoutingEntry> superEntries,
   }) {
+    final asked = FormLibrary.instance.dataForm(competitionId, own: false);
     final compScouting = scoutingEntries
         .where((e) => e.competition == competitionId && !e.isPractice)
         .toList();
@@ -393,6 +461,15 @@ class AnalyticsService {
         ...mySuper.map((e) => e.durationSeconds),
       ];
       final avgDuration = durations.reduce((a, b) => a + b) / durations.length;
+      // How far from the usual time. The V2.3 match form is open during the
+      // whole match, and is finished about a minute after it.
+      final offBy = [
+            for (final e in mine)
+              e.durationSeconds -
+                  (e.form.isEmpty ? 120 : asked.timing.total + 60),
+            for (final e in mySuper) e.durationSeconds - 120,
+          ].fold<int>(0, (sum, s) => sum + s) /
+          durations.length;
 
       double? accuracy;
       var peerVerified = 0;
@@ -401,6 +478,15 @@ class AnalyticsService {
         // Super-scouting only: completeness of the 12 qualitative fields.
         var total = 0.0;
         for (final s in mySuper) {
+          final report =
+              s.form.isEmpty ? null : FormLibrary.instance.formOf(s.form);
+          if (report != null) {
+            final answers = s.form.read();
+            final questions = report.asked(answers);
+            final done = questions.where((q) => answers.isDone(q.key)).length;
+            total += questions.isEmpty ? 100 : done / questions.length * 100.0;
+            continue;
+          }
           final filled = [
             s.auto,
             s.bps,
@@ -437,6 +523,14 @@ class AnalyticsService {
           }
           if (ref.isEmpty) continue;
 
+          if (sub.form.isNotEmpty) {
+            final off = difference(sub, ref, asked);
+            if (off == null) continue;
+            sum += 100.0 * (1.0 - off);
+            judged++;
+            continue;
+          }
+
           double err(int actual, Iterable<int> vals, double floor) =>
               _normalizedError(actual.toDouble(), _median(vals), floor);
           double fuelErr(
@@ -467,8 +561,7 @@ class AnalyticsService {
 
       // Speed = time from opening the form to Submit. Best around one match
       // (~2 min); very rushed or very slow forms score lower.
-      final speedScore =
-          (100.0 - ((avgDuration - 120.0).abs() * 0.25)).clamp(40.0, 100.0);
+      final speedScore = (100.0 - (offBy.abs() * 0.25)).clamp(40.0, 100.0);
       final volumeScore = min(100.0, sessions * 12.5);
       final accForScore = accuracy ?? 60.0; // neutral until verifiable
 
@@ -488,19 +581,36 @@ class AnalyticsService {
     return results;
   }
 
-  /// The most common value; a tie goes to the highest (L3 over L2 over '').
-  static String _mostCommon(Iterable<String> values) {
-    final counts = <String, int>{};
-    for (final v in values) {
-      counts[v] = (counts[v] ?? 0) + 1;
+  /// How far a V2.3 form is from the forms of the others, number by number,
+  /// whatever the game: from 0 (the same) to 1. Null: nothing to compare.
+  static double? difference(
+    ScoutingEntry entry,
+    List<ScoutingEntry> others,
+    FormFile asked,
+  ) {
+    final mine = answersOf(entry, form: asked);
+    final theirs = [for (final e in others) answersOf(e, form: asked)];
+    final errors = <double>[];
+    for (final number in asked.numbers) {
+      final value = number.of(mine);
+      final known = [
+        for (final other in theirs)
+          if (number.of(other) case final v?) v,
+      ];
+      if (value == null || known.isEmpty) continue;
+      errors.add(_normalizedError(
+          value,
+          _median(known),
+          switch (number.style) {
+            NumberStyle.amount when number.period == autoPeriod => 10,
+            NumberStyle.amount => 20,
+            NumberStyle.rating => 5,
+            NumberStyle.share => 1,
+          }));
     }
-    if (counts.isEmpty) return '';
-    return (counts.entries.toList()
-          ..sort((a, b) => b.value != a.value
-              ? b.value.compareTo(a.value)
-              : b.key.compareTo(a.key)))
-        .first
-        .key;
+    return errors.isEmpty
+        ? null
+        : errors.reduce((a, b) => a + b) / errors.length;
   }
 
   static double _median(Iterable<num> values) {
@@ -514,10 +624,5 @@ class AnalyticsService {
   static double _normalizedError(double actual, double target, double floor) {
     final denom = max(target.abs(), floor);
     return ((actual - target).abs() / denom).clamp(0.0, 1.0);
-  }
-
-  static double? _firstNumber(String text) {
-    final m = RegExp(r'(\d+(\.\d+)?)').firstMatch(text);
-    return m == null ? null : double.tryParse(m.group(1)!);
   }
 }

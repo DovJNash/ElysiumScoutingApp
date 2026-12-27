@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'filled_form.dart';
 import 'scouting_form_config.dart';
 
 class PitScoutingEntry {
@@ -18,6 +19,9 @@ class PitScoutingEntry {
   /// Pit form V5 answers: JSON map of question key -> short paragraph
   /// ('' for forms from older versions).
   final String v5Data;
+
+  /// V2.3: the answers and the form file they belong to.
+  final FilledForm form;
   final int durationSeconds;
   final String createdAt;
   final bool isSynced;
@@ -35,6 +39,7 @@ class PitScoutingEntry {
     required this.defense,
     required this.otherNotes,
     this.v5Data = '',
+    this.form = FilledForm.none,
     required this.durationSeconds,
     required this.createdAt,
     this.isSynced = true,
@@ -64,6 +69,7 @@ class PitScoutingEntry {
         'defense': defense,
         'other_notes': otherNotes,
         'v5Data': v5Data,
+        ...form.toMap(),
         'durationSeconds': durationSeconds,
         'createdAt': createdAt,
         'isSynced': isSynced,
@@ -85,6 +91,7 @@ class PitScoutingEntry {
       defense: s('defense'),
       otherNotes: s('other_notes'),
       v5Data: s('v5Data'),
+      form: FilledForm.fromMap(m),
       durationSeconds: (m['durationSeconds'] as num?)?.toInt() ?? 60,
       createdAt: s('createdAt'),
       isSynced: overrideSynced ??
@@ -129,22 +136,27 @@ class PitScoutingEntry {
               isAsked(field, answers) ? (answers[field.key] ?? '').trim() : '',
         // V1.5 pit visit: the match and what malfunctioned in it.
         for (final key in PitScoutingV5Config.visitKeys)
-          if ((answers[key] ?? '').trim().isNotEmpty)
-            key: answers[key]!.trim(),
+          if ((answers[key] ?? '').trim().isNotEmpty) key: answers[key]!.trim(),
       });
 
-  Map<String, String> detailRows() {
+  /// [table]: for a spreadsheet, see [FilledForm.detailRows].
+  Map<String, String> detailRows({bool table = false}) {
     final v5 = v5Fields;
     if (v5 != null) {
+      final rows = form.detailRows(table: table);
       return {
         'Competition': competition,
         'Team': '$teamNum',
         'Scouter': scouterName,
-        for (final field in PitScoutingV5Config.fields)
-          if (_isAsked(field, v5))
-            field.label: (v5[field.key] ?? '').isEmpty ? '-' : v5[field.key]!,
-        for (final field in PitScoutingV5Config.legacyFields)
-          if ((v5[field.key] ?? '').isNotEmpty) field.label: v5[field.key]!,
+        if (rows.isNotEmpty)
+          ...rows
+        else ...{
+          for (final field in PitScoutingV5Config.fields)
+            if (_isAsked(field, v5))
+              field.label: (v5[field.key] ?? '').isEmpty ? '-' : v5[field.key]!,
+          for (final field in PitScoutingV5Config.legacyFields)
+            if ((v5[field.key] ?? '').isNotEmpty) field.label: v5[field.key]!,
+        },
         if ((v5[PitScoutingV5Config.visitMatchKey] ?? '').isNotEmpty) ...{
           'Pit visit after': v5[PitScoutingV5Config.visitMatchKey]!,
           'What malfunctioned': v5[PitScoutingV5Config.malfunctionKey] ?? '-',

@@ -11,6 +11,7 @@ import 'nexus_service.dart';
 import 'schedule_service.dart';
 import 'tba_service.dart';
 import '../models/match_title.dart';
+import 'team_rpc.dart';
 
 /// A match assigned to this account that is starting now.
 class MatchReminder {
@@ -58,8 +59,14 @@ class MatchReminderService extends ChangeNotifier {
   DateTime? _scheduleAt;
   bool _checking = false;
 
-  /// The match to start now (null: nothing to do).
-  MatchReminder? get due => _due;
+  /// The match to start now (null: nothing to do). Its form may have been sent
+  /// since the last check, by someone who did not wait for the reminder.
+  MatchReminder? get due {
+    final due = _due;
+    final user = AuthService.instance.currentUser;
+    if (due == null || user == null) return null;
+    return _alreadyScouted(due.assignment, user.id) ? null : due;
+  }
 
   void start() {
     if (_timer != null) return;
@@ -119,7 +126,8 @@ class MatchReminderService extends ChangeNotifier {
       _assignmentsAt = now;
     }
     final mine = _assignments
-        .where((a) => a.competitionId == event.id && !_handled.contains(_keyOf(a)))
+        .where(
+            (a) => a.competitionId == event.id && !_handled.contains(_keyOf(a)))
         .toList();
     if (mine.isEmpty) return null;
 
@@ -179,6 +187,8 @@ class MatchReminderService extends ChangeNotifier {
   bool _alreadyScouted(MatchAssignment a, String userId) {
     final repo = DataRepository.instance;
     if (a.isSuper) {
+      // FTC has no Super Scouting questions yet: there is no form to open.
+      if (isFtcAccount) return true;
       return repo.superScouting.any(
         (e) =>
             e.scouterId == userId &&

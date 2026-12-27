@@ -213,7 +213,7 @@ class MatchAssignmentService {
   /// The assignments overview rows of [competitionId] (with names). A
   /// coordinator of the event gets every team's, with `shared` (V2.2.1).
   Future<List<Map<String, dynamic>>> overview(String competitionId) async {
-    final account = await AuthService.instance.credentials();
+    final account = await AuthService.instance.teamCredentials();
     if (account == null) throw StateError('Log in again.');
     final result = await _client.rpc(
       _fn('team_assignment_overview'),

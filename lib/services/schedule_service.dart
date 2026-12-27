@@ -216,12 +216,7 @@ class ScheduleService {
   /// earlier quals of the competition, and the quals assignments of the
   /// Leader's team, are replaced.
   Future<List<TbaMatch>> generateQuals(CompetitionInfo competition) async {
-    final user = AuthService.instance.currentUser;
-    final password = await AuthService.instance.currentPassword();
-    if (user == null || password == null) {
-      throw StateError('Your sign-in has expired. Log out and log in again.');
-    }
-    if (user.role != UserRole.leader) {
+    if (AuthService.instance.currentUser?.role != UserRole.leader) {
       throw StateError('Only a Leader can generate quals.');
     }
     final numbers = competition.teams.map((t) => t.number).toSet();
@@ -231,7 +226,28 @@ class ScheduleService {
         '(this one has ${numbers.length}).',
       );
     }
-    final quals = QualsGenerator().generate(numbers);
+    return _saveQuals(competition, QualsGenerator().generate(numbers));
+  }
+
+  /// Saves the matches of a practice competition (V3): those of the real
+  /// event it copies, or new ones when [quals] is empty.
+  Future<List<TbaMatch>> savePracticeQuals(
+    CompetitionInfo competition,
+    List<GeneratedQual> quals,
+  ) =>
+      quals.isEmpty
+          ? generateQuals(competition)
+          : _saveQuals(competition, quals);
+
+  Future<List<TbaMatch>> _saveQuals(
+    CompetitionInfo competition,
+    List<GeneratedQual> quals,
+  ) async {
+    final user = AuthService.instance.currentUser;
+    final password = await AuthService.instance.currentPassword();
+    if (user == null || password == null) {
+      throw StateError('Your sign-in has expired. Log out and log in again.');
+    }
     await _client.rpc(
       'leader_save_quals',
       params: {

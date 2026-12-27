@@ -174,25 +174,15 @@ void main() {
     test('is read and saved the same way', () {
       final json = {
         'admin': true,
-        'coordinator': true,
         'team_forms': 7,
         'forms_needed': 10,
         'data_open': false,
-        'scouts_per_team': 3,
-        'pool': ['u1', 'u2'],
-        'coordinators': [
-          {'name': 'Dana', 'team': 1937},
-        ],
       };
       final status = NetworkStatus.fromJson(json);
       expect(status.admin, isTrue);
-      expect(status.coordinator, isTrue);
       expect(status.teamForms, 7);
       expect(status.formsNeeded, 10);
       expect(status.dataOpen, isFalse);
-      expect(status.scoutsPerTeam, 3);
-      expect(status.pool, {'u1', 'u2'});
-      expect(status.coordinators, [('Dana', 1937)]);
       final again = NetworkStatus.fromJson(
         Map<String, dynamic>.from(
             jsonDecode(jsonEncode(status.toJson())) as Map),
@@ -205,9 +195,6 @@ void main() {
       expect(status.admin, isFalse);
       expect(status.dataOpen, isFalse);
       expect(status.formsNeeded, 4);
-      expect(status.scoutsPerTeam, 2);
-      expect(status.pool, isEmpty);
-      expect(status.coordinators, isEmpty);
     });
   });
 

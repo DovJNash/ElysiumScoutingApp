@@ -11,6 +11,7 @@ import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'event_bar.dart';
 import 'localized_text.dart';
+import 'filled_by.dart';
 import 'form_viewer.dart';
 
 /// Bottom sheet with the signed-in account's own forms.
@@ -147,12 +148,19 @@ class MySubmissionsList extends StatelessWidget {
           item.title,
           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
         ),
-        subtitle: Text(
-          [
-            _eventName(item.competition),
-            _when(item.createdAt),
-            if (!item.synced) LocaleService.instance.text('Waiting to upload'),
-          ].where((s) => s.isNotEmpty).join(' · '),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FilledByLine(item.scouterName),
+            Text(
+              [
+                _eventName(item.competition),
+                _when(item.createdAt),
+                if (!item.synced)
+                  LocaleService.instance.text('Waiting to upload'),
+              ].where((s) => s.isNotEmpty).join(' · '),
+            ),
+          ],
         ),
         trailing: IconButton(
           tooltip: LocaleService.instance.text('Delete this form'),
@@ -184,6 +192,7 @@ class _Item {
 
   bool get isSuper => superScouting != null;
   String get createdAt => scouting?.createdAt ?? superScouting!.createdAt;
+  String get scouterName => scouting?.scouterName ?? superScouting!.scouterName;
   bool get synced => scouting?.isSynced ?? superScouting!.isSynced;
   String get competition => scouting?.competition ?? superScouting!.competition;
 

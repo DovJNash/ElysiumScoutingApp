@@ -4,7 +4,7 @@ import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
 
 /// What the shared scouting network shares with other teams, and what
-/// stays with the team (V2.2.1 beta).
+/// stays with the team (V2.2.1), and what is saved on this device.
 class WhatIsSharedPage extends StatelessWidget {
   const WhatIsSharedPage({super.key});
 
@@ -26,29 +26,32 @@ class WhatIsSharedPage extends StatelessWidget {
             'Only teams that sent 4 match forms at that event get the '
             'forms of all teams there.',
           ),
+          gap,
+          Text('The robot picture from Pit Scouting is seen by all teams.'),
           SizedBox(height: 16),
           SectionTitle('What stays with your team'),
           Text(
-            'Super Scouting, pit scouting, the names of your scouts and your '
-            'team\'s assignments.',
+            'Super Scouting, the answers of Pit Scouting, the names of your '
+            'scouts and your team\'s assignments.',
           ),
-          SizedBox(height: 16),
-          SectionTitle('Coordinators and admins'),
-          Text(
-            'Coordinators are Leaders that an admin names for one event. '
-            'They see the names of the scouts the teams gave to the shared '
-            'plan, and their assignments at that event.',
-          ),
-          gap,
-          Text('Admins approve new teams and name the coordinators.'),
-          SizedBox(height: 16),
-          SectionTitle('Scouts are minors'),
-          Text('Use a first name or a nickname for each account.'),
           SizedBox(height: 16),
           SectionTitle('On this device'),
           Text(
-            'The forms of all teams are saved on the device so they work '
-            'without internet. They are removed when you log out.',
+            'Saved on this phone or computer: your team\'s forms, the forms '
+            'of other teams that you may see, and forms of yours that are '
+            'not finished or not sent yet.',
+          ),
+          gap,
+          Text('They are saved so the app also works without internet.'),
+          gap,
+          Text(
+            'Logging out removes the forms of other teams from this device.',
+          ),
+          gap,
+          Text(
+            'Your team\'s forms stay here. Forms you did not finish or that '
+            'were not sent yet also stay, and wait until you sign in again '
+            'with the same account.',
           ),
         ],
       ),

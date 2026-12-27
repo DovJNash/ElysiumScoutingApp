@@ -8,6 +8,8 @@ import '../models/team_model.dart';
 import '../models/user_model.dart';
 import '../services/locale_service.dart';
 import '../services/auth_service.dart';
+import '../services/data_repository.dart';
+import '../services/event_now.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../services/match_assignment_service.dart';
@@ -19,10 +21,14 @@ import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
 import 'event_bar.dart';
 import 'alliance_text.dart';
+import 'match_list.dart';
+import 'sort_table.dart' show tableWidth;
 import '../services/current_event.dart';
 
 /// The match schedule of any season and any competition, for every role.
 /// Matches assigned to the signed-in scouter are marked with their robot.
+/// In FRC it opens at the next match (V2.3): a list on a phone, a table on a
+/// laptop.
 ///
 /// Leader-made competitions show their generated quals; a Leader can
 /// generate (or regenerate) them here.
@@ -52,11 +58,15 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   List<NexusMatch> _nexus = [];
   Timer? _nexusTimer;
 
+  final _folds = MatchFolds();
+
   /// match13 predictions by match key (empty without match13).
   Map<String, Match13Prediction> _predictions = {};
 
   Future<void> _loadNexus() async {
     final event = _selectedEvent;
+    // The minutes until the next match go on.
+    if (mounted) setState(() {});
     if (event == null || CompetitionRepository.isCustom(event.key)) return;
     final live = await NexusService.instance.matchesFor(event.key);
     final predictions = await Match13Service.instance.predictions(event.key);
@@ -89,6 +99,28 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     }
     return null;
   }
+
+  /// FTC keeps the list of V2.2.5.
+  /// When it starts or was played: the live estimate, else the schedule.
+  DateTime? _startOf(TbaMatch match) => match.redScore != null
+      ? match.shownTime
+      : _nexusFor(match)?.startTime ?? match.scheduledAt;
+
+  /// "On deck", "On field" ('' when it was played, or not known).
+  String _statusOf(TbaMatch match) {
+    // Nexus keeps "On field" on finished matches (and practice matches never
+    // get a score).
+    final start = _startOf(match);
+    final over = start != null &&
+        start.isBefore(DateTime.now().subtract(const Duration(minutes: 15)));
+    return match.redScore == null && !over
+        ? _nexusFor(match)?.status ?? ''
+        : '';
+  }
+
+  /// match13's prediction, for matches not played yet.
+  Match13Prediction? _predictionOf(TbaMatch match) =>
+      match.redScore == null ? _predictions[match.key] : null;
 
   bool get _isLeader =>
       AuthService.instance.currentUser?.role == UserRole.leader;
@@ -133,6 +165,8 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     if (!_isLeader) _loadAssignments();
     final event = TbaEvent(key: competition.id, name: competition.name);
     _events = [event];
+    // It knows which matches were played.
+    unawaited(EventMatches.instance.open(competition.id));
     await _load(event);
   }
 
@@ -510,123 +544,99 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                   )
                 : RefreshIndicator(
                     onRefresh: _reload,
-                    child: ListView.separated(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      itemCount: _matches.length,
-                      separatorBuilder: (_, __) => const Divider(),
-                      itemBuilder: (context, index) {
-                        final match = _matches[index];
-                        final mine = _mine(match);
-                        final live = _nexusFor(match);
-                        // Played: when it was played. Not yet: the live
-                        // Nexus estimate, else the TBA schedule.
-                        final startsAt = match.redScore != null
-                            ? match.shownTime
-                            : live?.startTime ?? match.scheduledAt;
-                        // Nexus keeps "On field" on finished matches (and
-                        // practice matches never get a score).
-                        final over = startsAt != null &&
-                            startsAt.isBefore(DateTime.now()
-                                .subtract(const Duration(minutes: 15)));
-                        final status = match.redScore == null && !over
-                            ? (live?.status ?? '')
-                            : '';
-                        // match13's prediction, for matches not played yet.
-                        final prediction = match.redScore == null
-                            ? _predictions[match.key]
-                            : null;
-                        final dark =
-                            Theme.of(context).brightness == Brightness.dark;
-                        return Container(
-                          color: mine == null
-                              ? null
-                              : Elysium.warning.fade(dark ? 0.10 : 0.07),
-                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      match.title,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                  ),
-                                  if (startsAt != null)
-                                    material.Text(
-                                      matchClock(startsAt),
-                                      textDirection: TextDirection.ltr,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        color: Elysium.mutedOf(context),
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  if (match.redScore != null) ...[
-                                    const SizedBox(width: 12),
-                                    MatchScore(
-                                      red: match.redScore!,
-                                      blue: match.blueScore ?? 0,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              if (status.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 2),
-                                  child: Text(
-                                    status,
-                                    style: const TextStyle(
-                                      color: Elysium.primary,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                              const SizedBox(height: 3),
-                              AllianceText(
-                                red: match.redTeams,
-                                blue: match.blueTeams,
-                                surrogates: match.surrogateTeams,
-                                highlight: mine?.hasTeam == true
-                                    ? mine!.teamNumber
-                                    : null,
-                              ),
-                              if (prediction != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 3),
-                                  child: _PredictionLine(prediction),
-                                ),
-                              if (mine != null && mine.hasTeam)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 3),
-                                  child: Text(
-                                    mine.isSuper
-                                        ? '${LocaleService.instance.text('Your robot (Super Scouting)')}: ${mine.teamNumber}'
-                                        : '${LocaleService.instance.text('Your robot')}: ${mine.teamNumber}',
-                                    style: const TextStyle(
-                                      color: Elysium.warning,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                    child: _fromTheNext(),
                   ),
           ),
       ],
     );
   }
+
+  /// FRC (V2.3): the next match first on a phone, a table on a laptop.
+  Widget _fromTheNext() => ListenableBuilder(
+        listenable:
+            Listenable.merge([EventMatches.instance, DataRepository.instance]),
+        builder: (context, _) => LayoutBuilder(builder: (context, box) {
+          final groups = MatchGroups.of(_matches);
+          // The column with your robot needs more room.
+          final table = _hasMine ? tableWidth + 100 : tableWidth;
+          if (box.maxWidth >= table) return _table(groups);
+          final rows = foldedMatches(
+            groups,
+            folds: _folds,
+            onFold: () => setState(() {}),
+            row: (match) => _row(match, next: identical(match, groups.next)),
+          );
+          return ListView.separated(
+            padding: const EdgeInsets.only(bottom: 16),
+            itemCount: rows.length,
+            separatorBuilder: (_, __) => const Divider(),
+            itemBuilder: (_, i) => rows[i],
+          );
+        }),
+      );
+
+  Widget _row(TbaMatch match, {required bool next}) {
+    final mine = _mine(match);
+    final status = _statusOf(match);
+    return MatchRow(
+      match: match,
+      next: next,
+      start: _startOf(match),
+      background: mine == null ? null : assignedColor(context),
+      end: match.redScore == null
+          ? null
+          : MatchScore(red: match.redScore!, blue: match.blueScore ?? 0),
+      under: [
+        if (status.isNotEmpty) _Status(status),
+        if (_predictionOf(match) case final prediction?)
+          _PredictionLine(prediction),
+        if (mine != null && mine.hasTeam) _YourRobot(mine),
+      ],
+    );
+  }
+
+  /// Whether this person has a robot to scout in one of these matches.
+  bool get _hasMine => _matches.any((match) => _mine(match)?.hasTeam ?? false);
+
+  Widget _table(MatchGroups groups) => MatchTable(
+        matches: _matches,
+        next: groups.next,
+        start: _startOf,
+        marked: (match) => _mine(match) != null,
+        robot: (match, team, red) => RobotNumber(
+          team,
+          red: red,
+          surrogate: match.surrogateTeams.contains(team),
+        ),
+        more: [
+          if (_hasMine)
+            (
+              label: 'Your robot',
+              width: 120,
+              cell: (match) => switch (_mine(match)) {
+                    final mine? when mine.hasTeam =>
+                      _YourRobot(mine, short: true),
+                    _ => null,
+                  },
+            ),
+          (
+            label: 'Result',
+            width: 150,
+            cell: (match) {
+              if (match.redScore != null) {
+                return MatchScore(
+                    red: match.redScore!, blue: match.blueScore ?? 0);
+              }
+              final status = _statusOf(match);
+              if (status.isNotEmpty) return _Status(status);
+              final prediction = _predictionOf(match);
+              return prediction == null
+                  ? null
+                  : _PredictionLine(prediction, short: true);
+            },
+          ),
+        ],
+      );
 
   Future<void> _reload() async {
     if (widget.competition != null) {
@@ -639,60 +649,13 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
   }
 }
 
-/// "10:05", with the date when it is not today.
-String matchClock(DateTime time) {
-  final t = time.toLocal();
-  final now = DateTime.now();
-  String two(int v) => v.toString().padLeft(2, '0');
-  final clock = '${two(t.hour)}:${two(t.minute)}';
-  return t.year == now.year && t.month == now.month && t.day == now.day
-      ? clock
-      : '${two(t.day)}/${two(t.month)} $clock';
-}
-
-/// Final score, red then blue, each in its alliance color.
-class MatchScore extends StatelessWidget {
-  final int red;
-  final int blue;
-  const MatchScore({super.key, required this.red, required this.blue});
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    const style = TextStyle(
-      fontWeight: FontWeight.w700,
-      fontSize: 14,
-      fontFeatures: [FontFeature.tabularFigures()],
-    );
-    // Always red first, even in Hebrew.
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '$red',
-            style: style.copyWith(
-              color: dark ? AllianceText.redColorDark : AllianceText.redColor,
-            ),
-          ),
-          Text(' – ', style: style.copyWith(color: Elysium.mutedOf(context))),
-          Text(
-            '$blue',
-            style: style.copyWith(
-              color: dark ? AllianceText.blueColorDark : AllianceText.blueColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// "Prediction: Red 68% · 158–117" (match13), in the favourite's colour.
 class _PredictionLine extends StatelessWidget {
   final Match13Prediction prediction;
-  const _PredictionLine(this.prediction);
+
+  /// Without the score, for a table.
+  final bool short;
+  const _PredictionLine(this.prediction, {this.short = false});
 
   @override
   Widget build(BuildContext context) {
@@ -701,11 +664,15 @@ class _PredictionLine extends StatelessWidget {
     final percent =
         ((red ? prediction.redWinProb : 1 - prediction.redWinProb) * 100)
             .round();
-    final color = red ? const Color(0xFFD32F2F) : const Color(0xFF1E5BD8);
+    final color = allianceColor(context, red);
     return Row(
+      mainAxisSize: short ? MainAxisSize.min : MainAxisSize.max,
       children: [
-        Icon(Icons.insights_rounded, size: 15, color: Elysium.mutedOf(context)),
-        const SizedBox(width: 4),
+        if (!short) ...[
+          Icon(Icons.insights_rounded,
+              size: 15, color: Elysium.mutedOf(context)),
+          const SizedBox(width: 4),
+        ],
         Flexible(
           child: material.Text.rich(
             TextSpan(
@@ -716,15 +683,57 @@ class _PredictionLine extends StatelessWidget {
                   text: '${t(red ? 'Red' : 'Blue')} \u2066$percent%\u2069',
                   style: TextStyle(color: color, fontWeight: FontWeight.w700),
                 ),
-                TextSpan(
-                  text: ' · \u2066${prediction.redScore.round()}–'
-                      '${prediction.blueScore.round()}\u2069',
-                ),
+                if (!short)
+                  TextSpan(
+                    text: ' · \u2066${prediction.redScore.round()}–'
+                        '${prediction.blueScore.round()}\u2069',
+                  ),
               ],
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// "On deck": the live status of a match from Nexus.
+class _Status extends StatelessWidget {
+  final String status;
+  const _Status(this.status);
+
+  @override
+  Widget build(BuildContext context) => Text(
+        status,
+        style: TextStyle(
+          color: Elysium.blueTextOf(context),
+          fontWeight: FontWeight.w700,
+          fontSize: 13,
+        ),
+      );
+}
+
+/// The robot the signed-in scouter watches in this match.
+class _YourRobot extends StatelessWidget {
+  final MatchAssignment mine;
+
+  /// Only the number, for a table.
+  final bool short;
+  const _YourRobot(this.mine, {this.short = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = LocaleService.instance.text;
+    final team = mine.teamNumber;
+    return material.Text(
+      short
+          ? '\u2066$team\u2069${mine.isSuper ? ' · ${t('Super')}' : ''}'
+          : '${t(mine.isSuper ? 'Your robot (Super Scouting)' : 'Your robot')}: $team',
+      style: const TextStyle(
+        color: Elysium.warning,
+        fontWeight: FontWeight.w600,
+        fontSize: 13,
+      ),
     );
   }
 }

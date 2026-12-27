@@ -133,8 +133,12 @@ class _PitMapPainter extends CustomPainter {
     TextPainter layout(double fontSize) => TextPainter(
           text: TextSpan(
             text: text,
-            style:
-                TextStyle(color: color, fontSize: fontSize, fontWeight: weight),
+            style: TextStyle(
+              fontFamily: Elysium.font,
+              color: color,
+              fontSize: fontSize,
+              fontWeight: weight,
+            ),
           ),
           textDirection: TextDirection.ltr,
           textAlign: TextAlign.center,

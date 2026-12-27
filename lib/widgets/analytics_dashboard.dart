@@ -7,8 +7,10 @@ import '../services/all_teams_data_service.dart';
 import '../services/analytics_service.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
+import '../services/form_library.dart';
 import '../services/locale_service.dart';
 import '../services/tba_service.dart';
+import '../services/team_rpc.dart';
 import '../theme/elysium_theme.dart';
 import 'data_export_sheet.dart';
 import 'event_bar.dart';
@@ -18,6 +20,9 @@ import 'localized_text.dart';
 import 'match13_data_view.dart';
 import 'pit_data_view.dart';
 import 'super_forms_view.dart';
+import 'what_is_shared_page.dart';
+import '../models/form_file.dart' show FormKind;
+import 'scout_hub.dart' show FormComingSoon;
 
 /// Live analytics used by Strategy (Data tab) and Leader (Data tab).
 /// If [fixedCompetition] is given, the dashboard follows it and hides its own
@@ -106,7 +111,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: [
-            const Icon(Icons.filter_list_rounded, color: Elysium.primary),
+            Icon(Icons.filter_list_rounded, color: Elysium.primaryNow),
             const SizedBox(width: 10),
             DropdownButton<int>(
               value: _year,
@@ -192,17 +197,19 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       children: [
         if (widget.fixedCompetition == null) _selector(theme),
         TextTabs<int>(
-          tabs: const [
+          tabs: [
             (0, 'Scouting'),
             (3, 'Super'),
             (1, 'Pit'),
-            (4, 'match13'),
+            if (!isFtcAccount) (4, 'match13'),
           ],
           selected: _view,
           onSelected: (v) => setState(() => _view = v),
         ),
         Expanded(
           child: switch (_view) {
+            1 when isFtcAccount => const FormComingSoon(FormKind.pit),
+            3 when isFtcAccount => const FormComingSoon(FormKind.superScouting),
             1 => PitDataView(key: ValueKey(comp.id), competition: comp),
             3 => SuperFormsView(key: ValueKey(comp.id), competition: comp),
             4 => Match13DataView(key: ValueKey(comp.id), competition: comp),
@@ -224,24 +231,49 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
           Expanded(
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 340),
-                // The full width: a width measured before the Hebrew font
-                // loads is too small and cuts the labels.
-                child: SegmentedButton<bool>(
-                  expandedInsets: EdgeInsets.zero,
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('Our forms')),
-                    ButtonSegment(value: true, label: Text('All forms')),
-                  ],
-                  selected: {_allTeams},
-                  onSelectionChanged: (v) =>
-                      setState(() => _allTeams = v.first),
-                ),
-              ),
+              // FTC teams keep their forms to themselves (V3).
+              child: isFtcAccount
+                  ? const SizedBox.shrink()
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 340),
+                      // The full width: a width measured before the Hebrew font
+                      // loads is too small and cuts the labels.
+                      child: SegmentedButton<bool>(
+                        expandedInsets: EdgeInsets.zero,
+                        // One line on a small phone, next to the text button.
+                        style: const ButtonStyle(
+                          padding: WidgetStatePropertyAll(
+                              EdgeInsets.symmetric(horizontal: 4)),
+                        ),
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('Our forms')),
+                          ButtonSegment(value: true, label: Text('All forms')),
+                        ],
+                        selected: {_allTeams},
+                        onSelectionChanged: (v) =>
+                            setState(() => _allTeams = v.first),
+                      ),
+                    ),
             ),
           ),
+          if (!isFtcAccount)
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                    builder: (_) => const WhatIsSharedPage()),
+              ),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 44),
+                textStyle: const TextStyle(
+                  fontFamily: Elysium.font,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              child: const Text('What is shared'),
+            ),
           if (isLeader)
             IconButton(
               tooltip: LocaleService.instance.text('Download data'),
@@ -313,7 +345,8 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             },
           )
         : ListenableBuilder(
-            listenable: DataRepository.instance,
+            listenable: Listenable.merge(
+                [DataRepository.instance, FormLibrary.instance]),
             builder: (context, _) =>
                 _analysis(comp, DataRepository.instance.scouting),
           );
@@ -343,6 +376,8 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
       competition: comp,
       scoutingEntries: forms,
       superEntries: DataRepository.instance.superScouting,
+      // The questions only our team asks are in our own forms.
+      form: FormLibrary.instance.dataForm(comp.id, own: !_allTeams),
     );
     // Nothing scouted yet: one message instead of an empty list.
     if (standings.isEmpty) {

@@ -16,8 +16,10 @@ import 'event_bar.dart';
 import 'form_blocks.dart' show TextTabs;
 import 'ftc_team_numbers_section.dart';
 import 'localized_text.dart';
+import 'match_list.dart';
 import 'match_schedule_page.dart';
 import 'playoff_bracket.dart';
+import 'sort_table.dart';
 import 'team_event_forms.dart';
 import 'team_numbers_view.dart' show shortNumber;
 import 'team_picker.dart';
@@ -561,8 +563,110 @@ class EventRankingsView extends StatefulWidget {
 class _EventRankingsViewState extends State<EventRankingsView> {
   String? _picked;
 
+  /// The table of a laptop (V2.3): the column it is sorted by.
+  int _column = _rankColumn;
+  bool _highFirst = false;
+  static const _rankColumn = 1;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => box.maxWidth >= tableWidth
+            ? _table(context, box.maxWidth)
+            : _list(context),
+      );
+
+  Widget _table(BuildContext context, double width) {
+    final info = widget.info;
+    Widget centered(String text) => material.Text(
+          text,
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.ltr,
+          style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+        );
+    final columns = <SortColumn<TbaRankingRow>>[
+      SortColumn(
+        label: 'Team',
+        width: 270,
+        value: (row) => row.teamNumber,
+        cell: (row) {
+          final team = row.teamNumber, name = info.nameOf(team);
+          return Row(children: [
+            TeamLogo(
+              team: info.teams.where((t) => t.number == team).firstOrNull ??
+                  TeamInfo(number: team, name: '', logoUrl: ''),
+              size: 28,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: material.Text(
+                name.isEmpty ? '$team' : '$team — $name',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: _isOwn(team)
+                      ? Theme.of(context).colorScheme.primary
+                      : null,
+                ),
+              ),
+            ),
+          ]);
+        },
+      ),
+      SortColumn(
+        label: 'Rank',
+        width: 76,
+        value: (row) => row.rank,
+        cell: (row) => centered('${row.rank}'),
+      ),
+      for (final (i, sort) in info.sorts.indexed)
+        SortColumn(
+          label: sort.column ?? sort.label,
+          meaning: sort.meaning ?? '',
+          width: 112,
+          value:
+              i == 0 ? (row) => double.tryParse(sort.shown(row)) : sort.value,
+          cell: (row) => centered(sort.shown(row)),
+        ),
+      SortColumn(
+        label: 'Record (W-L-T)',
+        width: 112,
+        value: (row) => row.wins,
+        cell: (row) => centered(row.record),
+      ),
+      SortColumn(
+        label: 'Matches',
+        width: 92,
+        value: (row) => row.played,
+        cell: (row) => centered('${row.played}'),
+      ),
+    ];
+    final by = _column < columns.length ? _column : _rankColumn;
+    final margin = width > 1148 ? (width - 1100) / 2 : 24.0;
+    return ListView(
+      padding: EdgeInsets.fromLTRB(margin, 8, margin, 16),
+      children: [
+        SortTable<TbaRankingRow>(
+          columns: columns,
+          rows: sortRows(
+            sortRows(info.rankings!.rows, (row) => row.rank, highFirst: false),
+            columns[by].value,
+            highFirst: _highFirst,
+          ),
+          sortedBy: by,
+          highFirst: _highFirst,
+          onSort: (i) => setState(() {
+            // The best first; the rank and the team number count up.
+            _highFirst = i == _column ? !_highFirst : i > _rankColumn;
+            _column = i;
+          }),
+          onTap: (row) => _openTeam(context, info, row.teamNumber),
+        ),
+      ],
+    );
+  }
+
+  Widget _list(BuildContext context) {
     final t = LocaleService.instance.text;
     final info = widget.info;
     final muted = Elysium.mutedOf(context);

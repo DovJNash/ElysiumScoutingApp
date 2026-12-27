@@ -7,6 +7,7 @@ import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
 import 'auth_service.dart';
 import 'local_db_service.dart';
+import 'team_rpc.dart';
 
 /// Single source of truth for every screen.
 ///
@@ -132,7 +133,7 @@ class DataRepository extends ChangeNotifier {
       final rows = List<Map<String, dynamic>>.from(
         await _client
             .rpc(
-              function,
+              teamFunction(function),
               params: {
                 'p_user_id': account.userId,
                 'p_password': account.password,
@@ -168,7 +169,7 @@ class DataRepository extends ChangeNotifier {
     while (true) {
       final rows = await _client
           .rpc(
-            function,
+            teamFunction(function),
             params: {
               'p_user_id': account.userId,
               'p_password': account.password,
@@ -208,7 +209,7 @@ class DataRepository extends ChangeNotifier {
   }
 
   Future<void> _pullOnce() async {
-    final account = await AuthService.instance.credentials();
+    final account = await AuthService.instance.teamCredentials();
     if (account == null) return; // signed out: keep the cached data
     await _restorePosition();
     if (_cursorUser != account.userId) {
@@ -268,8 +269,7 @@ class DataRepository extends ChangeNotifier {
   }
 
   static bool _missingFunction(Object e) =>
-      e is PostgrestException &&
-      (e.code == 'PGRST202' || e.code == '42883');
+      e is PostgrestException && (e.code == 'PGRST202' || e.code == '42883');
 
   Future<void> _fullPull(({String userId, String password}) account) async {
     var useSince = !_onlyFullPulls ||
@@ -304,10 +304,10 @@ class DataRepository extends ChangeNotifier {
         // An empty team still gets a cursor: everything after it is new.
         _cursor = useSince
             ? newestChange(
-                ss,
-                'updated_at',
-                newestChange(s, 'updated_at', null),
-              ) ??
+                  ss,
+                  'updated_at',
+                  newestChange(s, 'updated_at', null),
+                ) ??
                 DateTime.utc(2000)
             : null;
         await _savePosition();

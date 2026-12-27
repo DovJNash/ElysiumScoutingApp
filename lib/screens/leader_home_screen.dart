@@ -4,35 +4,71 @@ import 'package:flutter/material.dart' as material show Text;
 
 import 'dart:math';
 
+import '../models/form_file.dart';
 import '../models/match_title.dart';
 import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
 import '../models/team_model.dart';
 import '../services/analytics_service.dart';
 import '../services/auth_service.dart';
+import '../services/current_event.dart';
 import '../services/data_repository.dart';
+import '../services/form_library.dart';
 import '../services/sync_service.dart';
 import '../widgets/event_section.dart';
 import '../widgets/form_blocks.dart';
 import '../theme/elysium_theme.dart';
 import '../widgets/analytics_dashboard.dart';
 import '../widgets/scout_hub.dart';
+import '../widgets/form_editor.dart';
+import '../widgets/leader_operations_page.dart';
+import '../widgets/role_home.dart';
 import '../widgets/role_shell.dart';
+import '../widgets/strategy_section.dart';
 import '../widgets/event_bar.dart';
 import '../widgets/entry_detail_dialog.dart';
 
 import '../widgets/localized_text.dart';
+import '../widgets/filled_by.dart';
 import '../widgets/form_viewer.dart';
 
-/// Leader: the event's data, scouting, forms, scouter rankings and
-/// schedule. Members, assignments and codes are in Leader tools (account
-/// menu); competitions are created and edited from the event bar.
+/// Leader: whose forms are missing and what nobody scouted (V2.3), then
+/// scouting, the data, the pick list with the match plans, and the event.
+/// The submitted forms, the scout ratings, the assignments and the form
+/// editor open from the home screen; members and codes are in Leader tools
+/// (account menu); competitions are created and edited from the event bar.
 class LeaderHomeScreen extends StatelessWidget {
   const LeaderHomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) => RoleShell(
         destinations: [
+          ShellDestination(
+            icon: Icons.home_outlined,
+            selectedIcon: Icons.home_rounded,
+            label: 'Home',
+            builder: (_) => WithCurrentEvent(
+              builder: (_, competition) => RoleHome(
+                key: ValueKey(competition.id),
+                competition: competition,
+                tools: [
+                  (
+                    'Submitted forms',
+                    (c) => SubmittedFormsPage(competition: c)
+                  ),
+                  ('Scout Ratings', (_) => const ScoutRatingsPage()),
+                  ('Assign matches', (_) => const LeaderOperationsPage()),
+                  ('Scouting forms', (_) => const FormEditorPage()),
+                ],
+              ),
+            ),
+          ),
+          ShellDestination(
+            icon: Icons.assignment_outlined,
+            selectedIcon: Icons.assignment_rounded,
+            label: 'Scout',
+            builder: (_) => const ScoutHub(),
+          ),
           ShellDestination(
             icon: Icons.bar_chart_outlined,
             selectedIcon: Icons.bar_chart_rounded,
@@ -45,24 +81,13 @@ class LeaderHomeScreen extends StatelessWidget {
             ),
           ),
           ShellDestination(
-            icon: Icons.sports_score_outlined,
-            selectedIcon: Icons.sports_score_rounded,
-            label: 'Scout',
-            builder: (_) => const ScoutHub(),
-          ),
-          ShellDestination(
-            icon: Icons.folder_open_outlined,
-            selectedIcon: Icons.folder_open_rounded,
-            label: 'Forms',
+            icon: Icons.format_list_numbered_rounded,
+            selectedIcon: Icons.format_list_numbered_rounded,
+            label: 'Strategy',
             builder: (_) => WithCurrentEvent(
-              builder: (_, competition) => _FormsTab(competition: competition),
+              builder: (_, competition) =>
+                  StrategySection(competition: competition),
             ),
-          ),
-          ShellDestination(
-            icon: Icons.leaderboard_outlined,
-            selectedIcon: Icons.leaderboard_rounded,
-            label: 'Scout Ratings',
-            builder: (_) => const _RankingsSection(),
           ),
           ShellDestination(
             icon: Icons.calendar_month_outlined,
@@ -74,6 +99,29 @@ class LeaderHomeScreen extends StatelessWidget {
             ),
           ),
         ],
+      );
+}
+
+/// Every form the team sent at the event (V2.3: from the home screen).
+class SubmittedFormsPage extends StatelessWidget {
+  final CompetitionInfo competition;
+  const SubmittedFormsPage({super.key, required this.competition});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Submitted forms')),
+        body: SafeArea(child: _FormsTab(competition: competition)),
+      );
+}
+
+/// How well the scouts do (V2.3: from the home screen).
+class ScoutRatingsPage extends StatelessWidget {
+  const ScoutRatingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Scout Ratings')),
+        body: const SafeArea(child: _RankingsSection()),
       );
 }
 
@@ -145,7 +193,8 @@ class _RankingsTab extends StatelessWidget {
                       'Accuracy compares each form to what the other scouters '
                       'entered for the same match and robot.\n\n'
                       'Volume: 12.5 points per form, up to 100.\n\n'
-                      'Speed: forms filled in about 2 minutes score highest.',
+                      'Speed: forms that are sent soon after the match score '
+                      'highest.',
                     ),
                     actions: [
                       TextButton(
@@ -189,7 +238,7 @@ class _RankingsTab extends StatelessWidget {
                                     fontWeight: FontWeight.w700,
                                     fontSize: 15,
                                     color: i == 0
-                                        ? Elysium.primary
+                                        ? Elysium.primaryNow
                                         : Elysium.mutedOf(context),
                                     fontFeatures: const [
                                       FontFeature.tabularFigures(),
@@ -226,7 +275,8 @@ class _RankingsTab extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
-                                  color: dark ? Elysium.darkTextNow : Elysium.text,
+                                  color:
+                                      dark ? Elysium.darkTextNow : Elysium.text,
                                   fontFeatures: const [
                                     FontFeature.tabularFigures(),
                                   ],
@@ -255,14 +305,26 @@ class _OverallRankingsTab extends StatefulWidget {
 }
 
 class _OverallRankingsTabState extends State<_OverallRankingsTab> {
-  List<CompetitionInfo> _competitions = [];
+  /// Null until the events saved on this device are read.
+  List<CompetitionInfo>? _competitions;
+
+  /// Every year has its own game, so points of two years are never mixed.
+  int _year = CurrentEvent.instance.year;
 
   @override
   void initState() {
     super.initState();
-    CompetitionRepository.loadCompetitions().then((competitions) {
-      if (mounted) setState(() => _competitions = competitions);
-    });
+    _load();
+  }
+
+  /// The events saved on this device at once, then the newest lists.
+  Future<void> _load() async {
+    for (final saved in [true, false]) {
+      final competitions =
+          await CompetitionRepository.allCompetitions(saved: saved);
+      if (!mounted) return;
+      setState(() => _competitions = competitions);
+    }
   }
 
   @override
@@ -272,12 +334,17 @@ class _OverallRankingsTabState extends State<_OverallRankingsTab> {
       builder: (context, _) {
         final repo = DataRepository.instance;
         final dark = Theme.of(context).brightness == Brightness.dark;
+        final forms = [
+          for (final e in repo.scouting)
+            if (FormLibrary.seasonOfEntry(e) == _year) e,
+        ];
         final totals = <int, List<TeamStandingSummary>>{};
-        for (final competition in _competitions) {
+        for (final competition in _competitions ?? const <CompetitionInfo>[]) {
           final standings = AnalyticsService.computeTeamStandings(
             competition: competition,
-            scoutingEntries: repo.scouting,
+            scoutingEntries: forms,
             superEntries: repo.superScouting,
+            form: FormLibrary.instance.dataFormOfSeason(_year),
           );
           for (final standing in standings.where(
             (item) => item.matchesScouted > 0,
@@ -302,13 +369,30 @@ class _OverallRankingsTabState extends State<_OverallRankingsTab> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: SegmentedButton<int>(
+                  expandedInsets: EdgeInsets.zero,
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final year in CompetitionRepository.seasons)
+                      ButtonSegment(value: year, label: Text('$year')),
+                  ],
+                  selected: {_year},
+                  onSelectionChanged: (v) => setState(() => _year = v.first),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
             const SectionTitle(
               'Overall Team Rankings',
               subtitle:
                   'Average composite rating across every competition with this team scouted.',
             ),
             const SizedBox(height: 14),
-            if (overall.isEmpty)
+            if (_competitions != null && overall.isEmpty)
               const Center(
                 child: Padding(
                   padding: EdgeInsets.all(24),
@@ -333,7 +417,7 @@ class _OverallRankingsTabState extends State<_OverallRankingsTab> {
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: index == 0
-                                    ? Elysium.primary
+                                    ? Elysium.primaryNow
                                     : Elysium.mutedOf(context),
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
@@ -346,8 +430,9 @@ class _OverallRankingsTabState extends State<_OverallRankingsTab> {
                             '${row.$1} • ${row.$2}',
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          subtitle:
-                              Text('${row.$5} matches across competitions'),
+                          subtitle: Text(row.$5 == 1
+                              ? '1 match across competitions'
+                              : '${row.$5} matches across competitions'),
                           trailing: Text(
                             row.$4.toStringAsFixed(1),
                             style: TextStyle(
@@ -373,8 +458,20 @@ class _OverallRankingsTabState extends State<_OverallRankingsTab> {
 }
 
 // ------------------------------------------------------------------- Forms
-/// One line about a match form (V1.4.7): fuel scored and the climb.
+/// One line about a match form (V1.4.7): what was scored and the climb.
 String _matchSummary(ScoutingEntry s, String Function(String) t) {
+  if (s.form.isNotEmpty) {
+    if (!s.robotShowed) return t("Robot didn't show up");
+    final form = FormLibrary.instance.formOf(s.form);
+    if (form == null) return '';
+    final answers = s.form.read();
+    return [
+      for (final q in form.questions)
+        if (q.scores || q.topic == QuestionTopic.climb)
+          if (answers.shown(q) case final text when text.isNotEmpty)
+            q.split ? text : '${q.title}: $text',
+    ].join(' · ');
+  }
   final v = s.v4;
   if (v == null) {
     return '${t('Autonomous')} ${s.fuelValue(s.autoShoot)} · '
@@ -384,6 +481,19 @@ String _matchSummary(ScoutingEntry s, String Function(String) t) {
   return '${t('Autonomous')} ${v.autoBallsShot} · '
       '${t('Teleop')} ${v.teleopBallsShot} · '
       '${t('Climb')} ${climb.isEmpty ? t('No') : climb}';
+}
+
+/// One line about a Super Scouting report: its first answers.
+String _superSummary(SuperScoutingEntry u, String Function(String) t) {
+  final rows = u.form.isNotEmpty ? u.form.detailRows() : u.v5?.detailRows(t);
+  if (rows == null) {
+    return 'BPS ${u.bps.isEmpty ? '-' : u.bps} | '
+        'Miss ${u.missPercent.isEmpty ? '-' : u.missPercent}';
+  }
+  return [
+    for (final e in rows.entries)
+      if (e.value.trim().isNotEmpty) '${t(e.key)}: ${t(e.value)}',
+  ].take(3).join(' · ');
 }
 
 class _Row {
@@ -445,7 +555,7 @@ class _FormsTabState extends State<_FormsTab> {
     final person = people.containsKey(_person) ? _person : null;
     final team = teams.contains(_teamFilter) ? _teamFilter : null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Row(
         children: [
           Expanded(
@@ -521,6 +631,23 @@ class _FormsTabState extends State<_FormsTab> {
       return (color: Elysium.muted, label: 'Not enough peer forms');
     }
 
+    ({Color color, String label}) verdict(double error) => error <= 0.35
+        ? (color: Elysium.success, label: 'High form accuracy')
+        : error >= 0.65
+            ? (color: Elysium.danger, label: 'Low form accuracy')
+            : (color: Elysium.warning, label: 'Moderate form accuracy');
+
+    if (entry.form.isNotEmpty) {
+      final off = AnalyticsService.difference(
+        entry,
+        peers,
+        FormLibrary.instance.dataForm(competition.id, own: false),
+      );
+      return off == null
+          ? (color: Elysium.muted, label: 'Not enough peer forms')
+          : verdict(off);
+    }
+
     double median(Iterable<num> values) {
       final sorted = [...values]..sort();
       final middle = sorted.length ~/ 2;
@@ -568,14 +695,7 @@ class _FormsTabState extends State<_FormsTab> {
           ),
         ].reduce((a, b) => a + b) /
         5;
-
-    if (error <= 0.35) {
-      return (color: Elysium.success, label: 'High form accuracy');
-    }
-    if (error >= 0.65) {
-      return (color: Elysium.danger, label: 'Low form accuracy');
-    }
-    return (color: Elysium.warning, label: 'Moderate form accuracy');
+    return verdict(error);
   }
 
   @override
@@ -630,13 +750,13 @@ class _FormsTabState extends State<_FormsTab> {
                         final u = r.superEntry;
                         final title = s != null
                             ? '${t(fullMatchTitle(s.matchLevel, s.matchSet, s.matchNum))}'
-                                ' · ${t('Team')} ${s.teamNum} — ${s.scouterName}'
+                                ' · ${t('Team')} ${s.teamNum}'
                             : '${t('Super Scouting')} · '
                                 '${u!.v5?.hasMatch == true ? '${t(u.v5!.matchTitle)} · ' : ''}'
-                                '${t('Team')} ${u.teamNum} — ${u.scouterName}';
+                                '${t('Team')} ${u.teamNum}';
                         final sub = s != null
                             ? _matchSummary(s, t)
-                            : 'BPS ${u!.bps.isEmpty ? '-' : u.bps} | Miss ${u.missPercent.isEmpty ? '-' : u.missPercent}';
+                            : _superSummary(u!, t);
                         final synced = s?.isSynced ?? u!.isSynced;
 
                         return ElysiumCard(
@@ -682,19 +802,29 @@ class _FormsTabState extends State<_FormsTab> {
                                 fontSize: 14,
                               ),
                             ),
-                            subtitle: Row(
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Flexible(
-                                  child: material.Text(sub),
+                                FilledByLine(s?.scouterName ?? u!.scouterName),
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: material.Text(
+                                        sub,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (!synced) ...[
+                                      const SizedBox(width: 6),
+                                      const Icon(
+                                        Icons.cloud_off_rounded,
+                                        size: 14,
+                                        color: Elysium.warning,
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                                if (!synced) ...[
-                                  const SizedBox(width: 6),
-                                  const Icon(
-                                    Icons.cloud_off_rounded,
-                                    size: 14,
-                                    color: Elysium.warning,
-                                  ),
-                                ],
                               ],
                             ),
                             trailing: IconButton(

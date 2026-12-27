@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../services/locale_service.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
@@ -5,13 +7,16 @@ import 'package:flutter/services.dart';
 import '../models/team_model.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
+import '../services/event_now.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
 import 'app_back.dart';
 import 'alliance_text.dart';
+import 'match_list.dart';
 import 'team_picker.dart';
+import 'while_shown.dart';
 
 /// How a scout chooses what to scout.
 enum ScoutPickMode { assigned, byMatch, byTeam }
@@ -33,31 +38,40 @@ class ScoutModeSwitch extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: double.infinity,
-        child: SegmentedButton<ScoutPickMode>(
-          showSelectedIcon: false,
-          segments: [
-            if (showAssigned)
-              const ButtonSegment(
-                value: ScoutPickMode.assigned,
-                icon: Icon(Icons.checklist_rounded),
-                label: Text('Assigned'),
-              ),
-            const ButtonSegment(
-              value: ScoutPickMode.byMatch,
-              icon: Icon(Icons.format_list_numbered_rounded),
-              label: Text('By match'),
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) {
+          // On a very narrow phone the words need the room of the icons.
+          final icons = !showAssigned || box.maxWidth >= 320;
+          ButtonSegment<ScoutPickMode> segment(
+            ScoutPickMode value,
+            IconData icon,
+            String label,
+          ) =>
+              ButtonSegment(
+                value: value,
+                icon: icons ? Icon(icon) : null,
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label, maxLines: 1),
+                ),
+              );
+          return SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<ScoutPickMode>(
+              showSelectedIcon: false,
+              segments: [
+                if (showAssigned)
+                  segment(ScoutPickMode.assigned, Icons.checklist_rounded,
+                      'Assigned'),
+                segment(ScoutPickMode.byMatch,
+                    Icons.format_list_numbered_rounded, 'By match'),
+                segment(ScoutPickMode.byTeam, Icons.groups_rounded, 'By team'),
+              ],
+              selected: {mode},
+              onSelectionChanged: (value) => onChanged(value.first),
             ),
-            const ButtonSegment(
-              value: ScoutPickMode.byTeam,
-              icon: Icon(Icons.groups_rounded),
-              label: Text('By team'),
-            ),
-          ],
-          selected: {mode},
-          onSelectionChanged: (value) => onChanged(value.first),
-        ),
+          );
+        },
       );
 }
 
@@ -101,8 +115,9 @@ class ScoutMatchPicker extends StatefulWidget {
   State<ScoutMatchPicker> createState() => _ScoutMatchPickerState();
 }
 
-class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
+class _ScoutMatchPickerState extends State<ScoutMatchPicker> with WhileShown {
   List<TbaMatch> _matches = [];
+  final _folds = MatchFolds();
   bool _loading = true;
   TbaMatch? _match;
   final _search = TextEditingController();
@@ -142,8 +157,16 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
     super.dispose();
   }
 
+  /// The live times, only while the list is on screen.
+  @override
+  void onShown() => EventMatches.instance.watch();
+  @override
+  void onHidden() => EventMatches.instance.unwatch();
+
   Future<void> _load() async {
     final id = widget.competition.id;
+    // It knows which matches were played.
+    unawaited(EventMatches.instance.open(id));
     if (mounted) setState(() => _loading = true);
     List<TbaMatch> matches;
     try {
@@ -202,7 +225,8 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
   Widget build(BuildContext context) {
     final match = _match;
     return ListenableBuilder(
-      listenable: DataRepository.instance,
+      listenable:
+          Listenable.merge([DataRepository.instance, EventMatches.instance]),
       builder: (context, _) {
         if (widget.byTeam) {
           final team = _teamChoice;
@@ -306,7 +330,7 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
       leading: Icon(
         Icons.circle,
         size: 14,
-        color: red ? const Color(0xFFD32F2F) : const Color(0xFF1E5BD8),
+        color: allianceColor(context, red),
       ),
       trailing: scouted
           ? const Icon(Icons.check_rounded, color: Elysium.success)
@@ -334,6 +358,18 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
       if (_hideDone && _doneIn(m).isNotEmpty) return false;
       return true;
     }).toList();
+    final next = MatchGroups.of(_matches).next;
+    Widget row(TbaMatch match) =>
+        _matchTile(match, next: identical(match, next));
+    // The list begins with the next match; a search looks in all of them.
+    final rows = _query.isNotEmpty
+        ? [for (final match in shown) row(match)]
+        : foldedMatches(
+            MatchGroups.of(shown),
+            folds: _folds,
+            onFold: () => setState(() {}),
+            row: row,
+          );
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -362,8 +398,9 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
               ),
             ),
           ] else ...[
-            if (_upNext() case final next?) ...[
-              _upNextCard(next),
+            // The list below begins with the next match.
+            if (_upNext() case final up? when !identical(up, next)) ...[
+              _upNextCard(up),
               const SizedBox(height: 12),
             ],
             TextField(
@@ -395,7 +432,7 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
               onChanged: (v) => setState(() => _hideDone = v),
               title: const Text('Hide matches I already scouted'),
             ),
-            if (shown.isEmpty)
+            if (rows.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(
@@ -404,13 +441,13 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
                   style: TextStyle(color: Elysium.mutedOf(context)),
                 ),
               ),
-            if (shown.isNotEmpty)
+            if (rows.isNotEmpty)
               ElysiumCard(
                 child: Column(
                   children: [
-                    for (var i = 0; i < shown.length; i++) ...[
+                    for (final (i, row) in rows.indexed) ...[
                       if (i > 0) const Divider(),
-                      _matchTile(shown[i]),
+                      row,
                     ],
                   ],
                 ),
@@ -441,34 +478,29 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
   }
 
   Widget _upNextCard(TbaMatch match) => ElysiumCard(
-        borderColor: Elysium.primary,
+        borderColor: Elysium.primaryNow,
         child: ListTile(
           title: Text(
             'Up next: ${match.title}',
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.w600,
-              color: Elysium.primary,
+              color: Elysium.blueTextOf(context),
             ),
           ),
-          trailing:
-              const Icon(Icons.arrow_forward_rounded, color: Elysium.primary),
+          trailing: Icon(Icons.arrow_forward_rounded,
+              color: Elysium.blueTextOf(context)),
           onTap: () => setState(() => _match = match),
         ),
       );
 
-  Widget _matchTile(TbaMatch match) {
+  Widget _matchTile(TbaMatch match, {required bool next}) {
     final done = _doneIn(match);
-    return ListTile(
-      title: Text(
-        match.title,
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
-      subtitle: AllianceText(
-        red: match.redTeams,
-        blue: match.blueTeams,
-        surrogates: match.surrogateTeams,
-      ),
-      trailing: done.isEmpty
+    return MatchRow(
+      match: match,
+      next: next,
+      start: EventMatches.instance
+          .startOf(match.matchLevel, match.setNumber, match.matchNumber),
+      end: done.isEmpty
           ? null
           : Text(
               done.length == 1 ? 'Scouted' : '${done.length} scouted',
@@ -539,9 +571,11 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> {
             () => setState(() => _match = null),
           ),
           const SizedBox(height: 10),
-          alliance('Red alliance', match.redTeams, const Color(0xFFD32F2F)),
+          alliance(
+              'Red alliance', match.redTeams, allianceColor(context, true)),
           const SizedBox(height: 16),
-          alliance('Blue alliance', match.blueTeams, const Color(0xFF1E5BD8)),
+          alliance(
+              'Blue alliance', match.blueTeams, allianceColor(context, false)),
         ],
       ),
     );

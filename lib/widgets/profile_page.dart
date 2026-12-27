@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
 
-import '../services/app_settings_service.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
 import '../services/locale_service.dart';
@@ -9,6 +8,7 @@ import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'home_button.dart';
 import 'app_version_card.dart';
+import 'filled_by.dart';
 import 'localized_text.dart';
 import 'form_viewer.dart';
 
@@ -263,22 +263,6 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(height: 6),
               const AppVersionCard(),
               const SizedBox(height: 18),
-              const SectionTitle('App preferences'),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Dark mode'),
-                value: AppSettingsService.instance.isDarkMode,
-                onChanged: AppSettingsService.instance.setDarkMode,
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('App language'),
-                trailing: const LocaleSwitchButton(),
-                subtitle: Text(
-                  LocaleService.instance.isHebrew ? 'עברית' : 'English',
-                ),
-              ),
-              const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: () async {
                   await AuthService.instance.logout();
@@ -335,6 +319,7 @@ class _ProfilePageState extends State<ProfilePage> {
       .map(
         (entry) => _formTile(
           'Match • ${entry.competition} • ${entry.teamNum} • ${entry.matchNum}',
+          entry.scouterName,
           entry.createdAt,
           () => openSubmittedForm(context, match: entry),
         ),
@@ -347,6 +332,7 @@ class _ProfilePageState extends State<ProfilePage> {
           .map(
             (entry) => _formTile(
               'Super scouting • ${entry.competition} • ${entry.teamNum}',
+              entry.scouterName,
               entry.createdAt,
               () => openSubmittedForm(context, superEntry: entry),
             ),
@@ -358,19 +344,27 @@ class _ProfilePageState extends State<ProfilePage> {
       .map(
         (entry) => _formTile(
           'Pit scouting • ${entry.competition} • ${entry.teamNum}',
+          entry.scouterName,
           entry.createdAt,
           () => openSubmittedForm(context, pit: entry),
         ),
       )
       .toList();
 
-  Widget _formTile(String title, String createdAt, VoidCallback onTap) {
+  Widget _formTile(
+      String title, String name, String createdAt, VoidCallback onTap) {
     final date = DateTime.tryParse(createdAt);
     return ElysiumCard(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         title: Text(title),
-        subtitle: Text(date == null ? createdAt : date.toLocal().toString()),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FilledByLine(name),
+            Text(date == null ? createdAt : date.toLocal().toString()),
+          ],
+        ),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: onTap,
       ),

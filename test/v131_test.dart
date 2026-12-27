@@ -5,7 +5,6 @@ import 'package:frc_scouting_app/models/scouting_form_config.dart';
 import 'package:frc_scouting_app/services/form_settings_service.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
 import 'package:frc_scouting_app/services/update_service.dart';
-import 'package:frc_scouting_app/widgets/form_customization_view.dart';
 
 void main() {
   group('update check', () {
@@ -54,8 +53,8 @@ void main() {
     });
 
     test('a removed pit question also removes its follow-up questions', () {
-      final followUp = PitScoutingV5Config.fields
-          .firstWhere((f) => f.showWhenKey != null);
+      final followUp =
+          PitScoutingV5Config.fields.firstWhere((f) => f.showWhenKey != null);
       final parent = PitScoutingV5Config.fields
           .firstWhere((f) => f.key == followUp.showWhenKey);
       final service = FormSettingsService.instance;
@@ -77,33 +76,6 @@ void main() {
         }
       }
       await LocaleService.instance.setLocale(const Locale('en'));
-    });
-
-    testWidgets('removing a question moves it to the removed list',
-        (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      await LocaleService.instance.setLocale(const Locale('en'));
-      // Tall enough to build the whole list.
-      tester.view.physicalSize = const Size(800, 4000);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(body: FormCustomizationView()),
-      ));
-      await tester.pumpAndSettle();
-      expect(find.text('Nothing was removed.'), findsOneWidget);
-      expect(find.text('Save for the team'), findsNothing);
-
-      await tester.tap(find.byIcon(Icons.remove_circle_outline_rounded).first);
-      await tester.pumpAndSettle();
-      expect(find.text('Nothing was removed.'), findsNothing);
-      expect(find.text('Add back'), findsOneWidget);
-      expect(find.text('Save for the team'), findsOneWidget);
-
-      await tester.tap(find.text('Add back'));
-      await tester.pumpAndSettle();
-      expect(find.text('Nothing was removed.'), findsOneWidget);
-      expect(find.text('Save for the team'), findsNothing);
     });
   });
 }
