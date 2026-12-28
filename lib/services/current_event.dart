@@ -31,6 +31,11 @@ class CurrentEvent extends ChangeNotifier {
   CompetitionInfo? get competition => _competition;
   bool get loading => _loading;
 
+  /// The name of a team of the open event ('' when it is not known).
+  String teamName(int team) =>
+      _competition?.teams.where((t) => t.number == team).firstOrNull?.ownName ??
+      '';
+
   /// Whether [competitions] are the ones of [year] (while a newly chosen
   /// season still loads, they are the last season's).
   bool get listed => _listYear == _year && _competitions.isNotEmpty;

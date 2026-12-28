@@ -23,6 +23,7 @@ What the app does and how to set it up is in [README.md](README.md).
    | To change | Go to |
    | --- | --- |
    | The questions of a form | In the app, with the form editor (no new version needed) |
+   | The FTC match form of every team | A new file in `assets/forms` with the next `version`, and its name in `bundled` in `lib/services/form_library.dart`. Never change the old file: the submitted forms need it to open |
    | Any text, or its Hebrew | `lib/services/locale_service.dart` |
    | Colors, fonts, the version on screen | `lib/theme/elysium_theme.dart` |
    | A page | `lib/screens` and `lib/widgets` |

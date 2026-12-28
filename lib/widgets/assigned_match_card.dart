@@ -8,6 +8,7 @@ import '../services/match_assignment_service.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
+import 'alliance_text.dart';
 import 'localized_text.dart';
 import 'event_bar.dart';
 import 'team_picker.dart';
@@ -44,6 +45,13 @@ class AssignedMatchCard extends StatelessWidget {
     }
     return TeamInfo.unlisted(number);
   }
+
+  /// Whether a robot on the card has a name to show under its number.
+  bool get _named => [
+        ...?match?.redTeams,
+        ...?match?.blueTeams,
+        assignment.teamNumber,
+      ].any((team) => _team(team).ownName.isNotEmpty);
 
   @override
   Widget build(BuildContext context) {
@@ -180,17 +188,33 @@ class AssignedMatchCard extends StatelessWidget {
             children: [
               TeamLogo(team: _team(number), size: logo),
               const SizedBox(height: 6),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '$number',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: palette.text,
+              // As high for a long number, which is written smaller.
+              SizedBox(
+                height: MediaQuery.textScalerOf(context).scale(18) * 1.3,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$number',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: palette.text,
+                    ),
                   ),
                 ),
               ),
+              // Always the room of two lines, so all tiles are as high.
+              if (_named)
+                SizedBox(
+                  height:
+                      MediaQuery.textScalerOf(context).scale(11) * 1.2 * 2 + 1,
+                  child: TeamNameText(
+                    _team(number).ownName,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    color: palette.text,
+                  ),
+                ),
             ],
           ),
         );

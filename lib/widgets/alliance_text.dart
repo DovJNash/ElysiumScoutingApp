@@ -1,5 +1,8 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
+import '../services/current_event.dart';
 import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
 
@@ -13,7 +16,65 @@ Color allianceColor(BuildContext context, bool? red) {
   };
 }
 
-/// "1937 2 3  vs  4 5 6" with the red and blue alliances in their colors.
+/// The name of a team, small, under its number (V3.1.1).
+class TeamNameText extends StatelessWidget {
+  final String name;
+  final int maxLines;
+  final TextAlign? textAlign;
+  final Color? color;
+  const TeamNameText(
+    this.name, {
+    super.key,
+    this.maxLines = 1,
+    this.textAlign,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => Text(
+          name,
+          maxLines: maxLines,
+          overflow: TextOverflow.ellipsis,
+          textAlign: textAlign,
+          style: TextStyle(
+            fontSize: _size(context, box.maxWidth),
+            height: 1.2,
+            color: color ?? Elysium.mutedOf(context),
+          ),
+        ),
+      );
+
+  /// A bit smaller when a word would be cut in the middle ("Steampu-nk").
+  double _size(BuildContext context, double room) {
+    const normal = 11.0, smallest = 8.5;
+    if (!room.isFinite) return normal;
+    final painter = TextPainter(
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    var widest = 0.0;
+    for (final word in name.split(RegExp(r'\s+'))) {
+      painter
+        ..text = TextSpan(
+          text: word,
+          style: DefaultTextStyle.of(context)
+              .style
+              .merge(const TextStyle(fontSize: normal)),
+        )
+        ..layout();
+      widest = max(widest, painter.width);
+    }
+    painter.dispose();
+    // Half a pixel less, for rounding.
+    return widest <= room
+        ? normal
+        : (normal * (room - 0.5) / widest).clamp(smallest, normal);
+  }
+}
+
+/// "1937 2 3  vs  4 5 6" with the red and blue alliances in their colors,
+/// and the names of the teams under their numbers.
 /// Surrogates get a star; [highlight] (for example your robot) is underlined.
 class AllianceText extends StatelessWidget {
   final List<int> red;
@@ -37,7 +98,12 @@ class AllianceText extends StatelessWidget {
   static const blueColorDark = Color(0xFF7FA8FF);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: CurrentEvent.instance,
+        builder: (context, _) => _build(context),
+      );
+
+  Widget _build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     // No robots known (a source that lists only the scores):
     // say so instead of a lone "vs".
@@ -47,21 +113,75 @@ class AllianceText extends StatelessWidget {
         style: TextStyle(fontSize: 13, color: Elysium.mutedOf(context)),
       );
     }
-    List<InlineSpan> side(List<int> teams, Color color) => [
-          for (var i = 0; i < teams.length; i++) ...[
-            if (i > 0) const TextSpan(text: '  '),
-            TextSpan(
-              text: '${teams[i]}${surrogates.contains(teams[i]) ? '*' : ''}',
-              style: TextStyle(
-                color: color,
-                fontWeight:
-                    teams[i] == highlight ? FontWeight.w700 : FontWeight.w600,
-                decoration: teams[i] == highlight
-                    ? TextDecoration.underline
-                    : TextDecoration.none,
-                decorationThickness: 2,
+    final redNow = dark ? redColorDark : redColor;
+    final blueNow = dark ? blueColorDark : blueColor;
+    TextSpan number(int team, Color color) => TextSpan(
+          text: '$team${surrogates.contains(team) ? '*' : ''}',
+          style: TextStyle(
+            color: color,
+            fontWeight: team == highlight ? FontWeight.w700 : FontWeight.w600,
+            decoration: team == highlight
+                ? TextDecoration.underline
+                : TextDecoration.none,
+            decorationThickness: 2,
+          ),
+        );
+    final vsStyle = TextStyle(
+      color: Elysium.muted.fade(0.8),
+      fontWeight: FontWeight.w600,
+      fontSize: 12,
+    );
+    final nameOf = CurrentEvent.instance.teamName;
+    if ([...red, ...blue].any((team) => nameOf(team).isNotEmpty)) {
+      Widget robot(int team, Color color) => Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text.rich(
+                      number(team, color),
+                      maxLines: 1,
+                      style: TextStyle(fontSize: size, height: 1.3),
+                    ),
+                  ),
+                  if (nameOf(team) case final name when name.isNotEmpty)
+                    TeamNameText(name, maxLines: 2),
+                ],
               ),
             ),
+          );
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          // Not spread over a whole laptop.
+          constraints:
+              BoxConstraints(maxWidth: 30.0 + 92 * (red.length + blue.length)),
+          // Red is on the left in Hebrew too.
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final team in red) robot(team, redNow),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 2, 8, 0),
+                  child: Text('vs', style: vsStyle),
+                ),
+                for (final team in blue) robot(team, blueNow),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    List<InlineSpan> side(List<int> teams, Color color) => [
+          for (final (i, team) in teams.indexed) ...[
+            if (i > 0) const TextSpan(text: '  '),
+            number(team, color),
           ],
         ];
     final numbers = Text.rich(
@@ -72,16 +192,9 @@ class AllianceText extends StatelessWidget {
       TextSpan(
         style: TextStyle(fontSize: size, height: 1.3),
         children: [
-          ...side(red, dark ? redColorDark : redColor),
-          TextSpan(
-            text: '   vs   ',
-            style: TextStyle(
-              color: Elysium.muted.fade(0.8),
-              fontWeight: FontWeight.w600,
-              fontSize: 12,
-            ),
-          ),
-          ...side(blue, dark ? blueColorDark : blueColor),
+          ...side(red, redNow),
+          TextSpan(text: '   vs   ', style: vsStyle),
+          ...side(blue, blueNow),
         ],
       ),
     );

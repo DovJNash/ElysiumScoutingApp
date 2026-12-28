@@ -20,6 +20,10 @@ class TeamInfo {
     required this.logoUrl,
   });
 
+  /// '' when the team has no name of its own ("Team 12016").
+  String get ownName =>
+      name == '$number' || name == 'Team $number' ? '' : name.trim();
+
   factory TeamInfo.fromJson(Map<String, dynamic> json) {
     final number = (json['number'] as num).toInt();
     final custom = json['logoUrl'] as String?;

@@ -83,6 +83,15 @@ class TeamForm {
       answers.set(q.key, false);
       shown.add(q);
     }
+    // The same for a counter of one period: "put nothing into a Flower" is
+    // a 0, or the average on the Data page would be too high.
+    for (final q in questions) {
+      if (q.kind != QuestionKind.counter || !q.data) continue;
+      if (q.split || q.period == null || q.when == null) continue;
+      if (shown.contains(q) || !answers.has(q.when!.key)) continue;
+      answers.setCount(q.key, 0);
+      shown.add(q);
+    }
     String part(bool extra) {
       final keys = {
         for (final q in shown)
@@ -118,12 +127,16 @@ class FormLibrary extends ChangeNotifier {
   FormLibrary._();
   static final FormLibrary instance = FormLibrary._();
 
-  /// Version 1 of each form of a game. Published versions start at 2.
+  /// The forms that come with the app. A changed form is a new file with the
+  /// next version, and the old file stays: submitted forms open with it. The
+  /// app cannot publish the shared FTC form, so its next number is free;
+  /// published versions of the FRC forms start at 2.
   static const List<String> bundled = [
     'assets/forms/frc-2026-match.json',
     'assets/forms/frc-2026-super.json',
     'assets/forms/frc-2026-pit.json',
     'assets/forms/ftc-2026-match.json',
+    'assets/forms/ftc-2026-match-v2.json',
   ];
 
   final Map<String, FormFile> _files = {};

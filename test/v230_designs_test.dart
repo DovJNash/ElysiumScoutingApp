@@ -374,7 +374,7 @@ void main() {
       expect(find.text('Qualification 28'), findsOneWidget);
       expect(find.text('130'), findsOneWidget);
       expect(tester.getTopLeft(find.text('Qualification 31')).dy,
-          inInclusiveRange(top + 120, top + 160));
+          inInclusiveRange(top + 150, top + 200));
       expect(find.text('in 6 min'), findsOneWidget);
       // A robot of the third blue place is always in the same column.
       final places = {
@@ -442,7 +442,8 @@ void main() {
       expect(lines, findsWidgets);
       for (final line in lines.evaluate()) {
         final box = line.renderObject! as RenderBox;
-        expect(box.size.height, lessThan(24));
+        // The numbers on one line, the names on at most two under them.
+        expect(box.size.height, lessThan(50));
         expect(box.size.width, lessThanOrEqualTo(311 - 32));
       }
       expect(tester.takeException(), isNull);

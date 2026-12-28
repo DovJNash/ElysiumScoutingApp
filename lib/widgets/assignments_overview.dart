@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/team_model.dart';
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
+import '../services/current_event.dart';
 import '../services/event_now.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
@@ -487,13 +488,22 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                width: 52,
-                child: material.Text(
-                  team > 0 ? '\u2066$team\u2069' : '\u2013',
-                  style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w700),
+                width: 60,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    material.Text(
+                      team > 0 ? '\u2066$team\u2069' : '\u2013',
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
+                    if (CurrentEvent.instance.teamName(team) case final name
+                        when name.isNotEmpty)
+                      TeamNameText(name, maxLines: 2),
+                  ],
                 ),
               ),
+              const SizedBox(width: 4),
               Expanded(child: _scouts(rows, team)),
             ],
           ),
@@ -545,7 +555,7 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
         matches: matches,
         next: next,
         above: 0,
-        rowHeight: 56,
+        rowHeight: 68,
         start: _startOf,
         robot: (match, team, red) => Column(
           mainAxisAlignment: MainAxisAlignment.center,

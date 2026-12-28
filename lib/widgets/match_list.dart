@@ -5,6 +5,7 @@ import 'package:flutter/material.dart' as m show Text;
 import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import '../services/auth_service.dart';
+import '../services/current_event.dart';
 import '../services/event_now.dart';
 import '../services/locale_service.dart';
 import '../services/tba_service.dart';
@@ -316,7 +317,8 @@ class MatchScore extends StatelessWidget {
   }
 }
 
-/// The number of a robot in the color of its alliance; ours stands out.
+/// The number of a robot in the color of its alliance, with the name of the
+/// team under it; ours stands out.
 class RobotNumber extends StatelessWidget {
   final int team;
   final bool red;
@@ -334,7 +336,7 @@ class RobotNumber extends StatelessWidget {
   Widget build(BuildContext context) {
     final ours = team == AuthService.instance.currentUser?.teamNumber;
     final color = allianceColor(context, red);
-    return m.Text(
+    final number = m.Text(
       '\u2066$team${surrogate ? '*' : ''}\u2069',
       maxLines: 1,
       style: TextStyle(
@@ -346,6 +348,17 @@ class RobotNumber extends StatelessWidget {
         decorationThickness: 2,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
+    );
+    return ListenableBuilder(
+      listenable: CurrentEvent.instance,
+      builder: (context, _) {
+        final name = CurrentEvent.instance.teamName(team);
+        if (name.isEmpty) return number;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [number, TeamNameText(name, textAlign: TextAlign.center)],
+        );
+      },
     );
   }
 }
@@ -376,7 +389,7 @@ class MatchTable extends StatefulWidget {
     required this.matches,
     required this.next,
     this.above = 3,
-    this.rowHeight = 40,
+    this.rowHeight = 50,
     required this.start,
     required this.robot,
     this.more = const [],

@@ -26,6 +26,13 @@ Every account needs its team's code for that role (see
 [Team access codes](#team-access-codes)). A new account needs either a password or a
 Google account (V3; website and Android).
 
+## New in V3.1.1
+
+- Match lists, assignments and match cards show the name of each team under its number.
+- The FTC match form: Hive tips come first, Autonomous no longer asks about the Flower and
+  the Garden, and Pollen intake is gone. Forms that were already sent keep all their answers.
+- The FTC starting position picture is turned a quarter to the left: red is on the right.
+
 ## New in V3.1
 
 - The forms of a deleted account stay with the team, without the person's name or id.
@@ -169,7 +176,8 @@ or FTC.
   one in Leader tools.
 - **Screens (V3):** the same as FRC's, in FTC's colors: Home, Scout, Data, Strategy and
   Event.
-- **The match form of BIOBUZZ (V3):** `assets/forms/ftc-2026-match.json`. The robot is a
+- **The match form of BIOBUZZ (V3):** `assets/forms/ftc-2026-match-v2.json`
+  (forms sent before V3.1.1 use version 1, `ftc-2026-match.json`). The robot is a
   box that is dragged to where it starts: at a wall, on its own side of the field, not
   touching a Garden, a Flower or a parking area (`lib/models/robot_spot.dart`).
 - **Super Scouting and pit scouting:** the tabs are there and say "Coming soon", because

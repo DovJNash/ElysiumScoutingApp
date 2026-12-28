@@ -15,6 +15,24 @@ import 'question_view.dart';
 Color robotColor(bool red) =>
     red ? const Color(0xFFD32F2F) : const Color(0xFF2B4FC7);
 
+/// The field is shown turned a quarter to the left (V3.1.1): red's side is on
+/// the right and blue's on the left. Only what is on the screen turns; the
+/// saved places are still those of the picture itself, [width] pixels wide.
+Offset _onScreen(Offset place, double width) =>
+    Offset(place.dy, width - place.dx);
+Offset _onPicture(Offset shown, double width) =>
+    Offset(width - shown.dy, shown.dx);
+
+/// The picture of the field, turned like [_onScreen].
+class _TurnedField extends StatelessWidget {
+  final String image;
+  const _TurnedField(this.image);
+
+  @override
+  Widget build(BuildContext context) =>
+      RotatedBox(quarterTurns: 3, child: FieldPicture(image));
+}
+
 /// The starting position (V3, FTC): the robot is a box that is dragged
 /// around the field, or put somewhere with a tap. It slides along the walls
 /// of its own side and never stands in a place that is not allowed.
@@ -47,7 +65,8 @@ class RobotSpotPicker extends StatefulWidget {
 class _RobotSpotPickerState extends State<RobotSpotPicker> {
   bool? _asked;
 
-  /// Between the finger and the middle of the robot while dragging.
+  /// Between the finger and the middle of the robot while dragging, in
+  /// pixels of the picture.
   Offset _grip = Offset.zero;
 
   RobotSpot? get _spot => RobotSpot.parse(widget.picked);
@@ -98,23 +117,24 @@ class _RobotSpotPickerState extends State<RobotSpotPicker> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
             child: AspectRatio(
-              aspectRatio: width / height,
+              aspectRatio: height / width,
               child: LayoutBuilder(builder: (context, box) {
-                final scale = box.maxWidth / width;
+                final scale = box.maxWidth / height;
                 final size = q.robot * scale;
                 final middle = shown == null
                     ? null
                     : Offset(shown.x * width, shown.y * height);
+                final at = middle == null ? null : _onScreen(middle, width);
                 final field = ClipRRect(
                   borderRadius: BorderRadius.circular(Elysium.radius),
                   child: ColoredBox(
                     color: Colors.white,
                     child: Stack(children: [
-                      Positioned.fill(child: FieldPicture(q.image)),
-                      if (middle != null && red != null)
+                      Positioned.fill(child: _TurnedField(q.image)),
+                      if (at != null && red != null)
                         Positioned(
-                          left: middle.dx * scale - size / 2,
-                          top: middle.dy * scale - size / 2,
+                          left: at.dx * scale - size / 2,
+                          top: at.dy * scale - size / 2,
                           width: size,
                           height: size,
                           child: Opacity(
@@ -128,8 +148,10 @@ class _RobotSpotPickerState extends State<RobotSpotPicker> {
                 if (widget.readOnly || red == null || middle == null) {
                   return field;
                 }
+                Offset touched(Offset local) =>
+                    _onPicture(local / scale, width);
                 bool onRobot(Offset local) {
-                  final d = local / scale - middle;
+                  final d = touched(local) - middle;
                   // A bit more than the box: fingers are wide.
                   final reach = q.robot / 2 + 14 / scale;
                   return d.dx.abs() <= reach && d.dy.abs() <= reach;
@@ -145,20 +167,20 @@ class _RobotSpotPickerState extends State<RobotSpotPicker> {
                         ..grabs = onRobot
                         ..dragStartBehavior = DragStartBehavior.down
                         ..onStart = (d) {
-                          _grip = middle - d.localPosition / scale;
+                          _grip = middle - touched(d.localPosition);
                           HapticFeedback.selectionClick();
                           // It stands in the right place already: touching
                           // it is enough.
                           if (spot == null) _put(middle, red);
                         }
                         ..onUpdate =
-                            (d) => _put(d.localPosition / scale + _grip, red),
+                            (d) => _put(touched(d.localPosition) + _grip, red),
                     ),
                     TapGestureRecognizer: GestureRecognizerFactoryWithHandlers<
                         TapGestureRecognizer>(
                       TapGestureRecognizer.new,
                       (tap) => tap
-                        ..onTapUp = (d) => _put(d.localPosition / scale, red),
+                        ..onTapUp = (d) => _put(touched(d.localPosition), red),
                     ),
                   },
                   child: field,
@@ -203,20 +225,21 @@ class RobotSpotsView extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 360),
       child: AspectRatio(
-        aspectRatio: width / height,
+        aspectRatio: height / width,
         child: LayoutBuilder(builder: (context, box) {
-          final scale = box.maxWidth / width;
+          final scale = box.maxWidth / height;
           final size = question.robot * scale;
           return ClipRRect(
             borderRadius: BorderRadius.circular(Elysium.radius),
             child: ColoredBox(
               color: Colors.white,
               child: Stack(children: [
-                Positioned.fill(child: FieldPicture(question.image)),
-                for (final spot in spots.map((s) => s.asRed))
+                Positioned.fill(child: _TurnedField(question.image)),
+                for (final at in spots.map((s) => s.asRed).map(
+                    (s) => _onScreen(Offset(s.x * width, s.y * height), width)))
                   Positioned(
-                    left: spot.x * width * scale - size / 2,
-                    top: spot.y * height * scale - size / 2,
+                    left: at.dx * scale - size / 2,
+                    top: at.dy * scale - size / 2,
                     width: size,
                     height: size,
                     child: const Opacity(

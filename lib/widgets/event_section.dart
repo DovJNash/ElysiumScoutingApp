@@ -208,10 +208,8 @@ class EventInfo {
   }
 
   /// '' when the team has no name of its own ("Team 12016").
-  String nameOf(int team) {
-    final name = teams.where((t) => t.number == team).firstOrNull?.name ?? '';
-    return name == '$team' || name == 'Team $team' ? '' : name;
-  }
+  String nameOf(int team) =>
+      teams.where((t) => t.number == team).firstOrNull?.ownName ?? '';
 
   /// "06/12 – 08/12/2026", or one date.
   String get dates {
@@ -808,17 +806,31 @@ class EventPlayoffsView extends StatelessWidget {
                             child: Padding(
                               padding: const EdgeInsetsDirectional.fromSTEB(
                                   0, 9, 20, 9),
-                              child: material.Text(
-                                '$team',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: captains && n == 0
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: _isOwn(team)
-                                      ? Theme.of(context).colorScheme.primary
-                                      : null,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  material.Text(
+                                    '$team',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: captains && n == 0
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: _isOwn(team)
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .primary
+                                          : null,
+                                    ),
+                                  ),
+                                  if (info.nameOf(team) case final name
+                                      when name.isNotEmpty)
+                                    ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 110),
+                                      child: TeamNameText(name),
+                                    ),
+                                ],
                               ),
                             ),
                           ),

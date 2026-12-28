@@ -31,7 +31,7 @@ import 'package:frc_scouting_app/widgets/scout_hub.dart';
 import 'package:frc_scouting_app/widgets/team_numbers_view.dart';
 
 final ftcFile = FormFile.tryDecode(
-    File('assets/forms/ftc-2026-match.json').readAsStringSync())!;
+    File('assets/forms/ftc-2026-match-v2.json').readAsStringSync())!;
 final ftcForm = TeamForm(ftcFile, null, ftcFile.questions);
 final startPos = ftcFile.question('startPos')!;
 
@@ -100,19 +100,17 @@ void main() {
       expect(
         auto(moved),
         containsAll([
-          'pollenShot', 'pollenScored', 'pollenIntake', 'nectarShot',
-          'nectarScored', 'nectarIntake', 'autoFrom', 'tips', 'autoFlower',
-          'garden', 'autoWall', 'autoPark', //
+          'tips', 'pollenShot', 'pollenScored', 'nectarShot', 'nectarScored',
+          'nectarIntake', 'autoFrom', 'autoWall', 'autoPark', //
         ]),
       );
-      expect(auto(moved), isNot(contains('flowerPollen')));
-      moved.set('autoFlower', true);
-      expect(auto(moved), containsAll(['flowerPollen', 'flowerNectar']));
       // Teleop asks in any case.
       List<String> teleop(FormAnswers a) =>
           [for (final (q, _) in questionsOfStep(ftcForm, a, 2)) q.key];
       expect(teleop(still), contains('pollenShot'));
       expect(teleop(still), isNot(contains('flowerPollen')));
+      still.set('teleopFlower', true);
+      expect(teleop(still), containsAll(['flowerPollen', 'flowerNectar']));
     });
   });
 
@@ -185,11 +183,11 @@ void main() {
       await tester.tap(find.byType(RobotBox));
       await tester.pump();
       expect(RobotSpot.parse(picked)!.wall, 'Alliance wall');
-      await tester.drag(find.byType(RobotBox), const Offset(60, 0));
+      await tester.drag(find.byType(RobotBox), const Offset(0, -60));
       await tester.pump();
       final first = RobotSpot.parse(picked)!;
       expect(first.red, isTrue);
-      await tester.drag(find.byType(RobotBox), const Offset(-60, 0));
+      await tester.drag(find.byType(RobotBox), const Offset(0, 60));
       await tester.pump();
       expect(RobotSpot.parse(picked)!.x, lessThan(first.x));
       // The page did not scroll under the finger.
@@ -247,7 +245,7 @@ void main() {
           expect(find.byType(RobotSpotPicker), findsOneWidget);
           await tester.ensureVisible(find.byType(RobotBox));
           await tester.pump();
-          await tester.drag(find.byType(RobotBox), const Offset(30, 0));
+          await tester.drag(find.byType(RobotBox), const Offset(0, -30));
           // The message over the buttons goes away.
           await tester.pumpAndSettle();
           await tap(tester, find.text(t('Next')));
@@ -281,7 +279,7 @@ void main() {
       await tester.pumpWidget(page());
       await tester.ensureVisible(find.byType(RobotBox));
       await tester.pump();
-      await tester.drag(find.byType(RobotBox), const Offset(30, 0));
+      await tester.drag(find.byType(RobotBox), const Offset(0, -30));
       await tester.pump();
       await tap(tester, find.text('Next'));
       await tap(tester, find.text('Yes').first);
