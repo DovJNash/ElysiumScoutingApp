@@ -546,7 +546,7 @@ class _FormsTabState extends State<_FormsTab> {
   Widget _filters(List<_Row> all) {
     final t = LocaleService.instance.text;
     final people = <String, String>{
-      for (final r in all) r.scouterId: r.scouterName,
+      for (final r in all) r.scouterId: personName(r.scouterName),
     };
     final names = people.entries.toList()
       ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));

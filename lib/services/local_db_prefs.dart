@@ -24,7 +24,7 @@ class PrefsLocalDb extends LocalDbService {
   final Map<String, Map<String, dynamic>> _deletions = {};
 
   SharedPreferences? _prefs;
-  Future<void> _saving = Future<void>.value();
+  Future<bool> _saving = Future<bool>.value(true);
 
   String get _key => 'frc_local_db_v2_${SupabaseConfig.projectRef}';
 
@@ -54,10 +54,12 @@ class PrefsLocalDb extends LocalDbService {
     }
   }
 
-  Future<void> _persist() {
+  /// Writes everything. False when the device could not store it: on Windows
+  /// and Linux shared_preferences does not throw then, it answers false.
+  Future<bool> _persist() {
     final prefs = _prefs;
-    if (prefs == null) return Future<void>.value();
-    _saving = _saving.then((_) async {
+    if (prefs == null) return Future<bool>.value(false);
+    return _saving = _saving.then((_) async {
       final text = json.encode({
         'scouting': _rows[LocalTable.scouting]!.values.toList(),
         'superScouting': _rows[LocalTable.superScouting]!.values.toList(),
@@ -68,16 +70,17 @@ class PrefsLocalDb extends LocalDbService {
         try {
           await store.write(_key, text);
           if (prefs.containsKey(_key)) await prefs.remove(_key);
-          return;
+          return true;
         } catch (_) {
           // IndexedDB failed: keep the old place as the fallback.
         }
       }
       try {
-        await prefs.setString(_key, text);
-      } catch (_) {}
+        return await prefs.setString(_key, text);
+      } catch (_) {
+        return false;
+      }
     });
-    return _saving;
   }
 
   void _removeByUniqueKey(LocalTable t, String uniqueKey, String exceptId) {
@@ -89,9 +92,21 @@ class PrefsLocalDb extends LocalDbService {
   @override
   Future<void> putRow(LocalTable table, Map<String, dynamic> row) async {
     final id = row['ID'].toString();
-    _removeByUniqueKey(table, row['uniqueKey'].toString(), id);
-    _rows[table]![id] = Map<String, dynamic>.from(row);
-    await _persist();
+    final rows = _rows[table]!;
+    final key = row['uniqueKey'].toString();
+    final replaced = {
+      for (final e in rows.entries)
+        if (e.key == id || e.value['uniqueKey'] == key) e.key: e.value,
+    };
+    _removeByUniqueKey(table, key, id);
+    final added = rows[id] = Map<String, dynamic>.from(row);
+    if (await _persist()) return;
+    // Not stored: the lists go back to what the device really has.
+    if (identical(rows[id], added)) {
+      rows.remove(id);
+      rows.addAll(replaced);
+    }
+    throw const FormNotSaved();
   }
 
   @override

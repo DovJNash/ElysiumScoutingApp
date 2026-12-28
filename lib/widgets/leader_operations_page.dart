@@ -13,6 +13,7 @@ import 'alliance_text.dart';
 import 'form_editor.dart';
 import 'home_button.dart';
 import 'localized_text.dart';
+import 'password_codes_page.dart';
 import 'auto_assign_page.dart';
 import 'clear_assignments_page.dart';
 import '../services/current_event.dart';
@@ -448,6 +449,18 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
         const SizedBox(height: 10),
         const Text(
           'Codes are stored only on the server and are never bundled in the app.',
+        ),
+        const SizedBox(height: 10),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                  builder: (_) => const PasswordCodesPage()),
+            ),
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            child: const Text('Somebody forgot their password'),
+          ),
         ),
         if (_error != null) _errorMessage(),
       ],

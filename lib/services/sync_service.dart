@@ -97,30 +97,45 @@ class SyncService extends ChangeNotifier {
   /// V1.4.7: Submit no longer waits for the whole sync (other forms and the
   /// download of the team's forms), which could take minutes on a bad
   /// connection. The rest of the sync runs in the background.
+  ///
+  /// V3.1: throws [FormNotSaved] when the device could not store the form and
+  /// it did not reach the server either.
   Future<bool> submitScouting(ScoutingEntry entry) async {
-    await _localDb.upsertScouting(entry.copyWith(isSynced: false));
-    await _afterLocalSave();
+    final saved = await _saveLocally(
+        () => _localDb.upsertScouting(entry.copyWith(isSynced: false)));
     final synced = await _uploadNow(
       entry.scouterId,
       'submit_scouting',
       entry.toSupabaseMap(),
       () => _localDb.markScoutingSynced(entry.id),
     );
+    if (!saved && !synced) throw const FormNotSaved();
     unawaited(syncAll());
     return synced;
   }
 
   Future<bool> submitSuperScouting(SuperScoutingEntry entry) async {
-    await _localDb.upsertSuperScouting(entry.copyWith(isSynced: false));
-    await _afterLocalSave();
+    final saved = await _saveLocally(
+        () => _localDb.upsertSuperScouting(entry.copyWith(isSynced: false)));
     final synced = await _uploadNow(
       entry.scouterId,
       'submit_super_scouting',
       entry.toSupabaseMap(),
       () => _localDb.markSuperScoutingSynced(entry.id),
     );
+    if (!saved && !synced) throw const FormNotSaved();
     unawaited(syncAll());
     return synced;
+  }
+
+  Future<bool> _saveLocally(Future<void> Function() save) async {
+    try {
+      await save();
+    } catch (_) {
+      return false;
+    }
+    await _afterLocalSave();
+    return true;
   }
 
   Future<void> _afterLocalSave() async {

@@ -12,6 +12,7 @@ import '../services/form_drafts.dart';
 import '../services/form_edit_service.dart';
 import '../services/form_library.dart';
 import '../services/form_settings_service.dart';
+import '../services/local_db_service.dart';
 import '../services/locale_service.dart';
 import '../services/pit_scouting_service.dart';
 import '../theme/elysium_theme.dart';
@@ -324,7 +325,16 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
       createdAt: DateTime.now().toUtc().toIso8601String(),
       isSynced: false,
     );
-    await PitScoutingService.instance.submit(entry);
+    try {
+      await PitScoutingService.instance.submit(entry);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(FormNotSaved.message)),
+      );
+      return;
+    }
     if (!mounted) return;
     setState(() => _submitting = false);
     ScaffoldMessenger.of(context).showSnackBar(

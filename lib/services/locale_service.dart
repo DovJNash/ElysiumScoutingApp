@@ -444,8 +444,60 @@ class LocaleService extends ChangeNotifier {
     'Your submitted forms': 'הטפסים ששלחת',
     'No forms submitted yet.': 'עדיין לא נשלחו טפסים.',
     'Delete account': 'מחיקת חשבון',
-    'This permanently deletes your account and all scouting forms you submitted. This cannot be undone.':
-        'פעולה זו מוחקת לצמיתות את החשבון ואת כל טפסי הסקאוטינג ששלחת. אי אפשר לבטל אותה.',
+    'This permanently deletes your account. The forms you submitted stay with your team, without your name. This cannot be undone.':
+        'החשבון יימחק לתמיד. הטפסים ששלחת יישארו אצל הקבוצה, בלי השם שלך. אי אפשר לבטל את זה.',
+    'Deleted account':
+        'חשבון שנמחק',
+    'Forms not sent yet':
+        'יש טפסים שלא נשלחו',
+    'Forgot your password?':
+        'שכחת את הסיסמה?',
+    'Your new password is set.':
+        'הסיסמה החדשה נשמרה.',
+    'New password':
+        'סיסמה חדשה',
+    'Password code':
+        'קוד סיסמה',
+    'Password code for':
+        'קוד סיסמה עבור',
+    'Ask your Leader for a password code. A Leader gets one from an admin. It works once, for one hour.':
+        'בקשו מהמנהל קוד סיסמה. מנהל מקבל קוד מאדמין. הקוד עובד פעם אחת, למשך שעה.',
+    'Fill in your name, the code and a new password':
+        'מלאו שם, קוד וסיסמה חדשה',
+    'The password must be at least 5 characters, with no spaces':
+        'הסיסמה צריכה לפחות 5 תווים, בלי רווחים',
+    'The name or the code is not right, or the code is too old. Ask for a new code.':
+        'השם או הקוד לא נכונים, או שהקוד כבר לא בתוקף. בקשו קוד חדש.',
+    'Save and log in':
+        'שמירה וכניסה',
+    'Somebody forgot their password':
+        'מישהו שכח סיסמה',
+    'Make a password code for a Leader':
+        'יצירת קוד סיסמה למנהל',
+    'Forgotten passwords':
+        'שכחו סיסמה',
+    'Tap a Leader to make a password code.':
+        'לחצו על מנהל כדי ליצור קוד סיסמה.',
+    'Tap a name to make a password code. An admin makes the code for a Leader.':
+        'לחצו על שם כדי ליצור קוד סיסמה. למנהל, אדמין יוצר את הקוד.',
+    'Give it only to that person. Whoever has the code can pick a new password for the account.':
+        'תנו את הקוד רק למי שהחשבון שלו. מי שיש לו את הקוד יכול לבחור סיסמה חדשה לחשבון.',
+    'Make a code':
+        'יצירת קוד',
+    'Works once, for one hour. On the login screen: "Forgot your password?"':
+        'עובד פעם אחת, למשך שעה. במסך הכניסה: "שכחת את הסיסמה?"',
+    'Copy':
+        'העתקה',
+    'Nobody to show here yet.':
+        'אין כאן עדיין אף אחד.',
+    'Only an admin can make a code for a Leader.':
+        'רק אדמין יכול ליצור קוד למנהל.',
+    'This person is not in your team.':
+        'האדם הזה לא בקבוצה שלך.',
+    'This Leader was not found.':
+        'המנהל הזה לא נמצא.',
+    'The form was not saved: this device could not store it. Your answers are still here. Free up some storage and send it again.':
+        'הטופס לא נשמר: אין אפשרות לכתוב לאחסון של המכשיר. התשובות עדיין כאן. פנו מקום באחסון ושלחו שוב.',
     'Did the robot show up to the match?': 'האם הרובוט הגיע למשחק?',
     'Yes': 'כן',
     'No': 'לא',
@@ -1365,27 +1417,27 @@ class LocaleService extends ChangeNotifier {
     'Save': 'שמירה',
     'No forms match these filters.': 'אין טפסים שמתאימים לסינון.',
     'Climb': 'טיפוס',
-    'Auto fuel': 'דלק באוטונומי',
-    'Teleop fuel': 'דלק בטלאופ',
+    'Auto fuel': 'פיול באוטונומי',
+    'Teleop fuel': 'פיול בטלאופ',
     'Delivered': 'הועבר',
     'Auto climb': 'טיפוס באוטונומי',
     'Endgame climb': 'טיפוס בסוף המשחק',
     'Level': 'רמה',
     'Handling': 'התמודדות',
-    'Fuel scored, from the match forms': 'דלק שנקלע, מטופסי המקצים',
+    'Fuel scored, from the match forms': 'פיול שנקלע, מטופסי המקצים',
     'Scoring (averages per match)': 'קליעה (ממוצע למקצה)',
-    'Estimated points per match: fuel scored': 'הערכת נקודות למקצה: דלק שנקלע',
+    'Estimated points per match: fuel scored': 'הערכת נקודות למקצה: פיול שנקלע',
     'Scoring and climbing (averages per match)': 'קליעה וטיפוס (ממוצע למקצה)',
     'Collecting, defense and driving': 'איסוף, הגנה ונהיגה',
     'Autonomous (average)': 'אוטונומי (ממוצע)',
     'Teleop + Endgame (average)': 'טלאופ וסוף המשחק (ממוצע)',
     'Fuel scored: Autonomous vs Teleop (top teams)':
-        'דלק שנקלע: אוטונומי מול טלאופ (הקבוצות המובילות)',
+        'פיול שנקלע: אוטונומי מול טלאופ (הקבוצות המובילות)',
     'Estimated points per match (top 10)': 'הערכת נקודות למקצה (10 המובילות)',
     'Fuel scored and climbs, from the match forms':
-        'דלק שנקלע וטיפוסים, מטופסי המקצים',
+        'פיול שנקלע וטיפוסים, מטופסי המקצים',
     'Estimated points per match: fuel scored, Autonomous climb (15) and Endgame climb (L1 10, L2 20, L3 30)':
-        'הערכת נקודות למקצה: דלק שנקלע, טיפוס באוטונומי (15) וטיפוס בסוף המשחק (L1 10, L2 20, L3 30)',
+        'הערכת נקודות למקצה: פיול שנקלע, טיפוס באוטונומי (15) וטיפוס בסוף המשחק (L1 10, L2 20, L3 30)',
     'What do you conclude about this robot? For example: a good partner for..., watch out for...':
         'מה המסקנות לגבי הרובוט הזה? למשל: שותף טוב ל..., כדאי להיזהר מ...',
     'Opponent Alliance Zone': 'אזור הברית היריבה',
@@ -1494,7 +1546,7 @@ class LocaleService extends ChangeNotifier {
 
     // The Event section (V2.2.5).
     'Avg Match': 'ניקוד ממוצע במשחק',
-    'Avg Auto Fuel': 'דלק ממוצע באוטונומי',
+    'Avg Auto Fuel': 'פיול ממוצע באוטונומי',
     'Avg Tower': 'טיפוס ממוצע (Tower)',
     'Total Ranking Points': 'סך כל ה-RP',
     'Captain': 'קפטן',
@@ -1570,13 +1622,13 @@ class LocaleService extends ChangeNotifier {
     'Points': 'נקודות',
     'Handling defense': 'התמודדות עם הגנה',
     'Our estimate of the points the robot scores in a match: fuel scored and climbs. Not an official score.':
-        'ההערכה שלנו לנקודות שהרובוט משיג במשחק: דלק שנקלע וטיפוסים. זה לא ניקוד רשמי.',
+        'ההערכה שלנו לנקודות שהרובוט משיג במשחק: פיול שנקלע וטיפוסים. זה לא ניקוד רשמי.',
     'Average fuel scored in Autonomous, per match.':
-        'ממוצע הדלק שנקלע באוטונומי, למשחק.',
+        'ממוצע הפיול שנקלע באוטונומי, למשחק.',
     'Average fuel scored in Teleop and Endgame, per match.':
-        'ממוצע הדלק שנקלע בטלאופ ובסוף המשחק, למשחק.',
+        'ממוצע הפיול שנקלע בטלאופ ובסוף המשחק, למשחק.',
     'Average fuel passed to the alliance\'s zone, per match.':
-        'ממוצע הדלק שהועבר לאזור הברית, למשחק.',
+        'ממוצע הפיול שהועבר לאזור הברית, למשחק.',
     'In how many of its matches the robot climbed in Endgame.':
         'בכמה מהמשחקים שלו הרובוט טיפס בסוף המשחק.',
     'How well it defended, from 1 to 5. Only matches in which it played defense count.':
@@ -1922,7 +1974,7 @@ class LocaleService extends ChangeNotifier {
     // V2.3
     'Numbers from all forms.': 'המספרים לפי כל הטפסים.',
     'Numbers from our forms.': 'המספרים לפי הטפסים שלנו.',
-    'Delivering fuel': 'העברת דלק',
+    'Delivering fuel': 'העברת פיול',
     // V2.3
     'Practice matches': 'אימונים',
     'Time': 'שעה',
@@ -2042,6 +2094,14 @@ class LocaleService extends ChangeNotifier {
         RegExp(r'^Clear (\d+) assignments(\?)?$').firstMatch(value);
     if (clearAsk != null) {
       return 'לנקות ${clearAsk.group(1)} שיבוצים${clearAsk.group(2) ?? ''}';
+    }
+    final unsent = RegExp(
+      r'^(\d+) of your forms could not be sent and will be lost\. '
+      r'Delete the account anyway\?$',
+    ).firstMatch(value);
+    if (unsent != null) {
+      return '${unsent.group(1)} מהטפסים שלך לא נשלחו ויאבדו. '
+          'למחוק את החשבון בכל זאת?';
     }
     final cleared = RegExp(r'^(\d+) assignments cleared\.$').firstMatch(value);
     if (cleared != null) return '${cleared.group(1)} שיבוצים נוקו.';

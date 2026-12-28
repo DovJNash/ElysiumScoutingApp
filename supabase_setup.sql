@@ -59,6 +59,25 @@ as $$
 $$;
 revoke all on function public.app_secret_ok(text, text) from public, anon, authenticated;
 
+-- V3.1: when an account is deleted its forms stay with the team. They no
+-- longer hold the person's name or id: "scouterId" becomes 'deleted:<team>'.
+create or replace function public.deleted_team(p_scouter_id text)
+returns integer
+language sql
+immutable
+as $$
+  select substring(p_scouter_id from '^deleted:([0-9]{1,6})$')::integer
+$$;
+
+-- Nobody can sign up with an id that means "deleted account of a team".
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'app_users_id_not_reserved') then
+    alter table public.app_users add constraint app_users_id_not_reserved
+      check (id !~ '^(deleted|team):');
+  end if;
+end $$;
+
 create table if not exists public.team_catalog (
   team_number integer primary key,
   team_name text not null
@@ -412,6 +431,7 @@ begin
   end if;
   if v_user.role = 'Leader' then
     select team_number into v_owner_team from public.app_users where id = v_owner;
+    v_owner_team := coalesce(v_owner_team, public.deleted_team(v_owner));
     if v_owner_team is not null and v_owner_team = v_user.team_number then
       delete from public."Scouting" where "ID" = p_record_id;
       return true;
@@ -451,6 +471,7 @@ begin
   end if;
   if v_user.role = 'Leader' then
     select team_number into v_owner_team from public.app_users where id = v_owner;
+    v_owner_team := coalesce(v_owner_team, public.deleted_team(v_owner));
     if v_owner_team is not null and v_owner_team = v_user.team_number then
       delete from public."SuperScouting" where "ID" = p_record_id;
       return true;
@@ -914,16 +935,33 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_user public.app_users%rowtype;
+  v_kept text;
 begin
-  if not exists (
-    select 1 from public.app_users u
-    where u.id = p_user_id and public.app_secret_ok(u.id, p_password)
-  ) then
+  select * into v_user from public.app_users u
+  where u.id = p_user_id and public.app_secret_ok(u.id, p_password);
+  if not found then
     raise exception 'Current password is incorrect';
   end if;
-  delete from public."Scouting" where "scouterId" = p_user_id;
-  delete from public."SuperScouting" where "scouterId" = p_user_id;
-  delete from public.pit_scouting where "scouterId" = p_user_id;
+  -- V3.1: the forms stay with the team, without the person's name or id.
+  v_kept := 'deleted:' || v_user.team_number;
+  update public."Scouting"
+  set "uniqueKey" = 'deleted:' || "ID", "scouterName" = 'Deleted account',
+      "scouterId" = v_kept
+  where "scouterId" = p_user_id;
+  update public."SuperScouting"
+  set "uniqueKey" = 'deleted:' || "ID", "scouterName" = 'Deleted account',
+      "scouterId" = v_kept
+  where "scouterId" = p_user_id;
+  update public.pit_scouting
+  set "uniqueKey" = 'deleted:' || id, "scouterName" = 'Deleted account',
+      "scouterId" = v_kept
+  where "scouterId" = p_user_id;
+  update public.deleted_forms set scouter_id = null where scouter_id = p_user_id;
+  update public.form_images set uploaded_by = null where uploaded_by = p_user_id;
+  update public.robot_photos set uploaded_by_name = null
+  where uploaded_by_team = v_user.team_number and uploaded_by_name = v_user.name;
   delete from public.match_assignments where assigned_by = p_user_id;
   delete from public.app_users where id = p_user_id;
   return true;
@@ -996,7 +1034,12 @@ begin
   v_user := public.app_verified_user(p_user_id, p_password);
   return query
   select s.* from public."Scouting" s
-  join public.app_users u on u.id = s."scouterId"
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.app_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
   where u.team_number = v_user.team_number;
 end;
 $$;
@@ -1022,11 +1065,22 @@ begin
   select to_jsonb(s) || jsonb_build_object(
     'scouterId', 'team:' || u.team_number,
     'scouterName', 'Team ' || u.team_number,
-    'scoutingTeam', u.team_number
+    'scoutingTeam', u.team_number,
+    -- V3.1: the key has the scout's id in it, so other teams get the form's
+    -- own id instead. A team knows its own keys, and the app needs them to
+    -- count its forms once.
+    'uniqueKey', case when u.team_number = v_user.team_number
+      then s."uniqueKey" else s."ID" end
   )
   from public."Scouting" s
-  join public.app_users u on u.id = s."scouterId"
-  where s.competition = p_competition;
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.app_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
+  where u.team_number is not null
+    and s.competition = p_competition;
 end;
 $$;
 
@@ -1042,7 +1096,12 @@ begin
   v_user := public.app_verified_user(p_user_id, p_password);
   return query
   select s.* from public."SuperScouting" s
-  join public.app_users u on u.id = s."scouterId"
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.app_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
   where u.team_number = v_user.team_number;
 end;
 $$;
@@ -1059,7 +1118,12 @@ begin
   v_user := public.app_verified_user(p_user_id, p_password);
   return query
   select s.* from public.pit_scouting s
-  join public.app_users u on u.id = s."scouterId"
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.app_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
   where u.team_number = v_user.team_number;
 end;
 $$;
@@ -1509,6 +1573,7 @@ begin
     raise exception 'The form was not found' using errcode = 'P0002';
   end if;
   select team_number into v_owner_team from public.app_users where id = v_owner;
+  v_owner_team := coalesce(v_owner_team, public.deleted_team(v_owner));
   if v_owner_team is distinct from v_user.team_number then
     raise exception 'You can only edit forms of your own team' using errcode = '42501';
   end if;
@@ -1809,7 +1874,8 @@ begin
     case when tg_table_name = 'SuperScouting' then 'super' else 'scouting' end,
     old."ID",
     old."scouterId",
-    (select u.team_number from public.app_users u where u.id = old."scouterId")
+    coalesce((select u.team_number from public.app_users u where u.id = old."scouterId"),
+      public.deleted_team(old."scouterId"))
   );
   -- Every phone downloads everything at least every 12 hours, so entries
   -- older than 3 days are no longer needed.
@@ -1847,7 +1913,12 @@ begin
   v_user := public.app_verified_user(p_user_id, p_password);
   return query
   select s.* from public."Scouting" s
-  join public.app_users u on u.id = s."scouterId"
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.app_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
   where u.team_number = v_user.team_number
     and (p_since is null or s.updated_at > p_since)
     and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
@@ -1873,7 +1944,12 @@ begin
   v_user := public.app_verified_user(p_user_id, p_password);
   return query
   select s.* from public."SuperScouting" s
-  join public.app_users u on u.id = s."scouterId"
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.app_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
   where u.team_number = v_user.team_number
     and (p_since is null or s.updated_at > p_since)
     and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
@@ -2276,6 +2352,13 @@ create table if not exists public.ftc_users (
   created_at timestamptz not null default now(),
   google_sub text unique
 );
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'ftc_users_id_not_reserved') then
+    alter table public.ftc_users add constraint ftc_users_id_not_reserved
+      check (id !~ '^(deleted|team):');
+  end if;
+end $$;
 create unique index if not exists ftc_users_name_key
   on public.ftc_users (lower(name));
 alter table public.ftc_users enable row level security;
@@ -3132,7 +3215,12 @@ returns integer
 language sql stable security definer set search_path = public
 as $$
   select count(*)::integer from public."Scouting" s
-  join public.app_users u on u.id = s."scouterId"
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.app_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
   where u.team_number = p_team and s.competition = p_competition
     and coalesce(s."matchLevel", 'qm') <> 'pm'
 $$;
@@ -3212,11 +3300,22 @@ begin
   select to_jsonb(s) || jsonb_build_object(
     'scouterId', 'team:' || u.team_number,
     'scouterName', 'Team ' || u.team_number,
-    'scoutingTeam', u.team_number
+    'scoutingTeam', u.team_number,
+    -- V3.1: the key has the scout's id in it, so other teams get the form's
+    -- own id instead. A team knows its own keys, and the app needs them to
+    -- count its forms once.
+    'uniqueKey', case when u.team_number = v_user.team_number
+      then s."uniqueKey" else s."ID" end
   )
   from public."Scouting" s
-  join public.app_users u on u.id = s."scouterId"
-  where s.competition = p_competition
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.app_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
+  where u.team_number is not null
+    and s.competition = p_competition
     and (p_since is null or s.updated_at > p_since)
     and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
   order by s.updated_at, s."ID"
@@ -3651,11 +3750,22 @@ begin
   select to_jsonb(s) || jsonb_build_object(
     'scouterId', 'team:' || u.team_number,
     'scouterName', 'Team ' || u.team_number,
-    'scoutingTeam', u.team_number
+    'scoutingTeam', u.team_number,
+    -- V3.1: the key has the scout's id in it, so other teams get the form's
+    -- own id instead. A team knows its own keys, and the app needs them to
+    -- count its forms once.
+    'uniqueKey', case when u.team_number = v_user.team_number
+      then s."uniqueKey" else s."ID" end
   )
   from public."Scouting" s
-  join public.app_users u on u.id = s."scouterId"
-  where s.competition = p_competition;
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.app_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
+  where u.team_number is not null
+    and s.competition = p_competition;
 end;
 $$;
 
@@ -4111,11 +4221,22 @@ begin
   select (to_jsonb(s) - 'extraRef' - 'extraAnswers') || jsonb_build_object(
     'scouterId', 'team:' || u.team_number,
     'scouterName', 'Team ' || u.team_number,
-    'scoutingTeam', u.team_number
+    'scoutingTeam', u.team_number,
+    -- V3.1: the key has the scout's id in it, so other teams get the form's
+    -- own id instead. A team knows its own keys, and the app needs them to
+    -- count its forms once.
+    'uniqueKey', case when u.team_number = v_user.team_number
+      then s."uniqueKey" else s."ID" end
   )
   from public."Scouting" s
-  join public.app_users u on u.id = s."scouterId"
-  where s.competition = p_competition;
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.app_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
+  where u.team_number is not null
+    and s.competition = p_competition;
 end;
 $$;
 
@@ -4143,11 +4264,22 @@ begin
   select (to_jsonb(s) - 'extraRef' - 'extraAnswers') || jsonb_build_object(
     'scouterId', 'team:' || u.team_number,
     'scouterName', 'Team ' || u.team_number,
-    'scoutingTeam', u.team_number
+    'scoutingTeam', u.team_number,
+    -- V3.1: the key has the scout's id in it, so other teams get the form's
+    -- own id instead. A team knows its own keys, and the app needs them to
+    -- count its forms once.
+    'uniqueKey', case when u.team_number = v_user.team_number
+      then s."uniqueKey" else s."ID" end
   )
   from public."Scouting" s
-  join public.app_users u on u.id = s."scouterId"
-  where s.competition = p_competition
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.app_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
+  where u.team_number is not null
+    and s.competition = p_competition
     and (p_since is null or s.updated_at > p_since)
     and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
   order by s.updated_at, s."ID"
@@ -4196,6 +4328,7 @@ begin
   end if;
   select team_number into v_owner_team from public.app_users
   where id = v_old->>'scouterId';
+  v_owner_team := coalesce(v_owner_team, public.deleted_team(v_old->>'scouterId'));
   if v_owner_team is distinct from v_user.team_number then
     raise exception 'You can only edit forms of your own team' using errcode = '42501';
   end if;
@@ -4207,6 +4340,10 @@ begin
     'scouterId', v_old->>'scouterId',
     'scouterName', v_old->>'scouterName'
   );
+  -- A phone may still hold the form from before its account was deleted.
+  if public.deleted_team(v_old->>'scouterId') is not null then
+    p_row := p_row || jsonb_build_object('uniqueKey', v_old->>'uniqueKey');
+  end if;
   if p_kind = 'match' then
     delete from public."Scouting" where "ID" = v_id;
     insert into public."Scouting"
@@ -4520,7 +4657,8 @@ begin
     'scouting',
     old."ID",
     old."scouterId",
-    (select u.team_number from public.ftc_users u where u.id = old."scouterId")
+    coalesce((select u.team_number from public.ftc_users u where u.id = old."scouterId"),
+      public.deleted_team(old."scouterId"))
   );
   -- Kept for 3 days, like deleted_forms.
   delete from public.ftc_deleted_forms
@@ -4570,7 +4708,12 @@ begin
   v_user := public.ftc_verified_user(p_user_id, p_password);
   return query
   select s.* from public.ftc_scouting s
-  join public.ftc_users u on u.id = s."scouterId"
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.ftc_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
   where u.team_number = v_user.team_number;
 end;
 $$;
@@ -4593,7 +4736,12 @@ begin
   v_user := public.ftc_verified_user(p_user_id, p_password);
   return query
   select s.* from public.ftc_scouting s
-  join public.ftc_users u on u.id = s."scouterId"
+  cross join lateral (
+    select coalesce(
+      (select a.team_number from public.ftc_users a where a.id = s."scouterId"),
+      public.deleted_team(s."scouterId")
+    ) as team_number
+  ) u
   where u.team_number = v_user.team_number
     and (p_since is null or s.updated_at > p_since)
     and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
@@ -4672,6 +4820,7 @@ begin
   end if;
   if v_user.role = 'Leader' then
     select team_number into v_owner_team from public.ftc_users where id = v_owner;
+    v_owner_team := coalesce(v_owner_team, public.deleted_team(v_owner));
     if v_owner_team is not null and v_owner_team = v_user.team_number then
       delete from public.ftc_scouting where "ID" = p_record_id;
       return true;
@@ -4712,6 +4861,7 @@ begin
   end if;
   select team_number into v_owner_team from public.ftc_users
   where id = v_old."scouterId";
+  v_owner_team := coalesce(v_owner_team, public.deleted_team(v_old."scouterId"));
   if v_owner_team is distinct from v_user.team_number then
     raise exception 'You can only edit forms of your own team' using errcode = '42501';
   end if;
@@ -4723,6 +4873,10 @@ begin
     'scouterId', v_old."scouterId",
     'scouterName', v_old."scouterName"
   );
+  -- A phone may still hold the form from before its account was deleted.
+  if public.deleted_team(v_old."scouterId") is not null then
+    p_row := p_row || jsonb_build_object('uniqueKey', v_old."uniqueKey");
+  end if;
   delete from public.ftc_scouting where "ID" = v_id;
   insert into public.ftc_scouting
   select * from jsonb_populate_record(null::public.ftc_scouting, p_row);
@@ -4730,21 +4884,29 @@ begin
 end;
 $$;
 
--- Deleting an account also deletes its forms, like FRC's
--- profile_delete_account. The forms go first: the record of the deletion
--- needs the account's team.
+-- Deleting an account keeps its forms with the team, like FRC's
+-- profile_delete_account (V3.1).
 create or replace function public.ftc_delete_account(p_user_id text, p_password text)
 returns boolean
 language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_team integer;
 begin
-  if not exists (select 1 from public.ftc_users
-                 where id = p_user_id and public.ftc_secret_ok(id, p_password)) then
+  select team_number into v_team from public.ftc_users
+  where id = p_user_id and public.ftc_secret_ok(id, p_password);
+  if not found then
     raise exception 'Current password is incorrect';
   end if;
-  delete from public.ftc_scouting where "scouterId" = p_user_id;
+  -- The forms stay with the team, without the person's name or id.
+  update public.ftc_scouting
+  set "uniqueKey" = 'deleted:' || "ID", "scouterName" = 'Deleted account',
+      "scouterId" = 'deleted:' || v_team
+  where "scouterId" = p_user_id;
+  update public.ftc_deleted_forms set scouter_id = null where scouter_id = p_user_id;
+  update public.ftc_form_images set uploaded_by = null where uploaded_by = p_user_id;
   delete from public.ftc_users where id = p_user_id;
   return true;
 end;
@@ -5285,3 +5447,205 @@ revoke all on function public.app_google_signup(text, text, integer, text, text)
 revoke all on function public.ftc_google_signup(text, text, integer, text, text) from public, anon;
 grant execute on function public.app_google_signup(text, text, integer, text, text) to authenticated;
 grant execute on function public.ftc_google_signup(text, text, integer, text, text) to authenticated;
+
+-- ===================================================================
+-- V3.1: a forgotten password.
+--
+-- A Leader makes a code for a member of the team, an admin makes one for a
+-- Leader. The code works once, for one hour and five tries, and only its hash
+-- is kept. With it the person picks a new password on the sign-in screen.
+-- ===================================================================
+create table if not exists public.password_codes (
+  program text not null check (program in ('frc', 'ftc')),
+  user_id text not null,
+  code_hash text not null,
+  expires_at timestamptz not null,
+  tries integer not null default 0,
+  primary key (program, user_id)
+);
+alter table public.password_codes enable row level security;
+revoke all on public.password_codes from anon, authenticated;
+
+create or replace function public.password_code_hash(p_user_id text, p_code text)
+returns text
+language sql immutable
+as $$
+  select encode(sha256(convert_to(p_user_id || ':' || p_code, 'UTF8')), 'hex')
+$$;
+
+-- Saves a new code for the account and returns it: 8 digits.
+create or replace function public.password_code_new(p_program text, p_member_id text)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_code text := lpad(
+    (('x' || left(replace(gen_random_uuid()::text, '-', ''), 8))::bit(32)::bigint
+      % 100000000)::text, 8, '0');
+begin
+  delete from public.password_codes where expires_at < now();
+  insert into public.password_codes(program, user_id, code_hash, expires_at)
+  values (p_program, p_member_id, public.password_code_hash(p_member_id, v_code),
+          now() + interval '1 hour')
+  on conflict (program, user_id) do update set
+    code_hash = excluded.code_hash, expires_at = excluded.expires_at, tries = 0;
+  return v_code;
+end;
+$$;
+
+create or replace function public.leader_password_code(
+  p_user_id text, p_password text, p_member_id text
+)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_member public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can do this.' using errcode = '42501';
+  end if;
+  select * into v_member from public.app_users
+  where id = p_member_id and team_number = v_user.team_number;
+  if not found then
+    raise exception 'This person is not in your team.' using errcode = 'P0002';
+  end if;
+  if v_member.role = 'Leader' or public.network_is_admin(v_member.id) then
+    raise exception 'Only an admin can make a code for a Leader.' using errcode = '42501';
+  end if;
+  return public.password_code_new('frc', v_member.id);
+end;
+$$;
+
+create or replace function public.ftc_leader_password_code(
+  p_user_id text, p_password text, p_member_id text
+)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+  v_member public.ftc_users;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can do this.' using errcode = '42501';
+  end if;
+  select * into v_member from public.ftc_users
+  where id = p_member_id and team_number = v_user.team_number;
+  if not found then
+    raise exception 'This person is not in your team.' using errcode = 'P0002';
+  end if;
+  if v_member.role = 'Leader' then
+    raise exception 'Only an admin can make a code for a Leader.' using errcode = '42501';
+  end if;
+  return public.password_code_new('ftc', v_member.id);
+end;
+$$;
+
+-- The accounts an admin makes codes for: every Leader, and the other admins.
+create or replace function public.admin_leaders(p_user_id text, p_password text)
+returns table(program text, user_id text, user_name text, team_number integer)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  return query
+  select l.program, l.id, l.name, l.team_number from (
+    select 'frc'::text as program, u.id, u.name, u.team_number from public.app_users u
+    where (u.role = 'Leader' or public.network_is_admin(u.id)) and u.id <> v_user.id
+    union all
+    select 'ftc'::text, f.id, f.name, f.team_number from public.ftc_users f
+    where f.role = 'Leader'
+  ) l
+  order by l.team_number, l.name;
+end;
+$$;
+
+create or replace function public.admin_password_code(
+  p_user_id text, p_password text, p_program text, p_member_id text
+)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.admin_leaders(p_user_id, p_password) l
+    where l.program = p_program and l.user_id = p_member_id
+  ) then
+    raise exception 'This Leader was not found.' using errcode = 'P0002';
+  end if;
+  return public.password_code_new(p_program, p_member_id);
+end;
+$$;
+
+-- Returns 'ok', 'wrong' or 'short'. A wrong code must not raise an error:
+-- that would undo the counting of the tries. An unknown name also answers
+-- 'wrong', so this can't be used to find out who has an account.
+create or replace function public.password_code_use(
+  p_name text, p_code text, p_new_password text
+)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_program text;
+  v_id text;
+  v_hash text;
+begin
+  if length(coalesce(p_new_password, '')) < 5 or p_new_password ~ '\s' then
+    return 'short';
+  end if;
+  select 'frc', u.id into v_program, v_id from public.app_users u
+  where lower(u.name) = lower(trim(p_name)) limit 1;
+  if v_id is null then
+    select 'ftc', f.id into v_program, v_id from public.ftc_users f
+    where lower(f.name) = lower(trim(p_name)) limit 1;
+  end if;
+  if v_id is null then return 'wrong'; end if;
+  update public.password_codes c set tries = c.tries + 1
+  where c.program = v_program and c.user_id = v_id
+    and c.expires_at > now() and c.tries < 5
+  returning c.code_hash into v_hash;
+  if v_hash is null or v_hash <> public.password_code_hash(
+      v_id, regexp_replace(coalesce(p_code, ''), '\D', '', 'g')) then
+    return 'wrong';
+  end if;
+  delete from public.password_codes c where c.program = v_program and c.user_id = v_id;
+  -- The old password and every open sign-in stop working.
+  if v_program = 'frc' then
+    update public.app_users set password = p_new_password where id = v_id;
+    delete from public.app_sessions where user_id = v_id;
+  else
+    update public.ftc_users set password = p_new_password where id = v_id;
+    delete from public.ftc_sessions where user_id = v_id;
+  end if;
+  return 'ok';
+end;
+$$;
+
+revoke all on function public.password_code_hash(text, text) from public, anon, authenticated;
+revoke all on function public.password_code_new(text, text) from public, anon, authenticated;
+revoke all on function public.leader_password_code(text, text, text) from public;
+revoke all on function public.ftc_leader_password_code(text, text, text) from public;
+revoke all on function public.admin_leaders(text, text) from public;
+revoke all on function public.admin_password_code(text, text, text, text) from public;
+revoke all on function public.password_code_use(text, text, text) from public;
+grant execute on function public.leader_password_code(text, text, text) to anon, authenticated;
+grant execute on function public.ftc_leader_password_code(text, text, text) to anon, authenticated;
+grant execute on function public.admin_leaders(text, text) to anon, authenticated;
+grant execute on function public.admin_password_code(text, text, text, text) to anon, authenticated;
+grant execute on function public.password_code_use(text, text, text) to anon, authenticated;

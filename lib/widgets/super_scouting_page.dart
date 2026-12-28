@@ -14,6 +14,7 @@ import '../services/form_drafts.dart';
 import '../services/form_edit_service.dart';
 import '../services/form_library.dart';
 import '../services/form_settings_service.dart';
+import '../services/local_db_service.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
 import '../services/schedule_service.dart';
@@ -454,7 +455,15 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     bool synced = false;
     try {
       synced = await SyncService.instance.submitSuperScouting(entry);
-    } catch (_) {}
+    } catch (_) {
+      // The report stays open with its answers (V3.1: it used to be cleared).
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(FormNotSaved.message)),
+      );
+      return;
+    }
 
     _clearForm();
     if (mounted) _sent(team, match, synced);

@@ -30,6 +30,7 @@ import '../widgets/responsive_counter_pad.dart';
 import '../widgets/sync_status_badge.dart';
 import '../widgets/tba_refresh_button.dart';
 import '../widgets/team_picker.dart';
+import '../services/local_db_service.dart';
 import '../services/locale_service.dart';
 import '../widgets/localized_text.dart';
 import '../widgets/app_back.dart';
@@ -1186,9 +1187,10 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       if (!mounted) return;
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Could not save the form. Check your answers and try again.'),
+        SnackBar(
+          content: Text(error is FormNotSaved
+              ? FormNotSaved.message
+              : 'Could not save the form. Check your answers and try again.'),
         ),
       );
       return;

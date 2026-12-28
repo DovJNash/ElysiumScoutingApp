@@ -97,7 +97,7 @@ class _ProfilePageState extends State<ProfilePage> {
       context,
       title: 'Delete account',
       message:
-          'This permanently deletes your account and all scouting forms you submitted. This cannot be undone.',
+          'This permanently deletes your account. The forms you submitted stay with your team, without your name. This cannot be undone.',
       confirmLabel: 'Delete account',
     );
     if (!confirmed || !mounted) return;
@@ -108,6 +108,18 @@ class _ProfilePageState extends State<ProfilePage> {
     }
     setState(() => _saving = true);
     try {
+      final waiting = await AuthService.instance.sendWaitingForms();
+      if (!mounted) return;
+      if (waiting > 0) {
+        final anyway = await confirmDialog(
+          context,
+          title: 'Forms not sent yet',
+          message: '$waiting of your forms could not be sent and will be lost. '
+              'Delete the account anyway?',
+          confirmLabel: 'Delete account',
+        );
+        if (!anyway) return;
+      }
       await AuthService.instance.deleteAccount(password: password);
       if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (error) {

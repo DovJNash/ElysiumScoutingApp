@@ -16,6 +16,7 @@ import 'local_db_service.dart';
 import 'network_gate.dart';
 import 'locale_service.dart';
 import 'pit_scouting_service.dart';
+import 'sync_service.dart';
 
 /// What is filled in for a sign-up with Google (V3), except the access code.
 class GoogleSignUp {
@@ -209,6 +210,25 @@ class AuthService extends ChangeNotifier {
     );
     await _saveSession(updated);
     return updated;
+  }
+
+  /// Sends the forms of this account that still wait on this device, and
+  /// returns how many could not be sent. Asked before the account is deleted
+  /// (V3.1): its forms stay with the team, but a form that was never sent
+  /// would be lost.
+  Future<int> sendWaitingForms() async {
+    final id = _currentUser?.id;
+    if (id == null) return 0;
+    await SyncService.instance.syncAll();
+    await PitScoutingService.instance.syncPending();
+    final db = LocalDbService.instance;
+    final match = await db.getUnsyncedScouting();
+    final superForms = await db.getUnsyncedSuperScouting();
+    return match.where((e) => e.scouterId == id).length +
+        superForms.where((e) => e.scouterId == id).length +
+        PitScoutingService.instance.entries
+            .where((e) => !e.isSynced && e.scouterId == id)
+            .length;
   }
 
   Future<void> deleteAccount({required String password}) async {

@@ -26,6 +26,17 @@ Every account needs its team's code for that role (see
 [Team access codes](#team-access-codes)). A new account needs either a password or a
 Google account (V3; website and Android).
 
+## New in V3.1
+
+- The forms of a deleted account stay with the team, without the person's name or id.
+- Forms that other teams see no longer hold the scout's id in any field.
+- A forgotten password: a Leader makes a one-time code for a member (Leader tools > Access
+  codes), an admin makes one for a Leader (Admin tools). It works for one hour, on the
+  login screen under "Forgot your password?".
+- A form that the device could not save says so, and stays open with its answers.
+- Android has its own app ID and signing key, so phones see V3.1 as a new app: send every
+  form in the old app, install V3.1, sign in, then remove the old app.
+
 ## New in V3
 
 - FTC has its own scouting form for BIOBUZZ, a Strategy role, and the same screens as FRC.
@@ -323,6 +334,15 @@ flutter build windows --release                 # Windows
 flutter build web --release --no-web-resources-cdn
 ```
 
+Android releases are signed with the team's own key (V3.1). The key and its
+`key.properties` are in the folder `elysium-signing` of the user who builds the releases,
+never in this project; `ELYSIUM_SIGNING` can name another folder. Without them
+`flutter build apk --release` stops. Keep a backup: without this key nobody can update the
+installed apps.
+
+Every push runs the code check, the tests and the database checks on GitHub
+(`.github/workflows/tests.yml`).
+
 The website is a Cloudflare Worker (`wrangler.jsonc`). `tool/deploy_web.ps1` builds
 the website and deploys it. Build the website with `--no-web-resources-cdn`, so the
 copy kept in the browser for offline use is complete.
@@ -379,19 +399,11 @@ The event begins again when the app is opened after more than three hours.
 
 ### Updates
 
-The app checks `version.json` on the website. When a newer version is published there
-(and on GitHub releases), Android and Windows offer to download and install it.
+Android and Windows look for a newer version in this repository's GitHub releases, and offer
+to download and install it. The website compares itself with the `version.json` that is
+online, and loads the new version again.
 
-## Releasing a version
+## Changing the app and releasing a version
 
-1. Change `version:` in `pubspec.yaml` and `Elysium.version` in
-   `lib/theme/elysium_theme.dart`.
-2. If `supabase_setup.sql` changed, run the new part on the database first.
-   V3 needs everything from the heading "V2.3: forms for any game" to the end of the file
-   (V2.3 was never released on its own) before anyone gets the new version: an older database
-   accepts the new forms without an error, but loses a team's own questions and turns
-   "Didn't see" into 0.
-   Update the FTC offline data: `python -I tool/ftc_offline_snapshot.py`.
-3. `flutter test`, then build Android, Windows and the website.
-4. Create a GitHub release with the APK, the Windows zip and the website zip.
-5. Deploy the website (`tool/deploy_web.ps1`).
+All steps are in [UPDATING.md](UPDATING.md): where things are in the code, what to check, how
+to release, what to do when something goes wrong, and how to prepare a new season.

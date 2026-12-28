@@ -5,6 +5,19 @@ import '../models/super_scouting_entry.dart';
 import 'local_db_factory_web.dart'
     if (dart.library.io) 'local_db_factory_io.dart';
 
+/// A form that this device could not write to its storage (a full disk, a
+/// locked file). Whoever submits it must be told (V3.1).
+class FormNotSaved implements Exception {
+  const FormNotSaved();
+
+  static const message =
+      'The form was not saved: this device could not store it. Your answers '
+      'are still here. Free up some storage and send it again.';
+
+  @override
+  String toString() => message;
+}
+
 enum LocalTable { scouting, superScouting }
 
 /// Offline storage. Everything a scout submits is written here FIRST, then
@@ -26,6 +39,7 @@ abstract class LocalDbService {
   Future<void> initialize();
 
   // ------------------------------------------------ primitives (per backend)
+  /// Throws when the row could not be stored.
   Future<void> putRow(LocalTable table, Map<String, dynamic> row);
   Future<List<Map<String, dynamic>>> getRows(
     LocalTable table, {

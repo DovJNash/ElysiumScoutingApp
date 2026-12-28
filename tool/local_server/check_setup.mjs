@@ -292,10 +292,18 @@ check("FTC: a scout deletes an own form", r.body === true, r);
 
 await as("f-scout2", "ftc_submit_scouting", { p_row: ftcRow("f5", { scouterId: "f-scout2" }) });
 r = await as("f-scout2", "ftc_delete_account");
-row1 = await one(`select (select count(*) from public.ftc_scouting)::int as forms,
-  (select team_number from public.ftc_deleted_forms where record_id = 'f5') as team`);
-check("FTC: deleting an account deletes its forms, and the team hears it",
-  r.body === true && row1.forms === 0 && row1.team === 11635, row1);
+row1 = await one(`select "scouterId" as id, "scouterName" as name, "uniqueKey" as key
+  from public.ftc_scouting where "ID" = 'f5'`);
+check("FTC: a deleted account's form stays, without the person",
+  r.body === true && row1.id === "deleted:11635" && row1.name === "Deleted account" && row1.key === "deleted:f5", row1);
+r = await as("f-lead", "ftc_team_scouting");
+check("FTC: the team still gets that form", r.body?.some((x) => x.ID === "f5"), r);
+r = await as("f-other", "ftc_team_scouting");
+check("FTC: another team does not get it", r.body?.every((x) => x.ID !== "f5"), r);
+r = await remove("f-lead", "f5");
+row1 = await one("select team_number as team, scouter_id as who from public.ftc_deleted_forms where record_id = 'f5'");
+check("FTC: the Leader can delete it, and the team hears it",
+  r.body === true && row1.team === 11635 && row1.who === "deleted:11635", row1);
 
 // --- FTC pick list and match plan ----------------------------------------------
 const ftcList = (user, changes = []) =>
@@ -484,6 +492,155 @@ r = await db.query(
      and p.proname <> 'ftc_match_plan_json'
      and (not p.prosecdef or not coalesce(p.proconfig::text, '') like '%search_path=public%')`);
 check("the FTC, picture and Google functions have a fixed search path", r.rows.length === 0, r.rows);
+
+// --- V3.1: a deleted account keeps its forms -------------------------------------------------
+await db.query(
+  `insert into public.app_users (id, name, password, role, team_number, team_name) values
+   ('leaver', 'Leaver', $1, 'Scouter', 1937, 'Elysium'),
+   ('helper', 'Helper', $1, 'Scouter', 1937, 'Elysium'),
+   ('lead2', 'Lead Two', $1, 'Leader', 1937, 'Elysium')`, [password]);
+const mineOf = (who, id, more = {}) => {
+  const out = { ...row(id), ...more, scouterId: who, scouterName: who };
+  out.uniqueKey = `2026gone_${id}_${who}`;
+  out.competition = "2026gone";
+  return out;
+};
+const teamForms = async (user, kind = "team_scouting") =>
+  ((await as(user, kind)).body ?? []).map((x) => x.ID ?? x.id);
+for (const id of ["g1", "g2", "g3"]) {
+  r = await as("leaver", "submit_scouting", { p_row: mineOf("leaver", id) });
+  check(`the leaving scout submits ${id}`, !r.body?.code, r);
+}
+for (const [fn, who] of [["submit_scouting", "helper"]]) {
+  await as(who, fn, { p_row: mineOf(who, "h1") });
+}
+const superRow = { ID: "gs", uniqueKey: "2026gone_gs_leaver", competition: "2026gone",
+  scouterId: "leaver", scouterName: "leaver" };
+const pitRow = { id: "gp", uniqueKey: "2026gone_gp_leaver", competition: "2026gone",
+  scouterId: "leaver", scouterName: "leaver" };
+const fill = async (table, given) => {
+  // Only the columns that must have a value.
+  const need = (await db.query(
+    `select column_name as c, data_type as t from information_schema.columns
+     where table_schema = 'public' and table_name = $1 and is_nullable = 'NO' and column_default is null`, [table])).rows;
+  const out = { ...given };
+  for (const { c, t } of need) {
+    if (c in out) continue;
+    out[c] = /int|numeric|double|real/.test(t) ? 1 : t === "boolean" ? false
+      : /json/.test(t) ? {} : /time/.test(t) ? new Date().toISOString() : t === "ARRAY" ? [] : "x";
+  }
+  const names = Object.keys(out).map((c) => `"${c}"`).join(", ");
+  await db.query(`insert into public."${table}" (${names})
+    select ${names} from jsonb_populate_record(null::public."${table}", $1::jsonb)`, [JSON.stringify(out)]);
+};
+await fill("SuperScouting", superRow);
+await fill("pit_scouting", pitRow);
+const sharedBy = async (user) =>
+  (await as(user, "all_teams_scouting_since", { p_competition: "2026gone", p_since: null })).body;
+await db.query("insert into public.app_admins (user_id) values ('other') on conflict do nothing");
+const sharedNow = await sharedBy("other");
+check("shared forms hold no scout id at all",
+  sharedNow?.length === 4 && !/leaver|helper/i.test(JSON.stringify(sharedNow)), sharedNow);
+check("a shared form's key is the form's own id", sharedNow?.every((x) => x.uniqueKey === x.ID), sharedNow);
+const old = (await as("other", "all_teams_scouting", { p_competition: "2026gone" })).body;
+check("the older shared list holds no scout id either",
+  old?.length === 4 && !/leaver|helper/i.test(JSON.stringify(old)), old);
+const ownShared = await sharedBy("admin");
+check("a team still knows its own keys, so its forms count once",
+  ownShared?.length === 4 && ownShared.some((x) => x.uniqueKey === "2026gone_h1_helper"), ownShared);
+const beforeLeave = (await db.query("select clock_timestamp()::text as t")).rows[0].t;
+const teamCount = async () =>
+  (await one("select public.network_team_forms(1937, '2026gone') as n")).n;
+const countedBefore = await teamCount();
+r = await as("leaver", "profile_delete_account");
+check("the account is deleted", r.body === true && !(await one("select 1 as x from public.app_users where id = 'leaver'")), r);
+const kept = (await db.query(`select "ID" as id, "scouterId" as who, "scouterName" as name, "uniqueKey" as key
+  from public."Scouting" where competition = '2026gone' order by 1`)).rows;
+check("its 3 match forms are still there, without the person",
+  kept.length === 4 && kept.filter((x) => x.who === "deleted:1937" && x.name === "Deleted account").length === 3 &&
+  !/leaver/i.test(JSON.stringify(kept)), kept);
+r = [await teamForms("admin"), await teamForms("admin", "team_super_scouting"), await teamForms("admin", "team_pit_scouting")];
+check("the team still gets its match, Super and pit forms",
+  ["g1", "g2", "g3"].every((x) => r[0].includes(x)) && r[1].includes("gs") && r[2].includes("gp"), r);
+r = await as("admin", "team_scouting_since", { p_since: beforeLeave });
+check("other phones of the team hear about the change",
+  ["g1", "g2", "g3"].every((x) => r.body?.some((f) => f.ID === x)), r);
+check("another team does not get them as its own", !(await teamForms("other")).includes("g1"));
+check("the forms still count for the team at the event", (await teamCount()) === countedBefore && countedBefore === 4, countedBefore);
+r = await sharedBy("other");
+check("other teams still get them as forms of team 1937",
+  r?.length === 4 && r.every((x) => x.scouterName === "Team 1937") && !/deleted/i.test(JSON.stringify(r)), r);
+r = await as("admin", "leader_edit_form", { p_kind: "match", p_row: mineOf("leaver", "g1", { notes: "from an old phone" }) });
+row1 = await one(`select "scouterId" as who, "uniqueKey" as key, notes from public."Scouting" where "ID" = 'g1'`);
+check("a Leader's edit from an old phone does not bring the person back",
+  r.body === true && row1.who === "deleted:1937" && row1.key === "deleted:g1" && row1.notes === "from an old phone", [r, row1]);
+const del = (user, id) => rpc(db, "delete_scouting_record", { p_record_id: id, p_requester_id: user, p_password: password });
+r = [await del("other", "g2"), await del("helper", "g2"), await del("admin", "g2")];
+row1 = await one("select team_number as team from public.deleted_forms where record_id = 'g2'");
+check("only the team's own Leader can delete such a form",
+  r[0].body === false && r[1].body === false && r[2].body === true && row1?.team === 1937, [r, row1]);
+let refusedId = null;
+try {
+  await db.query(`insert into public.app_users (id, name, password, role, team_number, team_name)
+    values ('deleted:1937', 'Sneaky', 'x', 'Scouter', 1690, 'Orbit')`);
+} catch (e) { refusedId = e.message; }
+check("nobody can sign up as a team's deleted account", /not_reserved/.test(refusedId ?? ""), refusedId);
+
+// --- V3.1: a forgotten password --------------------------------------------------------------
+const code = (user, member, fn = "leader_password_code") => as(user, fn, { p_member_id: member });
+const useCode = (name, value, next) =>
+  rpc(db, "password_code_use", { p_name: name, p_code: value, p_new_password: next });
+const canLogin = async (name, pass, fn = "app_login") =>
+  ((await rpc(db, fn, { p_name: name, p_password: pass })).body ?? []).length === 1;
+r = [await code("helper", "scout"), await code("other", "helper"), await code("admin", "lead2")];
+check("no code from a Scouter, from another team, or from a Leader for a Leader",
+  r[0].body?.code === "42501" && r[1].body?.code === "P0002" && r[2].body?.code === "42501", r);
+r = await code("admin", "helper");
+const first31 = r.body;
+check("a Leader gets a code of 8 digits", /^\d{8}$/.test(first31 ?? ""), r);
+row1 = await one("select code_hash as h from public.password_codes where user_id = 'helper'");
+check("only the code's hash is saved", row1.h.length === 64 && !row1.h.includes(first31), row1);
+const other8 = first31 === "00000000" ? "00000001" : "00000000";
+r = [await useCode("Helper", first31, "abc"), await useCode("Helper", other8, "new-pass"), await useCode("Nobody", first31, "new-pass")];
+check("a short password, a wrong code and an unknown name are refused",
+  r[0].body === "short" && r[1].body === "wrong" && r[2].body === "wrong", r);
+await db.query("insert into public.app_sessions (token, user_id) values ('helper-token', 'helper')");
+r = await useCode(" helper ", `${first31.slice(0, 4)} ${first31.slice(4)}`, "new-pass");
+check("the code sets the new password, also typed with a space",
+  r.body === "ok" && (await canLogin("Helper", "new-pass")) && !(await canLogin("Helper", password)), r);
+check("the other devices of that account are signed out",
+  !(await one("select 1 as x from public.app_sessions where user_id = 'helper'")));
+check("a code works once", (await useCode("Helper", first31, "again-pass")).body === "wrong");
+const second = (await code("admin", "helper")).body;
+for (let i = 0; i < 5; i++) await useCode("Helper", second === "11111111" ? "22222222" : "11111111", "new-pass2");
+check("after five wrong tries the right code is refused too",
+  (await useCode("Helper", second, "new-pass2")).body === "wrong");
+const third = (await code("admin", "helper")).body;
+check("a new code works again", (await useCode("Helper", third, "new-pass3")).body === "ok");
+const late = (await code("admin", "helper")).body;
+await db.query("update public.password_codes set expires_at = now() - interval '1 second'");
+check("a code stops working after its hour", (await useCode("Helper", late, "new-pass4")).body === "wrong");
+r = [await as("lead2", "admin_leaders"), await as("admin", "admin_leaders")];
+check("the list of Leaders is only for admins, with FRC and FTC",
+  r[0].body?.code === "42501" && r[1].body?.some((x) => x.user_id === "lead2" && x.program === "frc") &&
+  r[1].body?.some((x) => x.user_id === "f-lead" && x.program === "ftc") && !r[1].body?.some((x) => x.user_id === "scout"), r);
+const adminCode = (user, program, member) =>
+  as(user, "admin_password_code", { p_program: program, p_member_id: member });
+r = [await adminCode("lead2", "frc", "other"), await adminCode("admin", "frc", "scout")];
+check("only an admin makes codes for Leaders, and only for Leaders",
+  r[0].body?.code === "42501" && r[1].body?.code === "P0002", r);
+r = await adminCode("admin", "ftc", "f-lead");
+const ftcName = (await one("select name from public.ftc_users where id = 'f-lead'")).name;
+check("an admin's code works for an FTC Leader",
+  (await useCode(ftcName, r.body, "ftc-pass")).body === "ok" && (await canLogin(ftcName, "ftc-pass", "app_login_any")), r);
+await db.query("update public.ftc_users set password = $1 where id = 'f-lead'", [password]);
+r = [await code("f-lead", "f-scout", "ftc_leader_password_code"), await code("f-other", "f-scout", "ftc_leader_password_code")];
+check("an FTC Leader makes codes for the own team only",
+  /^\d{8}$/.test(r[0].body ?? "") && r[1].body?.code === "P0002", r);
+row1 = await one(`select c.relrowsecurity as rls, has_table_privilege('anon', c.oid, 'select,insert,update,delete') as anon,
+  has_function_privilege('anon', 'public.password_code_new(text, text)', 'execute') as make
+  from pg_class c where c.oid = 'public.password_codes'::regclass`);
+check("nobody reads the codes or makes one directly", row1.rls && !row1.anon && !row1.make, row1);
 
 // --- A third run, now with data ------------------------------------------------------------
 const everything = async () => {

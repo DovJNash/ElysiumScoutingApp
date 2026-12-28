@@ -12,6 +12,7 @@ import '../services/tba_service.dart';
 import '../services/ftc_data_service.dart';
 import '../theme/elysium_theme.dart';
 import '../models/team_model.dart';
+import '../widgets/forgot_password_page.dart';
 import '../widgets/ftc_team_badge.dart';
 import '../widgets/team_picker.dart';
 import '../widgets/team_request_page.dart';
@@ -173,6 +174,18 @@ class _AuthScreenState extends State<AuthScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _forgotPassword() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ForgotPasswordPage(name: _name.text.trim()),
+      ),
+    );
+    if (changed != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Your new password is set.')),
+    );
   }
 
   void _go(_AuthView v) {
@@ -1110,6 +1123,15 @@ class _AuthScreenState extends State<AuthScreen> {
                       style: const TextStyle(fontSize: 16)),
             ),
           ),
+          if (!isSignUp) ...[
+            const SizedBox(height: 6),
+            Center(
+              child: TextButton(
+                onPressed: _loading ? null : _forgotPassword,
+                child: const Text('Forgot your password?'),
+              ),
+            ),
+          ],
           if (quickSignIn) ...[
             const SizedBox(height: 18),
             Row(

@@ -244,7 +244,7 @@ void main() {
     }
     await tester.tap(find.text('מקום רשמי'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('דלק ממוצע באוטונומי').last);
+    await tester.tap(find.text('פיול ממוצע באוטונומי').last);
     await tester.pumpAndSettle();
     expect(find.text(fuel.shown(best.first)), findsWidgets);
     expect(find.textContaining('מקום 1 ·'), findsOneWidget);

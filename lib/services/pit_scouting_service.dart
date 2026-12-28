@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/pit_scouting_entry.dart';
 import 'auth_service.dart';
+import 'local_db_service.dart';
 
 class PitScoutingService extends ChangeNotifier {
   PitScoutingService._();
@@ -38,9 +39,22 @@ class PitScoutingService extends ChangeNotifier {
 
   /// Saves locally first (so nothing is lost offline), then uploads in the
   /// background (V1.4.7: Submit never waits for the internet).
+  ///
+  /// V3.1: when the device can't store the form it is sent at once instead,
+  /// and [FormNotSaved] is thrown if that fails too.
   Future<void> submit(PitScoutingEntry entry) async {
-    await _save(entry.copyWith(isSynced: false));
-    unawaited(syncPending());
+    final before = List<PitScoutingEntry>.of(entries);
+    if (await _save(entry.copyWith(isSynced: false))) {
+      unawaited(syncPending());
+      return;
+    }
+    await syncPending();
+    if (entries.any((e) => e.id == entry.id && e.isSynced)) return;
+    entries
+      ..clear()
+      ..addAll(before);
+    notifyListeners();
+    throw const FormNotSaved();
   }
 
   /// Uploads every pit form that is still waiting and refreshes the cache.
@@ -107,7 +121,7 @@ class PitScoutingService extends ChangeNotifier {
     }
   }
 
-  Future<void> _save(PitScoutingEntry entry) async {
+  Future<bool> _save(PitScoutingEntry entry) async {
     // Same id, or same uniqueKey (= a newer form for the same team) replaces
     // the old row.
     final next = [
@@ -115,28 +129,32 @@ class PitScoutingService extends ChangeNotifier {
         if (e.id != entry.id && e.uniqueKey != entry.uniqueKey) e,
       entry,
     ];
-    await _writeCache(next);
+    return _writeCache(next);
   }
 
-  Future<void> _writeCache(List<PitScoutingEntry> value) async {
+  /// False when the device could not store the forms (Windows and Linux answer
+  /// false, other platforms throw).
+  Future<bool> _writeCache(List<PitScoutingEntry> value) async {
     // Copy first: callers may pass [entries] itself, and clear() would empty
     // it before addAll() ran (this used to wipe every pit form on save).
     final copy = List<PitScoutingEntry>.of(value);
     entries
       ..clear()
       ..addAll(copy);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _cacheKey,
-      json.encode(
-        copy
-            .map(
-              (entry) => {...entry.toSupabaseMap(), 'isSynced': entry.isSynced},
-            )
-            .toList(),
-      ),
+    final text = json.encode(
+      copy
+          .map(
+            (entry) => {...entry.toSupabaseMap(), 'isSynced': entry.isSynced},
+          )
+          .toList(),
     );
+    var stored = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      stored = await prefs.setString(_cacheKey, text);
+    } catch (_) {}
     notifyListeners();
+    return stored;
   }
 
   Future<void> removeUserData(String userId) async {

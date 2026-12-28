@@ -1,4 +1,4 @@
-package com.example.elysium_scouting_app;
+package com.elysium1937.scouting;
 
 import android.view.WindowManager;
 

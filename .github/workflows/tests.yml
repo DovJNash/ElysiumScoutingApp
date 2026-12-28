@@ -1,0 +1,44 @@
+# Runs on every push and pull request: the code check, every app test, and the
+# database setup with its checks on a local pretend database. It uses no keys
+# and never touches the live database.
+name: Tests
+on:
+  push:
+    # Not for a release tag: its commit was already tested.
+    branches: ['**']
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+      # Hints about style do not fail the check, errors and warnings do.
+      - run: flutter analyze --no-fatal-infos lib test
+      - run: flutter test
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Get the local test database
+        run: |
+          mkdir -p build/pglite/pkg
+          cd build/pglite/pkg
+          npm pack @electric-sql/pglite@0.6.4
+          tar -xzf electric-sql-pglite-0.6.4.tgz
+      - run: node tool/local_server/check_setup.mjs

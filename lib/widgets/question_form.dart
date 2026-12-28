@@ -11,6 +11,7 @@ import '../models/team_model.dart';
 import '../services/form_drafts.dart';
 import '../services/form_library.dart';
 import '../services/keep_awake.dart';
+import '../services/local_db_service.dart';
 import '../services/locale_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
@@ -240,11 +241,12 @@ class _QuestionFormState extends State<QuestionForm> {
     var sent = false;
     try {
       sent = await widget.onSubmit(_answers, _seconds.clamp(5, 3600));
-    } catch (_) {
+    } catch (e) {
       // Not saved on the device: the answers stay here and in the draft.
-      messenger.showSnackBar(const SnackBar(
-        content:
-            Text('Could not save the form. Check your answers and try again.'),
+      messenger.showSnackBar(SnackBar(
+        content: Text(e is FormNotSaved
+            ? FormNotSaved.message
+            : 'Could not save the form. Check your answers and try again.'),
       ));
     }
     if (sent && !widget.preview) {

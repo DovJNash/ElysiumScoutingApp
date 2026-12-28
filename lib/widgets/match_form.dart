@@ -14,6 +14,7 @@ import '../services/data_repository.dart';
 import '../services/form_drafts.dart';
 import '../services/form_library.dart';
 import '../services/keep_awake.dart';
+import '../services/local_db_service.dart';
 import '../services/locale_service.dart';
 import '../services/match_timer.dart';
 import '../services/pit_alert_service.dart';
@@ -428,12 +429,13 @@ class _MatchFormState extends State<MatchForm> {
     final bool synced;
     try {
       synced = await SyncService.instance.submitScouting(entry);
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() => _sending = false);
-      messenger.showSnackBar(const SnackBar(
-        content:
-            Text('Could not save the form. Check your answers and try again.'),
+      messenger.showSnackBar(SnackBar(
+        content: Text(e is FormNotSaved
+            ? FormNotSaved.message
+            : 'Could not save the form. Check your answers and try again.'),
       ));
       return;
     }

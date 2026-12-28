@@ -446,6 +446,8 @@ class AnalyticsService {
     for (final e in compSuper) {
       names[e.scouterId] = e.scouterName;
     }
+    // Forms of deleted accounts belong to nobody (V3.1).
+    names.removeWhere((id, _) => id.startsWith('deleted:'));
 
     final results = <ScoutPerformanceSummary>[];
 

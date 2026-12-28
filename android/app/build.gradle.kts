@@ -1,11 +1,26 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// V3.1: releases are signed with the team's own key. The key and its passwords
+// are never in this project: they are in the folder elysium-signing of the user
+// who builds the releases (or in the folder that ELYSIUM_SIGNING names). Whoever
+// loses them can't update the installed apps any more, so keep a backup.
+val signingFolder = file(
+    providers.environmentVariable("ELYSIUM_SIGNING").orNull
+        ?: "${System.getProperty("user.home")}/elysium-signing"
+)
+val signingFile = signingFolder.resolve("key.properties")
+val signing = Properties().apply {
+    if (signingFile.exists()) signingFile.inputStream().use { load(it) }
+}
+
 android {
-    namespace = "com.example.elysium_scouting_app"
+    namespace = "com.elysium1937.scouting"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -17,8 +32,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.elysium_scouting_app"
+        // Never change this: phones would see another app.
+        applicationId = "com.elysium1937.scouting"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -49,11 +64,29 @@ android {
         checkReleaseBuilds = false
     }
 
+    signingConfigs {
+        if (signingFile.exists()) {
+            create("release") {
+                storeFile = signingFolder.resolve(signing.getProperty("storeFile"))
+                storePassword = signing.getProperty("storePassword")
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+}
+
+// Without the key a release would come out unsigned and fail on the phone.
+tasks.matching { it.name == "packageRelease" }.configureEach {
+    doFirst {
+        if (!signingFile.exists()) {
+            throw GradleException("The signing key was not found: $signingFile")
         }
     }
 }
