@@ -17,6 +17,7 @@ import '../services/form_settings_service.dart';
 import '../services/local_db_service.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
+import '../services/saved_first.dart';
 import '../services/schedule_service.dart';
 import '../services/sync_service.dart';
 import '../services/tba_service.dart';
@@ -194,15 +195,28 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     setState(() => _loadingMatches = true);
     List<TbaMatch> matches;
     try {
-      matches = await ScheduleService.instance.matchesFor(competitionId);
+      matches = await freshOrSaved(
+        ScheduleService.instance.matchesFor(competitionId),
+        () => ScheduleService.instance.cachedMatchesFor(competitionId),
+      );
     } catch (_) {
       matches = await ScheduleService.instance.cachedMatchesFor(competitionId);
     }
+    List<MatchAssignment> ofEvent(List<MatchAssignment> all) => [
+          for (final a in all)
+            if (a.competitionId == competitionId && a.isSuper) a,
+        ];
     // Leaders can be assigned Super Scouting too (V1.4.4).
     var assignments = <MatchAssignment>[];
     try {
-      assignments =
-          await MatchAssignmentService.instance.loadMine(refresh: true);
+      assignments = await freshOrSaved(
+        MatchAssignmentService.instance.loadMine(refresh: true),
+        MatchAssignmentService.instance.loadSaved,
+        onLate: (fresh) {
+          if (!mounted || competitionId != widget.competition.id) return;
+          setState(() => _assignments = ofEvent(fresh));
+        },
+      );
     } catch (_) {
       try {
         assignments = await MatchAssignmentService.instance.loadMine();
@@ -211,9 +225,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
     if (!mounted || competitionId != widget.competition.id) return;
     setState(() {
       _matches = matches;
-      _assignments = assignments
-          .where((a) => a.competitionId == competitionId && a.isSuper)
-          .toList();
+      _assignments = ofEvent(assignments);
       _loadingMatches = false;
     });
     _onScoutRequest();

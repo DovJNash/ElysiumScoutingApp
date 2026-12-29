@@ -148,9 +148,6 @@ class _MatchFormState extends State<MatchForm> {
   Timer? _ticker;
   late MatchPeriod _period = _timer.periodAt(DateTime.now());
 
-  /// The scout stopped the clock: the Autonomous page does not start it
-  /// again by itself (the start button still does).
-  bool _stopped = false;
   bool _sending = false;
   bool _pitSent = false;
 
@@ -193,7 +190,6 @@ class _MatchFormState extends State<MatchForm> {
 
   void _startClock() {
     _stopTicker();
-    _stopped = false;
     _timer.start(DateTime.now());
     _period = MatchPeriod.auto;
     _runTicker();
@@ -204,8 +200,15 @@ class _MatchFormState extends State<MatchForm> {
 
   void _stopClock() {
     _stopTicker();
-    _stopped = true;
     _timer.startedAt = null;
+    _changed();
+  }
+
+  void _teleopNow() {
+    _stopTicker();
+    _timer.teleopStarted(DateTime.now());
+    _period = MatchPeriod.teleop;
+    _runTicker();
     _changed();
   }
 
@@ -479,15 +482,6 @@ class _MatchFormState extends State<MatchForm> {
 
   @override
   Widget build(BuildContext context) {
-    // The Autonomous page starts the match clock as soon as it shows (if it
-    // was not started already).
-    if (_step == 1 && !_timer.started && !_stopped) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _step == 1 && !_timer.started && !_stopped) {
-          _startClock();
-        }
-      });
-    }
     final last =
         _step == matchSteps.length - 1 || (_step == 0 && !_robotShowed);
     final match = widget.match;
@@ -533,28 +527,15 @@ class _MatchFormState extends State<MatchForm> {
 
   Widget _clock() {
     final now = DateTime.now();
-    final timing = _form.shared.timing;
-    final elapsed = _timer.elapsed(now);
-    Duration until(int seconds) {
-      final left = Duration(seconds: seconds) - elapsed;
-      return left.isNegative ? Duration.zero : left;
-    }
-
-    final total = timing.auto + timing.pause + timing.teleop;
-    final period = _timer.periodAt(now);
-    final periodLeft = until(switch (period) {
-      MatchPeriod.before || MatchPeriod.auto => timing.auto,
-      MatchPeriod.teleop => total - timing.endgame,
-      _ => total,
-    });
     return MatchClockBar(
-      left: _timer.started ? until(total) : null,
-      period: period == MatchPeriod.over
-          ? _t(period.title)
-          : '${_t(period.title)} · ${MatchTimer.format(periodLeft)}',
+      left: _timer.started ? _timer.shown(now, wholeMatch: _isFtc) : null,
+      period: _t(_timer.inPause(now)
+          ? 'Teleop next'
+          : _timer.periodAt(now).title),
       countdown: widget.countdown,
       onStart: _startClock,
       onStop: _stopClock,
+      onTeleop: _timer.canSetTeleop(now) ? _teleopNow : null,
     );
   }
 

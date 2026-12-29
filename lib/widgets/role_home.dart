@@ -16,14 +16,13 @@ import '../services/event_work.dart';
 import '../services/form_drafts.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
-import '../services/match_plan_service.dart';
 import '../services/pick_list_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'event_bar.dart';
+import 'alliance_text.dart';
 import 'localized_text.dart';
 import 'match_list.dart';
-import 'match_plan_view.dart';
 import 'pick_list_view.dart';
 import 'question_form.dart';
 import 'scout_hub.dart';
@@ -42,7 +41,7 @@ typedef HomeTool = (String label, Widget Function(CompetitionInfo event) page);
 
 /// The first screen of every role (V2.3): what to do now.
 /// * Everyone: the next match to scout, and the forms that were not sent.
-/// * Strategy: our next match with its plan, and the top of the pick list.
+/// * Strategy: our next match, and the top of the pick list.
 /// * Leader: whose forms are missing, and the teams nobody has scouted.
 class RoleHome extends StatefulWidget {
   final CompetitionInfo competition;
@@ -63,7 +62,6 @@ class _RoleHomeState extends State<RoleHome> with WhileShown {
     EventMatches.instance,
     EventWork.instance,
     EventNumbers.instance,
-    MatchPlanService.instance,
     PickListService.instance,
     FormDrafts.instance,
     DataRepository.instance,
@@ -103,9 +101,6 @@ class _RoleHomeState extends State<RoleHome> with WhileShown {
     // The countdown.
     _clock = Timer.periodic(const Duration(seconds: 10), (_) {
       if (++_ticks % 3 == 0) unawaited(PickListService.instance.sync());
-      if (_ticks % 6 == 0) {
-        unawaited(MatchPlanService.instance.open(_event.id));
-      }
       if (mounted) setState(() {});
     });
   }
@@ -126,7 +121,6 @@ class _RoleHomeState extends State<RoleHome> with WhileShown {
       unawaited(PickListService.instance.open(event.id));
       unawaited(EventNumbers.instance.open(event));
     }
-    unawaited(MatchPlanService.instance.open(event.id));
     await Future.wait([
       EventMatches.instance.open(event.id),
       EventWork.instance.open(event.id),
@@ -328,11 +322,9 @@ class _RoleHomeState extends State<RoleHome> with WhileShown {
     return [
       _Part(
         'Our next match',
-        link: plans ? 'All our matches' : null,
-        onLink: () => _openStrategy(StrategyTab.plans),
         children: [
           if (next != null)
-            PlanMatchRow(competition: _event, match: next, first: true)
+            _OurMatchRow(next)
           else
             _Note(matches.matches.any((match) => match.allTeams.contains(team))
                 ? 'We played all our matches here.'
@@ -863,6 +855,47 @@ class _DraftRow extends StatelessWidget {
               : MatchAssignment.scouting,
         ));
       },
+    );
+  }
+}
+
+/// Our next match: when, with whom and against whom.
+class _OurMatchRow extends StatelessWidget {
+  final TbaMatch match;
+  const _OurMatchRow(this.match);
+
+  @override
+  Widget build(BuildContext context) {
+    final start = EventMatches.instance
+        .startOf(match.matchLevel, match.setNumber, match.matchNumber);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text(
+                match.title,
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+            ),
+            if (start != null)
+              m.Text(
+                startsIn(start),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+          ]),
+          const SizedBox(height: 4),
+          AllianceText(
+            red: match.redTeams,
+            blue: match.blueTeams,
+            surrogates: match.surrogateTeams,
+            highlight: AuthService.instance.currentUser?.teamNumber,
+          ),
+        ],
+      ),
     );
   }
 }

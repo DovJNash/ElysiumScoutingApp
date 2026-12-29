@@ -650,7 +650,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             for (final topic in QuestionTopic.values) (topic, topic.title),
           ],
           (v) => setState(() => _q = _q.copyWith(topic: () => v)),
-          label: 'What is it about? (for the match plan)',
+          label: 'What is it about?',
         ),
       ],
       if (conditions.isNotEmpty) ...[

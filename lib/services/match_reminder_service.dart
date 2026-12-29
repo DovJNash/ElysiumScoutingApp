@@ -65,7 +65,7 @@ class MatchReminderService extends ChangeNotifier {
     final due = _due;
     final user = AuthService.instance.currentUser;
     if (due == null || user == null) return null;
-    return _alreadyScouted(due.assignment, user.id) ? null : due;
+    return alreadyScouted(due.assignment, user.id) ? null : due;
   }
 
   void start() {
@@ -147,7 +147,7 @@ class MatchReminderService extends ChangeNotifier {
 
     MatchReminder? best;
     for (final a in mine) {
-      if (_alreadyScouted(a, user.id)) continue;
+      if (alreadyScouted(a, user.id)) continue;
       NexusMatch? nexus;
       for (final m in live ?? const <NexusMatch>[]) {
         if (m.matches(a.matchLevel, a.setNumber, a.matchNumber)) nexus = m;
@@ -184,7 +184,8 @@ class MatchReminderService extends ChangeNotifier {
     return best;
   }
 
-  bool _alreadyScouted(MatchAssignment a, String userId) {
+  /// Whether this account sent (or saved) the form of [a].
+  static bool alreadyScouted(MatchAssignment a, String userId) {
     final repo = DataRepository.instance;
     if (a.isSuper) {
       // FTC has no Super Scouting questions yet: there is no form to open.

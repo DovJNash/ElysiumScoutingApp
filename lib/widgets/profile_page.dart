@@ -10,6 +10,7 @@ import 'home_button.dart';
 import 'app_version_card.dart';
 import 'filled_by.dart';
 import 'localized_text.dart';
+import 'notification_settings.dart';
 import 'form_viewer.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -270,6 +271,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   'Nothing to set up on this device.',
                   style: TextStyle(color: Elysium.muted),
                 ),
+              const NotificationSettings(),
               const SizedBox(height: 18),
               const SectionTitle('App version'),
               const SizedBox(height: 6),

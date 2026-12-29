@@ -2,6 +2,16 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Fingerprint / face sign-in -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <!-- In-app update: opens the downloaded version (AppUpdates.java) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- Notifications: permission to show them (Android 13+), a reminder at its
+         exact minute, and setting the reminders again after a restart -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="${appLabel}"
@@ -44,17 +54,32 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <!-- In-app update (ota_update): hands the downloaded APK to the
-             Android installer. -->
+        <!-- In-app update: hands the downloaded APK to the Android
+             installer. -->
         <provider
-            android:name="sk.fourq.otaupdate.OtaUpdateFileProvider"
-            android:authorities="${applicationId}.ota_update_provider"
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/filepaths" />
         </provider>
+        <!-- Notifications: shows the reminders, and sets them again after a
+             restart or an update -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+            android:exported="false"/>
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
@@ -62,6 +87,8 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- The app before V3.1.0, to say that it can be removed. -->
+        <package android:name="com.example.elysium_scouting_app"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

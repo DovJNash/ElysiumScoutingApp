@@ -3,13 +3,12 @@ import 'package:flutter/material.dart' hide Text;
 import '../models/team_model.dart';
 import 'compare_view.dart';
 import 'form_blocks.dart';
-import 'match_plan_view.dart';
 import 'pick_list_view.dart';
 
-enum StrategyTab { picks, plans, compare }
+enum StrategyTab { picks, compare }
 
-/// What the team does with the numbers (V2.3): the pick list, the plans for
-/// our matches, and teams side by side. For Strategy members and Leaders.
+/// What the team does with the numbers (V2.3): the pick list, and teams side
+/// by side. For Strategy members and Leaders.
 class StrategySection extends StatefulWidget {
   final CompetitionInfo competition;
   const StrategySection({super.key, required this.competition});
@@ -50,7 +49,6 @@ class _StrategySectionState extends State<StrategySection> {
           TextTabs<StrategyTab>(
             tabs: const [
               (StrategyTab.picks, 'Pick list'),
-              (StrategyTab.plans, 'Match plans'),
               (StrategyTab.compare, 'Compare'),
             ],
             selected: tab,
@@ -62,8 +60,6 @@ class _StrategySectionState extends State<StrategySection> {
                   competition: widget.competition,
                   onCompare: _compare,
                 ),
-              StrategyTab.plans =>
-                MatchPlanList(competition: widget.competition),
               StrategyTab.compare => CompareView(
                   competition: widget.competition,
                   teams: _compared,

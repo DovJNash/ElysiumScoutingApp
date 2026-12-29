@@ -9,7 +9,6 @@ import 'auth_service.dart';
 import 'data_repository.dart';
 import 'form_library.dart';
 import 'local_db_service.dart';
-import 'match_plan_service.dart';
 import 'network_gate.dart';
 import 'pick_list_service.dart';
 import 'pit_scouting_service.dart';
@@ -70,6 +69,11 @@ class SyncService extends ChangeNotifier {
       NetworkGate.setNetworkAvailable(nowOnline);
       notifyListeners();
       if (nowOnline) await syncAll();
+    });
+
+    // V3.1.2: the Wi-Fi had no internet and now it does.
+    NetworkGate.offline.addListener(() {
+      if (!NetworkGate.offline.value) syncAll();
     });
 
     // Safety net (also covers "connected to Wi-Fi but no internet").
@@ -337,7 +341,6 @@ class SyncService extends ChangeNotifier {
 
     // 2c. Changes of the pick list and the match plans (V2.3).
     await PickListService.instance.sendWaiting();
-    await MatchPlanService.instance.sendWaiting();
 
     // 2d. New questions reach a phone that is never closed (V2.3).
     unawaited(

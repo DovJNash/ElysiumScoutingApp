@@ -630,8 +630,38 @@ class FormFile {
   /// The points each scoring question gave (null: not seen).
   Map<String, double?> pointParts(FormAnswers answers) => {
         for (final q in questions)
-          if (q.scores) q.key: _points(q, answers),
+          if (q.scores)
+            q.key: q.key == 'tips' && _isBiobuzz
+                ? _tipPoints(q, answers)
+                : _points(q, answers),
       };
+
+  /// The FTC match form of 2026/27.
+  bool get _isBiobuzz =>
+      program == 'ftc' && season == 2026 && kind == FormKind.match;
+
+  /// About how many balls tip the Hive once. Measured at the first meets of
+  /// 2026/27 on alliances with both robots scouted: 69 balls for 8 tips, 46
+  /// for 6. The manual gives no number.
+  static const ballsPerTip = 8;
+
+  /// Scouts count the tips of the whole alliance, but a robot earns them only
+  /// with the balls it launches into the Hive (section 10.5.1 of the manual).
+  /// So a robot gets the part its own balls can have made (V3.1.2): one that
+  /// scored nothing gets nothing for the tips of its partner.
+  static double? _tipPoints(FormQuestion q, FormAnswers answers) {
+    final all = _points(q, answers);
+    const balls = ['pollenScored', 'nectarScored'];
+    if (all == null || !balls.any(answers.has)) return null;
+    // Balls nobody saw could have made the tips too.
+    if (balls.any(answers.unseen.contains)) return null;
+    final scored = [
+      for (final key in balls)
+        for (final period in const [autoPeriod, teleopPeriod])
+          answers.count(key, period) ?? 0,
+    ].fold<num>(0, (sum, n) => sum + n);
+    return min(all, scored / ballsPerTip * q.points);
+  }
 
   static double? _points(FormQuestion q, FormAnswers answers) {
     if (!answers.has(q.key)) return null;

@@ -139,6 +139,7 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> with WhileShown {
   void didUpdateWidget(covariant ScoutMatchPicker oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.competition.id != widget.competition.id) {
+      _matches = [];
       _match = null;
       _teamChoice = null;
       _load();
@@ -167,7 +168,18 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> with WhileShown {
     final id = widget.competition.id;
     // It knows which matches were played.
     unawaited(EventMatches.instance.open(id));
-    if (mounted) setState(() => _loading = true);
+    if (mounted) setState(() => _loading = _matches.isEmpty);
+    // First what is saved on this device (V3.1.2).
+    if (_matches.isEmpty) {
+      final saved = await ScheduleService.instance.cachedMatchesFor(id);
+      if (!mounted || id != widget.competition.id) return;
+      if (saved.isNotEmpty) {
+        setState(() {
+          _matches = saved;
+          _loading = false;
+        });
+      }
+    }
     List<TbaMatch> matches;
     try {
       matches = await ScheduleService.instance.matchesFor(id);

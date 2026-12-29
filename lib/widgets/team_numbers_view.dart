@@ -103,11 +103,15 @@ class TeamMetric {
         if (form.questions.any((q) => q.scores))
           form.season == 2026 && form.program == 'frc'
               ? points
-              : const TeamMetric._(
+              : TeamMetric._(
                   'points',
                   'Points',
                   'Our estimate of the points the robot scores in a match, from '
-                      'the answers in the forms. Not an official score.',
+                  'the answers in the forms. Not an official score.'
+                  // [FormFile.pointParts] says why (V3.1.2).
+                  '${form.question('tips') == null ? '' : ' A Hive tip belongs '
+                      'to the whole alliance, so a robot gets the part that '
+                      'its own balls can do: about one tip for 8 balls.'}',
                   NumberStyle.amount,
                 ),
         for (final n in form.numbers)

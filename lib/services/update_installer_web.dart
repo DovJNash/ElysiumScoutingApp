@@ -17,12 +17,18 @@ extension type _Registration(JSObject _) implements JSObject {
   external JSPromise<JSBoolean> unregister();
 }
 
+/// The website has nothing to download: it loads the new version.
+Future<UpdateDownload> download(String version, int size) async =>
+    const UpdateDownload(DownloadState.none);
+
+Future<void> startDownload(String url, String version, int size) async {}
+
+Future<void> clean(String? keep) async {}
+
+Future<bool> hasOldApp() async => false;
+
 /// The website: drop any old cached copy and load the new version.
-Future<String?> install(
-  String url,
-  String version,
-  void Function(double? progress) onProgress,
-) async {
+Future<String?> install(String version) async {
   try {
     if (_serviceWorker != null) {
       for (final registration in (await _registrations().toDart).toDart) {

@@ -16,20 +16,16 @@ import 'package:frc_scouting_app/services/data_repository.dart';
 import 'package:frc_scouting_app/services/event_now.dart';
 import 'package:frc_scouting_app/services/form_library.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
-import 'package:frc_scouting_app/services/match_plan_service.dart';
 import 'package:frc_scouting_app/services/nexus_service.dart';
 import 'package:frc_scouting_app/services/pick_list_service.dart';
 import 'package:frc_scouting_app/services/tba_service.dart';
 import 'package:frc_scouting_app/widgets/compare_view.dart';
-import 'package:frc_scouting_app/widgets/match_plan_view.dart';
 import 'package:frc_scouting_app/widgets/pick_list_view.dart';
-import 'package:frc_scouting_app/widgets/question_view.dart';
 import 'package:frc_scouting_app/widgets/strategy_section.dart';
 
-/// The part of the server that keeps the pick list and the plans.
+/// The part of the server that keeps the pick list.
 class FakeServer {
   final picks = <int, Map<String, dynamic>>{};
-  final plans = <String, Map<String, dynamic>>{};
 
   /// Every change that came in, in order.
   final received = <Map<String, dynamic>>[];
@@ -78,28 +74,6 @@ class FakeServer {
             (a, b) => (a['position'] as num).compareTo(b['position'] as num)))
       .map((r) => r['robot'] as int)
       .toList();
-
-  Future<Object?> plan(String function, Map<String, dynamic> params) async {
-    if (down) throw StateError('No connection');
-    if (function == 'match_plans_get') {
-      return [
-        for (final e in plans.entries) {'match': e.key, ...e.value},
-      ];
-    }
-    final key = params['p_match'] as String;
-    if (plans[key] case final now? when now['version'] != params['p_base']) {
-      return {'match': key, ...now, 'conflict': true};
-    }
-    writePlan(key, params['p_body'], 'Noa');
-    return {'match': key, ...plans[key]!};
-  }
-
-  void writePlan(String key, Object? body, String by) => plans[key] = {
-        'plan': body,
-        'version': (plans[key]?['version'] as int? ?? 0) + 1,
-        'updated_name': by,
-        'updated_at': '2026-12-24T10:00:00Z',
-      };
 }
 
 Future<void> signIn(String role) async {
@@ -164,7 +138,6 @@ TbaMatch qual(int number, List<int> red, List<int> blue,
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final list = PickListService.instance;
-  final plans = MatchPlanService.instance;
   late FakeServer server;
 
   setUp(() async {
@@ -190,8 +163,6 @@ void main() {
     server = FakeServer();
     list.debugReset();
     list.debugCall = server.pickList;
-    plans.debugReset();
-    plans.debugCall = server.plan;
     StrategySection.tab.value = StrategyTab.picks;
   });
 
@@ -477,141 +448,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('The Cheesy Poofs'), findsOneWidget);
       expect(find.byIcon(Icons.add_rounded), findsOneWidget);
-    });
-  });
-
-  group('The match plan', () {
-    final match = qual(12, [1937, 254, 1690], [5951, 2230, 4590]);
-    Finder robot(int team) => find.widgetWithText(AnswerBlock, '$team');
-
-    testWidgets('shows both alliances with their numbers', (tester) async {
-      for (final (width, height) in [(375.0, 1600.0), (1280.0, 900.0)]) {
-        size(tester, width, height);
-        await signIn('Strategy');
-        await show(tester, MatchPlanPage(competition: event, match: match));
-        expect(find.text('Our alliance'), findsOneWidget);
-        expect(find.text('Their alliance'), findsOneWidget);
-        expect(find.textContaining('points a match'), findsNWidgets(3));
-        expect(find.textContaining('Steady'), findsOneWidget);
-        expect(find.textContaining('Climb: \u2066L3\u2069 · 3 of 3'),
-            findsOneWidget);
-        expect(find.text('Not scouted yet'), findsNWidgets(2));
-        expect(find.textContaining('scores the most of them'), findsOneWidget);
-      }
-    });
-
-    testWidgets('is saved by itself, and the team can read it', (tester) async {
-      size(tester, 375, 1600);
-      await signIn('Strategy');
-      await show(tester, MatchPlanPage(competition: event, match: match));
-      await tester.tap(robot(5951));
-      await tester.tap(robot(254));
-      await tester.enterText(find.byType(TextField), 'We start on the left');
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
-      expect(server.plans['qm12']!['plan'], {
-        'defend': 5951,
-        'defender': 254,
-        'text': 'We start on the left',
-      });
-      expect(find.textContaining('Saved.'), findsOneWidget);
-      // Tapping the robot again takes it back.
-      await tester.tap(robot(5951));
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
-      expect(server.plans['qm12']!['plan'], {
-        'defender': 254,
-        'text': 'We start on the left',
-      });
-      expect(server.plans['qm12']!['version'], 2);
-
-      await tester.pumpWidget(const SizedBox());
-      await signIn('Scouter');
-      plans.debugReset();
-      plans.debugCall = server.plan;
-      await show(tester, MatchPlanPage(competition: event, match: match));
-      expect(find.text('We start on the left'), findsOneWidget);
-      expect(find.byType(TextField), findsNothing);
-      // Scouters do not see the numbers of the teams.
-      expect(find.textContaining('points'), findsNothing);
-      expect(find.text('Points'), findsNothing);
-    });
-
-    testWidgets('two people at once: nothing is lost without asking',
-        (tester) async {
-      size(tester, 375, 1600);
-      await signIn('Leader');
-      await show(tester, MatchPlanPage(competition: event, match: match));
-      server.writePlan('qm12', {'text': 'Defend 2230'}, 'Dana');
-      await tester.enterText(find.byType(TextField), 'Mine');
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Dana'), findsOneWidget);
-      expect(find.text('Defend 2230'), findsOneWidget);
-      expect(server.plans['qm12']!['plan'], {'text': 'Defend 2230'});
-      await tester.tap(find.text('Keep mine'));
-      await tester.pumpAndSettle();
-      expect(server.plans['qm12']!['plan'], {'text': 'Mine'});
-
-      server.writePlan('qm12', {'text': 'Again theirs'}, 'Dana');
-      await tester.enterText(find.byType(TextField), 'Mine again');
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Use theirs'));
-      await tester.pumpAndSettle();
-      expect(server.plans['qm12']!['plan'], {'text': 'Again theirs'});
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'Again theirs',
-      );
-    });
-
-    test('written without internet, it is sent later', () async {
-      await signIn('Strategy');
-      await plans.open(event.id);
-      server.down = true;
-      expect(await plans.save(match.key, const MatchPlan(text: 'Offline')),
-          PlanSave.waiting);
-      expect(plans.isWaiting(match.key), isTrue);
-
-      plans.debugReset();
-      plans.debugCall = server.plan;
-      await plans.open(event.id);
-      expect(plans.of(match.key)!.text, 'Offline');
-      server.down = false;
-      await plans.open(event.id, refresh: true);
-      expect(server.plans['qm12']!['plan'], {'text': 'Offline'});
-      expect(plans.isWaiting(match.key), isFalse);
-    });
-
-    testWidgets('our matches are listed, the next one first', (tester) async {
-      size(tester, 375, 812);
-      await signIn('Strategy');
-      final now = DateTime.now();
-      EventMatches.instance.debugSet(event.id, [
-        qual(3, [1937, 254, 1690], [5951, 2230, 4590],
-            at: now.subtract(const Duration(hours: 1)),
-            redScore: 80,
-            blueScore: 64),
-        qual(8, [254, 1690, 3075], [5951, 2230, 4590],
-            at: now.add(const Duration(minutes: 5))),
-        qual(12, [1937, 254, 1690], [5951, 2230, 4590],
-            at: now.add(const Duration(minutes: 11, seconds: 30))),
-        qual(20, [5951, 2230, 4590], [1937, 254, 3075],
-            at: now.add(const Duration(hours: 2))),
-      ]);
-      server.writePlan('qm12', {'text': 'Left side'}, 'Dana');
-      StrategySection.tab.value = StrategyTab.plans;
-      await show(tester, const StrategySection(competition: event));
-      final titles = [
-        for (final t in tester.widgetList<Text>(find.byType(Text)))
-          if ((t.data ?? '').startsWith('Qualification')) t.data,
-      ];
-      expect(
-          titles, ['Qualification 12', 'Qualification 20', 'Qualification 3']);
-      expect(find.text('in 12 min'), findsOneWidget);
-      expect(find.text('Plan by Dana'), findsOneWidget);
-      expect(find.text('No plan yet'), findsNWidgets(2));
     });
   });
 

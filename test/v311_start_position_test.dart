@@ -9,8 +9,8 @@ import 'package:frc_scouting_app/widgets/question_view.dart';
 import 'package:frc_scouting_app/widgets/robot_spot_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// V3.1.1: the field of the FTC starting position is shown turned a quarter
-/// to the left. The saved places are the same as before.
+/// The field of the FTC starting position is shown turned a quarter to the
+/// right (V3.1.2): red on the left, blue on the right. The saved places are the same as before.
 final startPos = FormFile.tryDecode(
         File('assets/forms/ftc-2026-match.json').readAsStringSync())!
     .question('startPos')!;
@@ -65,24 +65,45 @@ void main() {
   Matcher near(double x, double y) => within<Offset>(
       distance: 0.005, from: Offset(x, y), distanceFunction: _distance);
 
-  testWidgets('the picture is turned a quarter to the left', (tester) async {
+  testWidgets('the picture is turned a quarter to the right', (tester) async {
     await show(tester);
     final box = tester.renderObject<RenderBox>(find.byType(FieldPicture));
     final all = field(tester), size = box.size;
-    // Red's side, the bottom of the picture, is on the right.
+    // Red's side, the bottom of the picture, is on the left.
     expect(box.localToGlobal(Offset(size.width / 2, size.height)).dx,
-        closeTo(all.right, .01));
-    // Its left side is at the bottom.
+        closeTo(all.left, .01));
+    // Its left side is at the top.
     expect(box.localToGlobal(Offset(0, size.height / 2)).dy,
-        closeTo(all.bottom, .01));
+        closeTo(all.top, .01));
+  });
+
+  testWidgets('the alliances are on the same sides as on the field',
+      (tester) async {
+    for (final direction in TextDirection.values) {
+      await tester.pumpWidget(MaterialApp(
+        home: Directionality(
+          textDirection: direction,
+          child: Scaffold(
+            body: ListView(children: [
+              RobotSpotPicker(question: startPos, picked: '', onPicked: (_) {}),
+            ]),
+          ),
+        ),
+      ));
+      expect(
+        tester.getCenter(find.text('Red alliance')).dx,
+        lessThan(tester.getCenter(find.text('Blue alliance')).dx),
+        reason: direction.name,
+      );
+    }
   });
 
   testWidgets('a saved place is shown where it is on the picture',
       (tester) async {
     await show(tester, start: '0.533,0.936');
-    expect(place(tester, find.byType(RobotBox)), near(.936, .467));
-    await show(tester, start: '0.467,0.064', red: false);
     expect(place(tester, find.byType(RobotBox)), near(.064, .533));
+    await show(tester, start: '0.467,0.064', red: false);
+    expect(place(tester, find.byType(RobotBox)), near(.936, .467));
     // The number of the team stands upright.
     final number = tester.renderObject<RenderBox>(find.text('9662'));
     final across = number.localToGlobal(Offset(number.size.width, 0)) -
@@ -91,22 +112,22 @@ void main() {
     expect(across.dy, closeTo(0, .01));
   });
 
-  testWidgets('it goes along the right wall with the finger', (tester) async {
+  testWidgets('it goes along the left wall with the finger', (tester) async {
     await show(tester, start: '0.533,0.936');
     final all = field(tester);
     final before = tester.getCenter(find.byType(RobotBox));
-    await tester.drag(find.byType(RobotBox), const Offset(0, -15));
+    await tester.drag(find.byType(RobotBox), const Offset(0, 15));
     await tester.pump();
     expect(
-        tester.getCenter(find.byType(RobotBox)).dy, closeTo(before.dy - 15, 1));
+        tester.getCenter(find.byType(RobotBox)).dy, closeTo(before.dy + 15, 1));
     var spot = RobotSpot.parse(picked)!;
     expect(spot.x, closeTo(.533 + 15 / all.height, .003));
     expect(spot.y, closeTo(.936, .001));
     expect(spot.wall, 'Alliance wall');
-    await tester.drag(find.byType(RobotBox), const Offset(0, 40));
+    await tester.drag(find.byType(RobotBox), const Offset(0, -40));
     await tester.pump();
     expect(
-        tester.getCenter(find.byType(RobotBox)).dy, closeTo(before.dy + 25, 1));
+        tester.getCenter(find.byType(RobotBox)).dy, closeTo(before.dy - 25, 1));
     spot = RobotSpot.parse(picked)!;
     expect(spot.x, closeTo(.533 - 25 / all.height, .003));
     // The page did not scroll under the finger.
@@ -129,15 +150,15 @@ void main() {
   testWidgets('a tap puts it there', (tester) async {
     await show(tester);
     final all = field(tester);
-    // The right wall, between the Flower and the Garden.
-    await tester.tapAt(all.topLeft + Offset(all.width * .95, all.height * .2));
+    // The left wall, between the Flower and the Garden.
+    await tester.tapAt(all.topLeft + Offset(all.width * .05, all.height * .8));
     await tester.pump();
-    expect(place(tester, find.byType(RobotBox)), near(.936, .2));
+    expect(place(tester, find.byType(RobotBox)), near(.064, .8));
     expect(RobotSpot.parse(picked)!.x, closeTo(.8, .003));
-    // The bottom wall is the left one of the red drivers.
-    await tester.tapAt(all.topLeft + Offset(all.width * .8, all.height * .97));
+    // The top wall is the left one of the red drivers.
+    await tester.tapAt(all.topLeft + Offset(all.width * .2, all.height * .03));
     await tester.pump();
-    expect(place(tester, find.byType(RobotBox)), near(.8, .936));
+    expect(place(tester, find.byType(RobotBox)), near(.2, .064));
     expect(RobotSpot.parse(picked)!.wall, 'Left wall');
     expect(RobotSpot.isLegal(startPos, RobotSpot.parse(picked)!), isTrue);
   });
@@ -145,15 +166,15 @@ void main() {
   testWidgets('it stays on its own side', (tester) async {
     await show(tester);
     final all = field(tester);
-    await tester.tapAt(all.topLeft + Offset(all.width * .1, all.height * .97));
+    await tester.tapAt(all.topLeft + Offset(all.width * .9, all.height * .03));
     await tester.pump();
     expect(RobotSpot.parse(picked)!.red, isTrue);
-    expect(place(tester, find.byType(RobotBox)).dx, greaterThan(.5));
+    expect(place(tester, find.byType(RobotBox)).dx, lessThan(.5));
     await show(tester, red: false);
-    await tester.tapAt(all.topLeft + Offset(all.width * .9, all.height * .97));
+    await tester.tapAt(all.topLeft + Offset(all.width * .1, all.height * .03));
     await tester.pump();
     expect(RobotSpot.parse(picked)!.red, isFalse);
-    expect(place(tester, find.byType(RobotBox)).dx, lessThan(.5));
+    expect(place(tester, find.byType(RobotBox)).dx, greaterThan(.5));
   });
 
   testWidgets('in a sent form it does not move', (tester) async {
@@ -163,7 +184,7 @@ void main() {
     await tester.tapAt(field(tester).center);
     await tester.pump();
     expect(picked, '0.533,0.936');
-    expect(place(tester, find.byType(RobotBox)), near(.936, .467));
+    expect(place(tester, find.byType(RobotBox)), near(.064, .533));
   });
 
   testWidgets('the starts of all matches are shown on the side of red',
@@ -178,8 +199,8 @@ void main() {
     ));
     final robots = find.byType(RobotBox);
     expect(robots, findsNWidgets(2));
-    expect(place(tester, robots.at(0)), near(.936, .467));
-    expect(place(tester, robots.at(1)), near(.936, .6));
+    expect(place(tester, robots.at(0)), near(.064, .533));
+    expect(place(tester, robots.at(1)), near(.064, .4));
   });
 }
 

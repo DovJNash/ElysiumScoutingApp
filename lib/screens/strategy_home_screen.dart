@@ -10,7 +10,7 @@ import '../widgets/strategy_section.dart';
 import '../services/team_rpc.dart';
 
 /// Strategy: our next match and the pick list first (V2.3), then scouting,
-/// the data, the pick list with the match plans, and the event.
+/// the data, the pick list, and the event.
 class StrategyHomeScreen extends StatelessWidget {
   const StrategyHomeScreen({super.key});
 

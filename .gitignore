@@ -61,3 +61,6 @@ app.*.map.json
 .env
 /ftc_team_codes.private.json
 /ftc_team_codes_seed.private.sql
+
+# Team codes, passwords and keys, whatever the file is called
+*.private.*

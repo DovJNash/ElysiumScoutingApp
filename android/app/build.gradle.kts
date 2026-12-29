@@ -21,13 +21,14 @@ val signing = Properties().apply {
 
 android {
     namespace = "com.elysium1937.scouting"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications needs 37 (only for building; targetSdk stays).
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        // Needed by ota_update (in-app updates).
+        // Needed by flutter_local_notifications.
         isCoreLibraryDesugaringEnabled = true
     }
 

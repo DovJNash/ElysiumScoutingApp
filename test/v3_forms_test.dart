@@ -183,11 +183,11 @@ void main() {
       await tester.tap(find.byType(RobotBox));
       await tester.pump();
       expect(RobotSpot.parse(picked)!.wall, 'Alliance wall');
-      await tester.drag(find.byType(RobotBox), const Offset(0, -60));
+      await tester.drag(find.byType(RobotBox), const Offset(0, 60));
       await tester.pump();
       final first = RobotSpot.parse(picked)!;
       expect(first.red, isTrue);
-      await tester.drag(find.byType(RobotBox), const Offset(0, 60));
+      await tester.drag(find.byType(RobotBox), const Offset(0, -60));
       await tester.pump();
       expect(RobotSpot.parse(picked)!.x, lessThan(first.x));
       // The page did not scroll under the finger.
@@ -348,8 +348,8 @@ void main() {
     });
 
     test('points are the ones of the game', () {
-      // A tip (20) and parking (5).
-      expect(summary([match(10, 5)]).compositeRating, 25);
+      // The part of a tip that 5 balls make (12.5, V3.1.2) and parking (5).
+      expect(summary([match(10, 5)]).compositeRating, 17.5);
     });
 
     testWidgets('the team page shows where it starts', (tester) async {

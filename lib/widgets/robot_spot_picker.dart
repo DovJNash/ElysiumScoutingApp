@@ -15,13 +15,13 @@ import 'question_view.dart';
 Color robotColor(bool red) =>
     red ? const Color(0xFFD32F2F) : const Color(0xFF2B4FC7);
 
-/// The field is shown turned a quarter to the left (V3.1.1): red's side is on
-/// the right and blue's on the left. Only what is on the screen turns; the
-/// saved places are still those of the picture itself, [width] pixels wide.
-Offset _onScreen(Offset place, double width) =>
-    Offset(place.dy, width - place.dx);
-Offset _onPicture(Offset shown, double width) =>
-    Offset(width - shown.dy, shown.dx);
+/// The field is shown turned a quarter to the right (V3.1.2): red's side is on
+/// the left and blue's on the right. Only what is on the screen turns; the
+/// saved places are still those of the picture itself, [height] pixels high.
+Offset _onScreen(Offset place, double height) =>
+    Offset(height - place.dy, place.dx);
+Offset _onPicture(Offset shown, double height) =>
+    Offset(shown.dy, height - shown.dx);
 
 /// The picture of the field, turned like [_onScreen].
 class _TurnedField extends StatelessWidget {
@@ -30,7 +30,7 @@ class _TurnedField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      RotatedBox(quarterTurns: 3, child: FieldPicture(image));
+      RotatedBox(quarterTurns: 1, child: FieldPicture(image));
 }
 
 /// The starting position (V3, FTC): the robot is a box that is dragged
@@ -92,7 +92,8 @@ class _RobotSpotPickerState extends State<RobotSpotPicker> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.red == null && !widget.readOnly) ...[
-          Row(children: [
+          // Red on the left like on the field, also in Hebrew.
+          Row(textDirection: TextDirection.ltr, children: [
             for (final (side, label) in [
               (true, 'Red alliance'),
               (false, 'Blue alliance'),
@@ -124,7 +125,7 @@ class _RobotSpotPickerState extends State<RobotSpotPicker> {
                 final middle = shown == null
                     ? null
                     : Offset(shown.x * width, shown.y * height);
-                final at = middle == null ? null : _onScreen(middle, width);
+                final at = middle == null ? null : _onScreen(middle, height);
                 final field = ClipRRect(
                   borderRadius: BorderRadius.circular(Elysium.radius),
                   child: ColoredBox(
@@ -149,7 +150,7 @@ class _RobotSpotPickerState extends State<RobotSpotPicker> {
                   return field;
                 }
                 Offset touched(Offset local) =>
-                    _onPicture(local / scale, width);
+                    _onPicture(local / scale, height);
                 bool onRobot(Offset local) {
                   final d = touched(local) - middle;
                   // A bit more than the box: fingers are wide.
@@ -235,8 +236,8 @@ class RobotSpotsView extends StatelessWidget {
               color: Colors.white,
               child: Stack(children: [
                 Positioned.fill(child: _TurnedField(question.image)),
-                for (final at in spots.map((s) => s.asRed).map(
-                    (s) => _onScreen(Offset(s.x * width, s.y * height), width)))
+                for (final at in spots.map((s) => s.asRed).map((s) =>
+                    _onScreen(Offset(s.x * width, s.y * height), height)))
                   Positioned(
                     left: at.dx * scale - size / 2,
                     top: at.dy * scale - size / 2,

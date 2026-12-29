@@ -199,6 +199,7 @@ class ScheduleService {
           .from('match_schedules')
           .select()
           .eq('competition_id', competitionId)
+          .retry(enabled: false) // see CompetitionRepository
           .timeout(const Duration(seconds: 15));
       final matches = List<Map<String, dynamic>>.from(rows)
           .map((row) => _fromRow(competitionId, row))

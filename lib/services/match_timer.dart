@@ -1,4 +1,5 @@
 import '../models/form_file.dart';
+import 'match_clock.dart';
 
 /// Where a match is now.
 enum MatchPeriod {
@@ -46,6 +47,26 @@ class MatchTimer {
         ? MatchPeriod.endgame
         : MatchPeriod.teleop;
   }
+
+  /// Autonomous is over and Teleop did not start yet.
+  bool inPause(DateTime now) =>
+      started &&
+      !stillAuto &&
+      elapsed(now) >= Duration(seconds: timing.auto) &&
+      elapsed(now) < _autoEnd;
+
+  /// The number on the field's timer. FTC's counts the [wholeMatch].
+  Duration shown(DateTime now, {required bool wholeMatch}) => fieldClock(
+        elapsed(now),
+        auto: timing.auto,
+        pause: timing.pause,
+        teleop: timing.teleop,
+        wholeMatch: wholeMatch,
+      );
+
+  /// Whether "Teleop starts now" can still correct the clock.
+  bool canSetTeleop(DateTime now) =>
+      started && elapsed(now) < _autoEnd + const Duration(seconds: 15);
 
   /// The part of a counter that a tap now belongs to.
   String partAt(DateTime now) => switch (periodAt(now)) {

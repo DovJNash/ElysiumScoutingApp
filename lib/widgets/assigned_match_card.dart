@@ -363,6 +363,17 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
 
   Future<void> _load() async {
     final id = widget.competition.id;
+    // First what is saved on this device (V3.1.2).
+    if (_loading) {
+      final saved = await ScheduleService.instance.cachedMatchesFor(id);
+      if (!mounted || id != widget.competition.id) return;
+      if (saved.isNotEmpty) {
+        setState(() {
+          _matches = saved;
+          _loading = false;
+        });
+      }
+    }
     List<TbaMatch> matches;
     try {
       matches = await ScheduleService.instance.matchesFor(id);

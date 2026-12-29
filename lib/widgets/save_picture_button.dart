@@ -3,14 +3,14 @@ import 'package:flutter/material.dart' as material show Text;
 
 import '../services/locale_service.dart';
 import '../services/picture_saver.dart';
-import '../services/table_picture.dart';
+import '../services/saved_picture.dart';
 import 'localized_text.dart';
 
 /// "Save as image": draws [table] and saves it as [name].png.
 class SavePictureButton extends StatefulWidget {
   final String name;
-  final TablePicture Function() table;
-  const SavePictureButton({super.key, required this.name, required this.table});
+  final SavedPicture Function() picture;
+  const SavePictureButton({super.key, required this.name, required this.picture});
 
   @override
   State<SavePictureButton> createState() => _SavePictureButtonState();
@@ -24,7 +24,7 @@ class _SavePictureButtonState extends State<SavePictureButton> {
     final messenger = ScaffoldMessenger.of(context);
     String? message;
     try {
-      final pictures = await widget.table().draw();
+      final pictures = await widget.picture().draw();
       message = await PictureSaver.save(widget.name, pictures);
     } catch (_) {
       message = LocaleService.instance.text('Could not save the file.');

@@ -23,15 +23,13 @@ import 'package:frc_scouting_app/services/form_drafts.dart';
 import 'package:frc_scouting_app/services/form_library.dart';
 import 'package:frc_scouting_app/services/form_settings_service.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
-import 'package:frc_scouting_app/services/match_plan_service.dart';
 import 'package:frc_scouting_app/services/offline_bundle.dart';
 import 'package:frc_scouting_app/services/pick_list_service.dart';
-import 'package:frc_scouting_app/widgets/match_plan_view.dart';
 import 'package:frc_scouting_app/widgets/pick_list_view.dart';
 import 'package:frc_scouting_app/widgets/question_view.dart';
 import 'package:frc_scouting_app/widgets/question_form.dart';
 
-import 'v230_strategy_test.dart' show FakeServer, event, form, qual;
+import 'v230_strategy_test.dart' show FakeServer, event, form;
 
 Future<void> signIn(String role, {String id = 'me', int team = 1937}) async {
   SharedPreferences.setMockInitialValues({
@@ -48,8 +46,6 @@ FormFile fileOf(String kind) => FormFile.tryDecode(
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   final list = PickListService.instance;
-  final plans = MatchPlanService.instance;
-  final match = qual(12, [1937, 254, 1690], [5951, 2230, 4590]);
   late FakeServer server;
 
   setUp(() async {
@@ -68,8 +64,6 @@ void main() {
     server = FakeServer();
     list.debugReset();
     list.debugCall = server.pickList;
-    plans.debugReset();
-    plans.debugCall = server.plan;
   });
 
   tearDown(
@@ -260,101 +254,6 @@ void main() {
       expect(asked, before + 1);
       expect(find.text('New arm'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
-    });
-  });
-
-  group('A match plan', () {
-    test('saved again while it is on its way is not a conflict', () async {
-      await signIn('Strategy');
-      await plans.open(event.id);
-      final way = <Completer<void>>[];
-      plans.debugCall = (function, params) async {
-        final answer = Completer<void>();
-        way.add(answer);
-        await answer.future;
-        return server.plan(function, params);
-      };
-      final first = plans.save(match.key, const MatchPlan(text: 'Left'));
-      await pumpEventQueue();
-      expect(plans.isSending(match.key), isTrue);
-      final second =
-          plans.save(match.key, const MatchPlan(text: 'Left, then climb'));
-      await pumpEventQueue();
-      expect(way, hasLength(1), reason: 'one at a time');
-      way[0].complete();
-      await pumpEventQueue();
-      expect(way, hasLength(2));
-      way[1].complete();
-      expect(await first, PlanSave.saved);
-      expect(await second, PlanSave.saved);
-      expect(plans.theirs(match.key), isNull);
-      expect(server.plans['qm12']!['plan'], {'text': 'Left, then climb'});
-      expect(plans.isSending(match.key), isFalse);
-      expect(plans.isWaiting(match.key), isFalse);
-    });
-
-    testWidgets('Back does not choose between two versions', (tester) async {
-      size(tester, 375, 1600);
-      await signIn('Leader');
-      await show(tester, MatchPlanPage(competition: event, match: match));
-      server.writePlan('qm12', {'text': 'Theirs', 'defender': 254}, 'Dana');
-      await tester.enterText(find.byType(TextField), 'Mine');
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
-      expect(find.text('Theirs'), findsOneWidget);
-      expect(find.textContaining('Who plays defense: '), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.text('Keep mine'), findsOneWidget);
-      expect(
-          server.plans['qm12']!['plan'], {'text': 'Theirs', 'defender': 254});
-      expect(plans.of(match.key)!.text, 'Mine');
-      await tester.tap(find.text('Keep mine'));
-      await tester.pumpAndSettle();
-      expect(server.plans['qm12']!['plan'], {'text': 'Mine'});
-      expect(find.textContaining('Saved.'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('with two versions says so in the list', (tester) async {
-      size(tester, 375, 812);
-      await signIn('Strategy');
-      await plans.open(event.id);
-      server.down = true;
-      await plans.save(match.key, const MatchPlan(text: 'Written offline'));
-      server
-        ..down = false
-        ..writePlan('qm12', {'text': 'Theirs'}, 'Dana');
-      // Sent by the sync of the app: no plan is open that could ask.
-      await plans.sendWaiting();
-      EventMatches.instance.debugSet(event.id, [
-        qual(12, [1937, 254, 1690], [5951, 2230, 4590],
-            at: DateTime.now().add(const Duration(minutes: 11, seconds: 30))),
-      ]);
-      await show(tester, const MatchPlanList(competition: event));
-      expect(find.text('Two versions of the plan. Open to choose one.'),
-          findsOneWidget);
-      await tester.tap(find.text('Qualification 12'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Use theirs'));
-      await tester.pumpAndSettle();
-      expect(plans.of(match.key)!.text, 'Theirs');
-      expect(plans.isWaiting(match.key), isFalse);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    test('waits for its own team when another one logs in', () async {
-      await signIn('Strategy');
-      await plans.open(event.id);
-      server.down = true;
-      await plans.save(match.key, const MatchPlan(text: 'Ours'));
-      server.down = false;
-      await signIn('Leader', id: 'other', team: 1690);
-      await plans.sendWaiting();
-      expect(server.plans, isEmpty);
-      await signIn('Strategy');
-      await plans.sendWaiting();
-      expect(server.plans['qm12']!['plan'], {'text': 'Ours'});
     });
   });
 

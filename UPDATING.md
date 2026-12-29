@@ -75,6 +75,7 @@ event.
 1. **Version.** Change `version:` in `pubspec.yaml` (also add 1 to the number after the `+`) and
    `Elysium.version` in `lib/theme/elysium_theme.dart`. Say what is new in the README.
 2. **FTC offline data.** `python -I tool/ftc_offline_snapshot.py`, and look at what changed.
+   New teams in the app's list need codes: see "Team access codes" in the README.
 3. **Check** everything (above), commit, push to `main`, and wait for the green mark on GitHub.
 4. **Database**, if `supabase_setup.sql` changed. Write down how many forms and accounts there
    are, run the file, and compare: no form may be missing. Deploy changed functions of

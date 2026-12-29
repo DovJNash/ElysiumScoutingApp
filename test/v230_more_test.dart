@@ -23,7 +23,6 @@ import 'package:frc_scouting_app/services/form_drafts.dart';
 import 'package:frc_scouting_app/services/form_library.dart';
 import 'package:frc_scouting_app/services/form_settings_service.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
-import 'package:frc_scouting_app/services/match_plan_service.dart';
 import 'package:frc_scouting_app/services/match_timer.dart';
 import 'package:frc_scouting_app/services/pick_list_service.dart';
 import 'package:frc_scouting_app/services/pit_scouting_service.dart';
@@ -34,7 +33,6 @@ import 'package:frc_scouting_app/widgets/compare_view.dart';
 import 'package:frc_scouting_app/widgets/data_export_sheet.dart';
 import 'package:frc_scouting_app/widgets/event_section.dart';
 import 'package:frc_scouting_app/widgets/match_form.dart';
-import 'package:frc_scouting_app/widgets/match_plan_view.dart';
 import 'package:frc_scouting_app/widgets/role_home.dart';
 
 import 'v230_strategy_test.dart' show FakeServer, event, form, qual, signIn;
@@ -66,7 +64,6 @@ TbaMatch practice(int number, List<int> red, List<int> blue, {DateTime? at}) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final list = PickListService.instance;
-  final plans = MatchPlanService.instance;
   late FakeServer server;
 
   // The font of the app: the one of the tests is much wider.
@@ -98,9 +95,6 @@ void main() {
     list
       ..debugReset()
       ..debugCall = server.pickList;
-    plans
-      ..debugReset()
-      ..debugCall = server.plan;
   });
 
   tearDownAll(() {
@@ -263,9 +257,14 @@ void main() {
     Future<String> next(WidgetTester tester) async {
       size(tester, 375, 1400);
       await show(tester, const RoleHome(competition: event));
-      final row = tester.widget<PlanMatchRow>(find.byType(PlanMatchRow));
+      final row = find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == '_OurMatchRow');
+      final title = tester
+          .widget<Text>(
+              find.descendant(of: row, matching: find.byType(Text)).first)
+          .data!;
       await tester.pumpWidget(const SizedBox());
-      return row.match.title;
+      return title;
     }
 
     testWidgets('is not one from before a match that was played',
@@ -534,8 +533,6 @@ void main() {
   });
 
   group('What was changed without internet', () {
-    final match = qual(12, [1937, 254, 1690], [5951, 2230, 4590]);
-
     /// How often the server was asked anything.
     late int asked;
 
@@ -544,10 +541,6 @@ void main() {
       list.debugCall = (event, since, changes) {
         asked++;
         return server.pickList(event, since, changes);
-      };
-      plans.debugCall = (function, params) {
-        asked++;
-        return server.plan(function, params);
       };
     }
 
@@ -587,77 +580,20 @@ void main() {
       expect(asked, 0, reason: 'nothing waits');
     });
 
-    test('in a match plan goes out while no screen shows it', () async {
-      await signIn('Strategy');
-      await plans.open(event.id);
-      server.down = true;
-      await plans.save(match.key, const MatchPlan(text: 'We start left'));
-      await plans.sendWaiting();
-      expect(plans.isWaiting(match.key), isTrue, reason: 'still no connection');
-
-      server.down = false;
-      await plans.sendWaiting();
-      expect(server.plans['qm12']!['plan'], {'text': 'We start left'});
-      expect(plans.isWaiting(match.key), isFalse);
-      expect(plans.of(match.key)!.version, 1);
-
-      asked = 0;
-      await plans.sendWaiting();
-      await pumpEventQueue();
-      expect(asked, 0, reason: 'nothing waits');
-    });
-
-    test('never replaces the plan somebody else wrote in the meantime',
-        () async {
-      await signIn('Strategy');
-      server.writePlan('qm12', {'text': 'We start left'}, 'Dana');
-      await plans.open(event.id);
-      final read = plans.of(match.key)!;
-      server.down = true;
-      await plans.save(
-          match.key, MatchPlan(text: 'We start right', version: read.version));
-      server.writePlan('qm12', {'text': 'Defend 2230'}, 'Dana');
-      server.down = false;
-
-      Future<void> nothingLost() async {
-        expect(server.plans['qm12']!['plan'], {'text': 'Defend 2230'});
-        expect(plans.theirs(match.key)!.text, 'Defend 2230');
-        expect(plans.theirs(match.key)!.updatedName, 'Dana');
-        expect(plans.of(match.key)!.text, 'We start right');
-        expect(plans.isWaiting(match.key), isTrue);
-        // Somebody has to choose first: it is not sent again by itself.
-        asked = 0;
-        await plans.sendWaiting();
-        expect(asked, 0);
-      }
-
-      await plans.sendWaiting();
-      await nothingLost();
-
-      // The same after the app was closed and opened again.
-      plans.debugReset();
-      count();
-      await plans.open(event.id);
-      await nothingLost();
-    });
-
     // The uploads, deletions and downloads of the sync go straight to
     // Supabase, so only this part of it can be tried here.
     test('goes out with the sync of the app', () async {
       await signIn('Strategy');
       await list.open(event.id);
-      await plans.open(event.id);
       server.down = true;
       list.change({
         254: {'notes': 'Fast'},
       });
       await list.sync();
-      await plans.save(match.key, const MatchPlan(text: 'We start left'));
       server.down = false;
       await SyncService.instance.syncAll();
       expect(SyncService.instance.lastError, isNull);
       expect(server.picks[254]!['notes'], 'Fast');
-      expect(server.plans['qm12']!['plan'], {'text': 'We start left'});
     },
         skip: Platform.isMacOS
             ? 'The forms are in SQLite there, which tests do not have'

@@ -21,7 +21,6 @@ import 'package:frc_scouting_app/services/form_drafts.dart';
 import 'package:frc_scouting_app/services/form_library.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
 import 'package:frc_scouting_app/services/match_assignment_service.dart';
-import 'package:frc_scouting_app/services/match_plan_service.dart';
 import 'package:frc_scouting_app/services/match_reminder_service.dart';
 import 'package:frc_scouting_app/services/pick_list_service.dart';
 import 'package:frc_scouting_app/services/schedule_service.dart';
@@ -133,16 +132,6 @@ void main() {
         }
         return {'now': '1', 'rows': picks.values.toList()};
       };
-    MatchPlanService.instance
-      ..debugReset()
-      ..debugCall = (function, params) async => [
-            {
-              'match': 'qm4',
-              'plan': {'text': 'Stay on the left'},
-              'version': 1,
-              'updated_name': 'Dana',
-            },
-          ];
     AppNavigation.sectionRequest.value = null;
     AppNavigation.scoutRequest.value = null;
     AppNavigation.pickMatchRequest.value = false;
@@ -207,10 +196,9 @@ void main() {
       expect(AppNavigation.scoutRequest.value!.teamNumber, 1690);
       expect(AppNavigation.sectionRequest.value, 'Scout');
 
-      // The plan for our next match, without any number of a team.
       await tester.drag(find.byType(ListView), const Offset(0, -600));
       await tester.pump();
-      expect(texts(tester), contains('Plan by Dana'));
+      expect(texts(tester), contains('Our next match'));
       expect(find.text('Pick list'), findsNothing);
     });
 
@@ -281,8 +269,6 @@ void main() {
         await tester.tap(find.text('Whole list'));
         expect(AppNavigation.sectionRequest.value, 'Strategy');
         expect(StrategySection.tab.value, StrategyTab.picks);
-        await tester.tap(find.text('All our matches'));
-        expect(StrategySection.tab.value, StrategyTab.plans);
         await tester.pumpWidget(const SizedBox());
       }
     });

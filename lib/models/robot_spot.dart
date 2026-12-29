@@ -10,7 +10,7 @@ import 'form_file.dart';
 ///
 /// The picture has red's side at the bottom and blue's at the top; blue's
 /// side is red's turned around. The screen shows it turned a quarter to the
-/// left; the places here are always those of the picture itself.
+/// right; the places here are always those of the picture itself.
 class RobotSpot {
   /// The middle of the robot, as a part (0..1) of the picture.
   final double x;

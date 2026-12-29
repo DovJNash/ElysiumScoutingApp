@@ -33,7 +33,7 @@ import '../widgets/filled_by.dart';
 import '../widgets/form_viewer.dart';
 
 /// Leader: whose forms are missing and what nobody scouted (V2.3), then
-/// scouting, the data, the pick list with the match plans, and the event.
+/// scouting, the data, the pick list, and the event.
 /// The submitted forms, the scout ratings, the assignments and the form
 /// editor open from the home screen; members and codes are in Leader tools
 /// (account menu); competitions are created and edited from the event bar.

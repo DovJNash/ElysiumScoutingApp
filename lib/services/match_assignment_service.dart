@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -120,6 +121,10 @@ class MatchAssignmentService {
   MatchAssignmentService._();
   static final instance = MatchAssignmentService._();
 
+  /// Increased when the server answered with this account's assignments
+  /// (V3.1.2), so the notifications can tell what is new.
+  final answered = ValueNotifier<int>(0);
+
   SupabaseClient get _client => Supabase.instance.client;
 
   /// V2.1: an FTC account uses FTC's copy of each function (same inputs and
@@ -144,6 +149,7 @@ class MatchAssignmentService {
             .map(MatchAssignment.fromMap)
             .toList();
         await _save(user.id, assignments);
+        answered.value++;
         return assignments;
       } on PostgrestException {
         rethrow;
@@ -155,6 +161,12 @@ class MatchAssignmentService {
     if (!refresh && cached.isNotEmpty) return cached;
     if (refresh) return cached;
     return loadMine(refresh: true);
+  }
+
+  /// The assignments saved on this device (never asks the server).
+  Future<List<MatchAssignment>> loadSaved() async {
+    final user = AuthService.instance.currentUser;
+    return user == null ? [] : _read(user.id);
   }
 
   Future<List<TeamMember>> loadTeamMembers() async {

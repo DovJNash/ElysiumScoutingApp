@@ -70,12 +70,15 @@ class _RoleShellState extends State<RoleShell> {
   void initState() {
     super.initState();
     AppNavigation.sectionRequest.addListener(_onSectionRequest);
+    // A notification that opened the app asked for a section already.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onSectionRequest());
     AppBack.instance.addListener(_refresh);
     FormFocus.instance.addListener(_refresh);
     MatchReminderService.instance.addListener(_maybeRemind);
     MatchReminderService.instance.start();
     ScheduleService.instance.watch(() => CurrentEvent.instance.competition?.id);
-    _checkForUpdate();
+    UpdateService.instance.addListener(_offerUpdate);
+    UpdateService.instance.check(quiet: true);
     FormSettingsService.instance.load();
     // Admin tools appear in the account menu once the server says so.
     NetworkService.instance.refreshAdmin();
@@ -90,6 +93,7 @@ class _RoleShellState extends State<RoleShell> {
     AppBack.instance.removeListener(_refresh);
     FormFocus.instance.removeListener(_refresh);
     MatchReminderService.instance.removeListener(_maybeRemind);
+    UpdateService.instance.removeListener(_offerUpdate);
     // Logged out (or another role screen takes over and starts it again).
     MatchReminderService.instance.stop();
     super.dispose();
@@ -104,25 +108,37 @@ class _RoleShellState extends State<RoleShell> {
     if (i >= 0 && i != _index) _select(i);
   }
 
-  static bool _updateOffered = false;
+  /// What was already asked in this run: the update of a version, and its
+  /// installation after the download.
+  static final Set<String> _updateAsked = {};
+  bool _askingUpdate = false;
 
-  /// Once per app start: if a newer version is out, offer to install it.
-  Future<void> _checkForUpdate() async {
-    if (_updateOffered) return;
-    await UpdateService.instance.check(quiet: true);
+  /// Once per app start: if a newer version is out, offer it. Once more when
+  /// it is downloaded, but never in the middle of a form.
+  Future<void> _offerUpdate() async {
     final u = UpdateService.instance;
-    if (!mounted || _updateOffered || u.state != UpdateState.available) return;
-    if (!u.canInstall) return;
-    _updateOffered = true;
+    final ready = u.state == UpdateState.ready;
+    if (!mounted || _askingUpdate || FormFocus.instance.active) return;
+    if (!u.canInstall || !(ready || u.state == UpdateState.available)) return;
+    final version = u.latest!.version;
+    if (!_updateAsked.add(ready ? 'install $version' : version)) return;
+    _askingUpdate = true;
     final t = LocaleService.instance.text;
-    final update = await showDialog<bool>(
+    final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.system_update_rounded),
-        title: const Text('A new version is available'),
+        title: ready
+            ? material.Text(
+                t('Version {version} is downloaded')
+                    .replaceFirst('{version}', '\u2066$version\u2069'),
+              )
+            : const Text('A new version is available'),
         content: material.Text(
-          '${t('Version')} \u2066${u.latest!.version}\u2069 · '
-          '${t('You have')} \u2066${UpdateService.currentVersion}\u2069',
+          ready
+              ? '${t('You have')} \u2066${UpdateService.currentVersion}\u2069'
+              : '${t('Version')} \u2066$version\u2069 · '
+                  '${t('You have')} \u2066${UpdateService.currentVersion}\u2069',
         ),
         actions: [
           TextButton(
@@ -131,17 +147,24 @@ class _RoleShellState extends State<RoleShell> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Update now'),
+            child: Text(ready ? 'Install now' : 'Update now'),
           ),
         ],
       ),
     );
-    if (update != true || !mounted) return;
+    _askingUpdate = false;
+    if (yes != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    messenger.showSnackBar(
-      SnackBar(content: Text(LocaleService.instance.text('Updating...'))),
-    );
-    final error = await u.install();
+    if (!ready && u.platform != UpdatePlatform.web) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: material.Text(
+            t('Downloading. You can go on using the app.'),
+          ),
+        ),
+      );
+    }
+    final error = await (ready ? u.install() : u.download());
     if (error != null) {
       messenger.showSnackBar(SnackBar(content: material.Text(t(error))));
     }
@@ -203,7 +226,10 @@ class _RoleShellState extends State<RoleShell> {
   void _refresh() {
     if (mounted) setState(() {});
     // A form was closed: a waiting reminder can be shown now.
-    if (!FormFocus.instance.active) _maybeRemind();
+    if (!FormFocus.instance.active) {
+      _maybeRemind();
+      _offerUpdate();
+    }
   }
 
   void _select(int index) {

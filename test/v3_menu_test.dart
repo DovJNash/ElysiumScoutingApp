@@ -563,10 +563,10 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 1500));
         });
         await settle(tester);
-        expect(saved.keys, ['Elysium shifts 2026test']);
+        // Six matches at most in a picture.
+        expect(saved.keys,
+            ['Elysium shifts 2026test 1', 'Elysium shifts 2026test 2']);
         expect(saved.values.first, greaterThan(5000));
-        expect(
-            find.textContaining('Elysium shifts 2026test.png'), findsOneWidget);
 
         await tester.tap(find.text('By person'));
         await settle(tester);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -18,6 +20,7 @@ import 'services/form_drafts.dart';
 import 'services/form_library.dart';
 import 'services/local_db_service.dart';
 import 'services/network_gate.dart';
+import 'services/notification_service.dart';
 import 'services/sync_service.dart';
 import 'services/locale_service.dart';
 import 'services/app_settings_service.dart';
@@ -87,6 +90,12 @@ Future<void> startApp({
   startPitAlertDemo(); // preview builds only (PIT_ALERT_DEMO)
 
   runApp(const FrcScoutingApp());
+
+  // V3.1.2: after the first screen, so it never waits for them.
+  unawaited(step(() => NotificationService.instance.start(
+        navigator: _navigatorKey,
+        checkWhileClosed: client == null,
+      )));
 }
 
 final _navigatorKey = GlobalKey<NavigatorState>();

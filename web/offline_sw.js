@@ -14,6 +14,15 @@
 
 const CACHE = 'elysium-app-v1';
 const NETWORK_TIMEOUT_MS = 4000;
+// The server is there, but a file (the app itself, after a new version) takes
+// long to arrive.
+const DOWNLOAD_TIMEOUT_MS = 15000;
+
+// After the server did not answer, the saved copies are used at once for this
+// long. Else every file would wait for its own time limit (V3.1.2). It also
+// keeps a new version's files away from an old one that is starting.
+const OFFLINE_FOR_MS = 30000;
+let offlineUntil = 0;
 
 // The app shell, saved when the worker is installed. Fonts, images and the
 // rest are saved as the app loads them.
@@ -40,6 +49,14 @@ const SHELL = [
   'assets/assets/images/elysium_icon.png',
   'assets/assets/images/elysium_icon_white.png',
   'assets/assets/images/start_position_field.png',
+  'assets/assets/images/ftc_2026_field.webp',
+  'assets/assets/images/FE-2026-_REBUILT_Playing_Field_With_Fuel_With_Background.png',
+  // The questions of every form: without them no form opens offline.
+  'assets/assets/forms/frc-2026-match.json',
+  'assets/assets/forms/frc-2026-super.json',
+  'assets/assets/forms/frc-2026-pit.json',
+  'assets/assets/forms/ftc-2026-match.json',
+  'assets/assets/forms/ftc-2026-match-v2.json',
   'assets/assets/competitions.json',
   'assets/assets/offline/tba_snapshot.json',
   // FTC (V2.0, V2.1): the BTJ logo, the Israeli FTC teams, and the FTC
@@ -154,15 +171,25 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
-      const network = fetch(request).then(async (response) => {
+      const answer = fetch(request);
+      const network = answer.then(async (response) => {
         if (response.ok && response.type === 'basic') {
           await cache.put(key, response.clone());
         }
         return response;
       });
+      if (Date.now() < offlineUntil) {
+        const saved = await cache.match(key);
+        if (saved) {
+          event.waitUntil(network.catch(() => null));
+          return saved;
+        }
+      }
       try {
-        return await withTimeout(network, NETWORK_TIMEOUT_MS);
+        await withTimeout(answer, NETWORK_TIMEOUT_MS);
+        return await withTimeout(network, DOWNLOAD_TIMEOUT_MS);
       } catch (_) {
+        offlineUntil = Date.now() + OFFLINE_FOR_MS;
         const saved = await cache.match(key);
         if (saved) {
           // Still save the server's copy if it arrives later.

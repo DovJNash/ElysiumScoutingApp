@@ -18,13 +18,31 @@ assignments), apart from the all-teams data screens.
 
 | Role | Can do |
 | --- | --- |
-| **Scouter** | Match scouting, the schedule, their own forms, and reading the team's match plans |
-| **Strategy** | Everything a Scouter does, plus Super Scouting, pit scouting, the Data screen, the pick list, match plans and comparing teams |
+| **Scouter** | Match scouting, the schedule, and their own forms |
+| **Strategy** | Everything a Scouter does, plus Super Scouting, pit scouting, the Data screen, the pick list and comparing teams |
 | **Leader** | Everything, plus assignments, the team's own questions in the forms, form review and editing, scout ratings and team settings |
 
 Every account needs its team's code for that role (see
 [Team access codes](#team-access-codes)). A new account needs either a password or a
 Google account (V3; website and Android).
+
+## New in V3.1.2
+
+- Notifications on Android: an upcoming match of yours, new assignments and new versions.
+  Match reminders also come without internet. Each one can be turned off in the profile.
+- Works better without internet: a Wi-Fi without internet is noticed within 6 seconds, what is
+  saved on the device shows at once, and the website keeps all the forms and field pictures.
+- The match clock shows the same as the field, also in the pause before Teleop. It starts only
+  with the button, and "Teleop starts now" sets it right.
+- FTC points: a Hive tip belongs to the whole alliance, so a robot gets only the part its own
+  balls can do (about one tip for 8 balls). The forms themselves stay as they were sent.
+- The download of a new version goes on in another window, and a version that is already on the
+  device is not downloaded again. The profile says when an installation did not finish.
+- The saved pictures of the assignments and breaks are made for a phone: a row for every
+  person and a column for every match, Super Scouting dark and normal scouting light, and
+  the robots that nobody scouts at the bottom.
+- The FTC field shows red on the left and blue on the right. Saved positions are the same.
+- The match plans are gone. The match schedule and the pick list stay.
 
 ## New in V3.1.1
 
@@ -128,16 +146,12 @@ Every list of matches begins with the next match (V3): practice matches and what
 was played are folded above it. On a laptop the matches and the assignments are tables,
 red on one side and blue on the other (`lib/widgets/match_list.dart`).
 
-**Strategy (V3).** For Strategy members and Leaders. The pick list and the plans also
-work without internet, and are sent when there is a connection.
+**Strategy (V3).** For Strategy members and Leaders. The pick list also works
+without internet, and is sent when there is a connection.
 - *Pick list:* the teams we want in our alliance, best first. It starts in the order of
   our data; then the team drags it into order together, and all of them see the changes.
   A team can have notes and "do not pick". During alliance selection a tap takes a team
   off the list, and *Undo* brings it back.
-- *Match plans:* for each of our matches, the numbers of both alliances and what we want
-  to do: the plan in words, who to defend and who plays defense. Everyone on the team can
-  read the plan, Scouters too (without the numbers). When two people changed the same
-  plan, the app shows both and asks which one to use.
 - *Compare:* up to 4 teams side by side, with the best number of each row in bold.
 
 **Practice competitions (V3).** A Leader picks a real event (*Select event*) and gets a
@@ -321,9 +335,17 @@ on conflict (team_number) do update set
   leader_code = excluded.leader_code;
 ```
 
-For many teams, `tool/team_codes_admin.py` builds the list from TBA
-(`python tool/team_codes_admin.py generate`), and turns the codes you enter into SQL
-(`python tool/team_codes_admin.py sql`). Its files are ignored by git; keep them private.
+When teams were added to the app's team list, give them codes too. `generate` takes the same
+list as the app and makes the missing codes, and `add` writes SQL that adds only the teams
+without a code (with `--ftc` for the FTC teams):
+
+```
+python tool/team_codes_admin.py generate
+python tool/team_codes_admin.py add
+```
+
+Do not use `sql` or `push` for this: they also bring back the old code of a team whose Leader
+changed it in the app. The files are ignored by git; keep them private.
 Leaders can change their own team's codes in the app.
 
 FTC teams have Scouter, Strategy (V3) and Leader codes in `ftc_team_codes`. The same tool makes them

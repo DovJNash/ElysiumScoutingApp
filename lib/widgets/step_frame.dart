@@ -271,6 +271,10 @@ class MatchClockBar extends StatelessWidget {
   final VoidCallback onStart;
   final VoidCallback onStop;
 
+  /// Sets the clock to the start of Teleop, when it runs behind or ahead of
+  /// the field (null: too late for that).
+  final VoidCallback? onTeleop;
+
   const MatchClockBar({
     super.key,
     required this.left,
@@ -278,6 +282,7 @@ class MatchClockBar extends StatelessWidget {
     this.countdown,
     required this.onStart,
     required this.onStop,
+    this.onTeleop,
   });
 
   @override
@@ -351,6 +356,11 @@ class MatchClockBar extends StatelessWidget {
               style: TextStyle(color: Elysium.mutedOf(context)),
             ),
           ),
+          if (onTeleop != null)
+            TextButton(
+              onPressed: onTeleop,
+              child: const Text('Teleop starts now'),
+            ),
           IconButton(
             tooltip: LocaleService.instance.text('Stop the timer'),
             visualDensity: VisualDensity.compact,

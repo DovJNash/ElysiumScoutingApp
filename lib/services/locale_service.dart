@@ -1225,6 +1225,16 @@ class LocaleService extends ChangeNotifier {
     'Could not check for updates.': 'לא הצלחנו לבדוק אם יש עדכון.',
     'Checking for updates...': 'בדיקת עדכונים...',
     'Check again': 'בדיקה חוזרת',
+    'Install now': 'התקנה עכשיו',
+    'Downloading. You can go on using the app.':
+        'ההורדה התחילה. אפשר להמשיך להשתמש באפליקציה.',
+    'Version {version} is downloaded': 'גרסה {version} ירדה ומוכנה להתקנה',
+    'Version {version} was not installed, so this is still the older one.':
+        'גרסה {version} לא הותקנה, ולכן זו עדיין הגרסה הקודמת.',
+    'The old app from before version 3.1 is still on this phone, with its own icon. Open it, check that all its forms were sent, and then remove it.':
+        'האפליקציה הישנה, מלפני גרסה 3.1, עדיין בטלפון ויש לה סמל משלה. צריך לפתוח אותה, לבדוק שכל הטפסים שלה נשלחו, ואז להסיר אותה.',
+    'Windows does not let the app change its folder. Move the app to another folder, for example Documents, and try again.':
+        'Windows לא מאפשרת לאפליקציה לשנות את התיקייה שלה. אפשר להעביר אותה לתיקייה אחרת, למשל מסמכים, ולנסות שוב.',
     'Update now': 'עדכון עכשיו',
     'You have': 'אצלך',
     'This version has no download for this device.':
@@ -1268,8 +1278,25 @@ class LocaleService extends ChangeNotifier {
         'הזיזו את הסליידר כדי לדרג, או דלגו.',
     'The match started: start the timer': 'המשחק התחיל: הפעילו את הטיימר',
     'Match over': 'המשחק נגמר',
+    'Teleop next': 'תכף טלאופ',
+    'Teleop starts now': 'טלאופ מתחיל עכשיו',
     'Stop the timer': 'עצירת הטיימר',
     'Your match is starting': 'המשחק שלכם מתחיל',
+    'Your match starts in {n} minutes': 'המשחק שלכם מתחיל בעוד {n} דקות',
+    'Your match starts in 1 minute': 'המשחק שלכם מתחיל בעוד דקה',
+    'Your match starts in 2 minutes': 'המשחק שלכם מתחיל בעוד שתי דקות',
+    'You have {n} new matches to scout': 'שובצו לכם {n} משחקים חדשים',
+    'You have 1 new match to scout': 'שובץ לכם משחק חדש',
+    'You have 2 new matches to scout': 'שובצו לכם שני משחקים חדשים',
+    'Your assignments changed': 'השיבוצים שלכם השתנו',
+    'Version {version} is available': 'גרסה {version} זמינה',
+    'Notifications': 'התראות',
+    'Upcoming matches': 'משחקים קרובים',
+    'New assignments': 'שיבוצים חדשים',
+    'New versions': 'גרסאות חדשות',
+    'Notifications are off for this app on this phone.':
+        'ההתראות של האפליקציה כבויות בטלפון הזה.',
+    'Turn on': 'הפעלה',
     'at': 'בשעה',
     'Later': 'אחר כך',
     'Start scouting': 'להתחיל סקאוטינג',
@@ -1479,6 +1506,7 @@ class LocaleService extends ChangeNotifier {
     'By person': 'לפי אדם',
     'Nobody is assigned at this event yet.': 'עדיין אף אחד לא שובץ בתחרות הזו.',
     'Nobody': 'אף אחד',
+    'Not scouted': 'בלי סקאוטינג',
     'No internet: showing the copy saved on this device.':
         'אין אינטרנט: מוצג העותק שנשמר במכשיר.',
     'No internet: it will be sent as soon as there is a connection.':
@@ -1808,31 +1836,6 @@ class LocaleService extends ChangeNotifier {
         'המשחקים שלנו עוד לא מופיעים בלוח',
     'They appear here when the schedule of the event is published.':
         'הם יופיעו כאן כשיפורסם לוח המשחקים של התחרות.',
-    'Has a plan': 'יש תוכנית',
-    'Plan by {name}': 'תוכנית של {name}',
-    'No plan yet': 'עדיין אין תוכנית',
-    'Someone else changed this plan too': 'יש לתוכנית הזו גם גרסה של מישהו אחר',
-    '{name} changed this plan too': 'יש לתוכנית הזו גם גרסה של {name}',
-    'Their plan has no text.': 'בגרסה השנייה אין טקסט.',
-    'Use theirs': 'הגרסה השנייה',
-    'Keep mine': 'הגרסה שלי',
-    'Our alliance': 'הברית שלנו',
-    'Their alliance': 'הברית שמולנו',
-    '{team} scores the most of them.': '{team} צוברת הכי הרבה נקודות מביניהן.',
-    'Who to defend': 'על מי לשחק הגנה',
-    'Who plays defense': 'מי משחק הגנה',
-    'Plan for the drive team': 'תוכנית לדרייב טים',
-    'Autonomous, who scores where, the climb...':
-        'אוטונומי, מי עושה מה, טיפוס...',
-    'No connection. The plan is saved on this device and sent later.':
-        'אין חיבור. התוכנית שמורה במכשיר ותישלח אחר כך.',
-    'Everyone on your team can read the plan.':
-        'כל הקבוצה יכולה לקרוא את התוכנית.',
-    'Saved. Everyone on your team can read it.':
-        'נשמר. כל הקבוצה יכולה לקרוא את התוכנית.',
-    'Strategy did not write a plan yet.': 'צוות האסטרטגיה עוד לא כתב תוכנית.',
-    'about {n} points': 'בערך {n} נקודות',
-    '{low} to {high} points a match': 'בין {low} ל־{high} נקודות למשחק',
     'Sort by our data again?': 'למיין שוב לפי הנתונים שלנו?',
     'The order you made is replaced for everyone. Notes and "do not pick" stay.':
         'הסדר שעשיתם יוחלף אצל כולם. ההערות והסימון ״לא לבחור״ נשארים.',
@@ -1911,8 +1914,7 @@ class LocaleService extends ChangeNotifier {
     'A team may leave it out': 'קבוצה יכולה להסיר את השאלה',
     'Each Leader decides for their own team.': 'המנהלים של כל קבוצה מחליטים.',
     'Something else': 'משהו אחר',
-    'What is it about? (for the match plan)':
-        'על מה השאלה? (בשביל תוכנית המשחק)',
+    'What is it about?': 'על מה השאלה?',
     'Always': 'תמיד',
     'Ask it only after': 'לשאול רק אחרי',
     'Any answer': 'כל תשובה',
@@ -1935,7 +1937,6 @@ class LocaleService extends ChangeNotifier {
     'My matches': 'המשחקים שלי',
     'Not sent yet': 'עוד לא נשלחו',
     'Our next match': 'המשחק הבא שלנו',
-    'All our matches': 'כל המשחקים שלנו',
     'We played all our matches here.': 'סיימנו את כל המשחקים שלנו בתחרות.',
     'Whole list': 'כל הרשימה',
     'Missing forms': 'טפסים חסרים',
@@ -1951,9 +1952,10 @@ class LocaleService extends ChangeNotifier {
     'The match was played': 'המשחק כבר נגמר',
     'The form you started stays on this device, for when you sign in again.':
         'הטופס שהתחלת נשמר במכשיר ויחכה לך בכניסה הבאה.',
-    'Match plans': 'תוכניות משחק',
     'Our estimate of the points the robot scores in a match, from the answers in the forms. Not an official score.':
         'הערכה שלנו לכמה נקודות הרובוט צובר במשחק, לפי התשובות בטפסים. זה לא ניקוד רשמי.',
+    'Our estimate of the points the robot scores in a match, from the answers in the forms. Not an official score. A Hive tip belongs to the whole alliance, so a robot gets the part that its own balls can do: about one tip for 8 balls.':
+        'הערכה שלנו לכמה נקודות הרובוט צובר במשחק, לפי התשובות בטפסים. זה לא ניקוד רשמי. הטיה של ה-Hive שייכת לכל הברית, ולכן רובוט מקבל את החלק שהכדורים שלו יכולים לעשות: בערך הטיה אחת על כל 8 כדורים.',
     'Average per match, from the forms.': 'ממוצע למשחק, לפי הטפסים.',
     'In how many of its matches it did this.':
         'בכמה מהמשחקים שלו הרובוט עשה את זה.',
@@ -1965,8 +1967,6 @@ class LocaleService extends ChangeNotifier {
     // V2.3
     'Already played': 'כבר שוחקו',
     // V2.3
-    'Two versions of the plan. Open to choose one.':
-        'יש שתי גרסאות לתוכנית. צריך לפתוח ולבחור אחת.',
     'The pick list of your team opens here once there is internet.':
         'הפיקליסט של הקבוצה ייפתח כאן כשיהיה אינטרנט.',
     'The limit was reached: too many pictures or versions.':
@@ -1974,7 +1974,6 @@ class LocaleService extends ChangeNotifier {
     // V2.3
     'Numbers from all forms.': 'המספרים לפי כל הטפסים.',
     'Numbers from our forms.': 'המספרים לפי הטפסים שלנו.',
-    'Delivering fuel': 'העברת פיול',
     // V2.3
     'Practice matches': 'אימונים',
     'Time': 'שעה',
@@ -2052,8 +2051,7 @@ class LocaleService extends ChangeNotifier {
     // V3 sign-in
     'Sign up with Google': 'הרשמה עם Google',
     'With Google you do not need a password.': 'עם Google אין צורך בסיסמה.',
-    'Match plans, team data and alliance picks.':
-        'תוכניות משחק, נתוני קבוצות ובחירת בריתות',
+    'Team data and alliance picks.': 'נתוני קבוצות ובחירת בריתות',
     'The access code is not the right one for this team and role.':
         'קוד הגישה לא מתאים לקבוצה ולתפקיד שנבחרו.',
     'This name is already taken. Choose another name, or log in.':

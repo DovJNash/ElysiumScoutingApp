@@ -311,14 +311,19 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
           alignment: AlignmentDirectional.centerEnd,
           child: SavePictureButton(
             name: 'Elysium shifts ${widget.competition.id}',
-            table: () => assignmentsPicture(
+            picture: () => assignmentsPicture(
               competition: widget.competition,
-              matches: matches,
-              scouts: (match, robot) => [
+              // Also the matches in between that nobody scouts.
+              matches: _matches.sublist(
+                _matches.indexOf(matches.first),
+                _matches.indexOf(matches.last) + 1,
+              ),
+              members: _people(rows),
+              shifts: (match) => [
                 for (final r in _rowsOf(match))
-                  if (r.team == robot) (name: _name(r), isSuper: r.isSuper),
+                  (personId: r.personId, team: r.team, isSuper: r.isSuper),
               ],
-              others: (match) => _others(match, _rowsOf(match)),
+              teamName: CurrentEvent.instance.teamName,
             ),
           ),
         )
@@ -388,16 +393,11 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
             if (r.scoutTeam == _teamFilter) r
         ];
 
-  Widget _personView(List<TbaMatch> matches, List<OverviewRow> rows) {
-    final people = <String, OverviewRow>{};
-    final cells = <String, Map<String, String>>{};
-    for (final r in rows) {
-      people[r.personId] = r;
-      (cells[r.personId] ??= {})[r.matchKey] =
-          r.isSuper ? MatchAssignment.superScouting : MatchAssignment.scouting;
-    }
+  /// Everybody in [rows]: the user's own team first, then each other team, by
+  /// name.
+  List<TeamMember> _people(List<OverviewRow> rows) {
+    final people = {for (final r in rows) r.personId: r};
     final order = _scoutTeams;
-    // The user's own team first, then each other team, by name.
     final sorted = people.values.toList()
       ..sort((a, b) {
         final team =
@@ -406,10 +406,19 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
             ? team
             : a.personName.toLowerCase().compareTo(b.personName.toLowerCase());
       });
-    final members = [
+    return [
       for (final r in sorted)
         TeamMember(id: r.personId, name: _name(r), role: ''),
     ];
+  }
+
+  Widget _personView(List<TbaMatch> matches, List<OverviewRow> rows) {
+    final cells = <String, Map<String, String>>{};
+    for (final r in rows) {
+      (cells[r.personId] ??= {})[r.matchKey] =
+          r.isSuper ? MatchAssignment.superScouting : MatchAssignment.scouting;
+    }
+    final members = _people(rows);
     return ElysiumCard(
       padding: const EdgeInsets.all(14),
       child: ShiftGrid(
@@ -419,7 +428,7 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
         breaksAction: _isLeader
             ? SavePictureButton(
                 name: 'Elysium breaks ${widget.competition.id}',
-                table: () => breaksPicture(
+                picture: () => breaksPicture(
                   competition: widget.competition,
                   matches: matches,
                   members: members,

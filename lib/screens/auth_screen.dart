@@ -956,7 +956,7 @@ class _AuthScreenState extends State<AuthScreen> {
         card(
             UserRole.strategy,
             _ftc
-                ? 'Match plans, team data and alliance picks.'
+                ? 'Team data and alliance picks.'
                 : 'Super scouting, team data and alliance picks.',
             Icons.insights_rounded),
         card(

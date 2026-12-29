@@ -10,6 +10,7 @@ import '../services/locale_service.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
 import '../services/event_now.dart';
+import '../services/saved_first.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../services/match_assignment_service.dart';
@@ -222,8 +223,12 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     // The assignments only mark "your" matches; they never hide any.
     if (!_isLeader) {
       try {
-        _assignments = await MatchAssignmentService.instance.loadMine(
-          refresh: true,
+        _assignments = await freshOrSaved(
+          MatchAssignmentService.instance.loadMine(refresh: true),
+          MatchAssignmentService.instance.loadSaved,
+          onLate: (fresh) {
+            if (mounted) setState(() => _assignments = fresh);
+          },
         );
       } catch (_) {}
     }
@@ -231,7 +236,10 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     List<TbaEvent> events = [];
     Object? loadError;
     try {
-      events = await TbaService.instance.israeliEvents(year: _year);
+      events = await freshOrSaved(
+        TbaService.instance.israeliEvents(year: _year),
+        () => TbaService.instance.cachedIsraeliEvents(year: _year),
+      );
     } catch (error) {
       loadError = error;
       events = await TbaService.instance.cachedIsraeliEvents(year: _year);

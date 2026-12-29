@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Manage the Strategy / Leader registration codes of every team.
 
-  generate  create / refresh team_role_codes.private.json (every Israeli TBA team;
+  generate  create / refresh team_role_codes.private.json (every FRC team of the app;
             blank codes get the default  <team name>-LEADER-CODE  and
             <team name>-STRATEGY-CODE)
   push      send the JSON to Supabase - run it after every change of the JSON and
             the new codes are live immediately (needs SUPABASE_SERVICE_KEY)
   sql       alternative to push: write a .sql file to run in the SQL Editor
+  add       after generate: write a .sql file that gives codes only to the teams
+            that have none. push and sql also bring back the old code of a team
+            whose Leader changed it in the app; add never does (V3.1.2)
 
 Add --ftc for the FTC teams (V2.0): this season's Israeli FTC teams (the list
 the app uses, assets/ftc_israel_teams.json from FIRST's FTC Events), Scouter and
@@ -24,104 +27,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SUPABASE_CONFIG_PATH = ROOT / "lib" / "config" / "supabase_config.dart"
-TBA_CONFIG_PATH = ROOT / "lib" / "config" / "tba_config.dart"
 PRIVATE_JSON = ROOT / "team_role_codes.private.json"
 PRIVATE_SQL = ROOT / "team_role_codes_seed.private.sql"
-TBA_API = "https://www.thebluealliance.com/api/v3"
 
 FTC_PRIVATE_JSON = ROOT / "ftc_team_codes.private.json"
 FTC_PRIVATE_SQL = ROOT / "ftc_team_codes_seed.private.sql"
+ADD_SQL = ROOT / "team_role_codes_add.private.sql"
+FTC_ADD_SQL = ROOT / "ftc_team_codes_add.private.sql"
+FRC_TEAMS_ASSET = ROOT / "assets" / "offline" / "tba_snapshot.json"
 FTC_TEAMS_ASSET = ROOT / "assets" / "ftc_israel_teams.json"
 
 
-def tba_key():
-    """The TBA key: TBA_API_KEY env var, else the one in tba_config.dart."""
-    key = os.environ.get("TBA_API_KEY", "").strip()
-    if key:
-        return key
-    source = TBA_CONFIG_PATH.read_text(encoding="utf-8")
-    match = re.search(
-        r"static const String apiKey\s*=\s*String\.fromEnvironment\(.*?"
-        r"defaultValue:\s*'([^']+)'",
-        source,
-        re.DOTALL,
-    )
-    if not match:
-        raise RuntimeError(f"Could not read the TBA key from {TBA_CONFIG_PATH}")
-    return match.group(1)
-
-
-class TbaAuthError(RuntimeError):
-    pass
-
-
-def tba_get(path):
-    request = urllib.request.Request(
-        f"{TBA_API}{path}",
-        headers={
-            "X-TBA-Auth-Key": tba_key(),
-            "Accept": "application/json",
-            "User-Agent": "elysium-scouting-app-admin/1.0",
-        },
-        method="GET",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as error:
-        if error.code in (401, 403):
-            raise TbaAuthError(
-                f"{path}: HTTP {error.code} - TBA rejected the key in "
-                "lib/config/tba_config.dart"
-            ) from error
-        raise RuntimeError(f"{path}: HTTP {error.code} {error.reason}") from error
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
-        raise RuntimeError(f"{path}: {error}") from error
-
-
 def fetch_teams():
-    """All teams of the Israeli district: the teams of EVERY district event of
-    the season, merged into one list. Falls back to the district's own team
-    list and then to the previous seasons if the season is not published yet."""
-    problems = []
-    for year in (2027, 2026, 2025):
-        teams = {}
-        try:
-            events = tba_get(f"/district/{year}isr/events/simple")
-            for event in events if isinstance(events, list) else []:
-                key = event.get("key")
-                if not key:
-                    continue
-                try:
-                    for team in tba_get(f"/event/{key}/teams/simple"):
-                        teams.setdefault(team.get("key"), team)
-                except TbaAuthError:
-                    raise
-                except RuntimeError as error:
-                    problems.append(str(error))
-        except TbaAuthError as error:
-            raise RuntimeError(str(error)) from error
-        except RuntimeError as error:
-            problems.append(str(error))
-
-        if not teams:
-            try:
-                for team in tba_get(f"/district/{year}isr/teams/simple"):
-                    teams.setdefault(team.get("key"), team)
-            except TbaAuthError as error:
-                raise RuntimeError(str(error)) from error
-            except RuntimeError as error:
-                problems.append(str(error))
-
-        if teams:
-            if year != 2027:
-                print(f"Note: TBA has no 2027 teams yet - using {year}.")
-            return list(teams.values())
-        problems.append(f"{year}: no teams found")
-    raise RuntimeError(
-        "Could not fetch the team roster from The Blue Alliance:\n  "
-        + "\n  ".join(problems)
-    )
+    """The FRC teams that the app itself lists, so both stay the same."""
+    teams = json.loads(FRC_TEAMS_ASSET.read_text(encoding="utf-8"))["teams"]
+    return {
+        int(t["number"]): str(t.get("name") or f"Team {t['number']}").strip()
+        for t in teams
+        if int(t.get("number", 0)) > 0
+    }
 
 
 def default_code(team_name, role):
@@ -184,28 +108,15 @@ def generate_json():
     if PRIVATE_JSON.exists():
         existing = {row["team_number"]: row for row in load_rows(fill_defaults=False)}
 
-    fetched = {}
-    for team in fetch_teams():
-        key = str(team.get("key", ""))
-        number = team.get("team_number")
-        if number is None:
-            number = key.removeprefix("frc")
-        try:
-            number = int(number)
-        except (TypeError, ValueError):
-            continue
-        if number > 0:
-            fetched[number] = str(
-                team.get("nickname") or team.get("name") or f"Team {number}"
-            )
+    fetched = fetch_teams()
     if not fetched:
-        raise RuntimeError("TBA returned no Israeli district teams.")
+        raise RuntimeError(f"{FRC_TEAMS_ASSET} has no teams.")
 
     rows = []
-    # Teams from TBA (keeping codes you already changed) ...
-    for number, tba_name in fetched.items():
+    # Teams of the app (keeping codes you already changed) ...
+    for number, app_name in fetched.items():
         old = existing.get(number, {})
-        name = old.get("team_name") or tba_name
+        name = old.get("team_name") or app_name
         rows.append(
             {
                 "team_number": number,
@@ -215,7 +126,7 @@ def generate_json():
                 "leader_code": old.get("leader_code") or default_code(name, "LEADER"),
             }
         )
-    # ... plus teams you added to the JSON by hand that TBA does not list.
+    # ... plus teams you added to the JSON by hand that the app does not list.
     for number, old in existing.items():
         if number not in fetched:
             name = old["team_name"]
@@ -460,17 +371,69 @@ def ftc_push_codes():
     print(f"Done - {len(rows)} FTC teams updated in Supabase. The new codes work now.")
 
 
+def add_sql():
+    """Only the missing teams: existing codes in the database stay."""
+    rows = load_rows()
+    names = ",\n".join(
+        f"  ({r['team_number']}, {sql_quote(r['team_name'])})" for r in rows
+    )
+    codes = ",\n".join(
+        f"  ({r['team_number']}, {sql_quote(r['strategy_code'])}, "
+        f"{sql_quote(r['leader_code'])})"
+        for r in rows
+    )
+    _write_add_sql(
+        ADD_SQL,
+        f"""insert into public.team_catalog(team_number, team_name)
+values
+{names}
+on conflict (team_number) do nothing;
+
+insert into public.team_role_codes(team_number, strategy_code, leader_code)
+values
+{codes}
+on conflict (team_number) do nothing;
+""",
+    )
+
+
+def ftc_add_sql():
+    codes = ",\n".join(
+        f"  ({r['team_number']}, {sql_quote(r['scouter_code'])}, "
+        f"{sql_quote(r['leader_code'])})"
+        for r in ftc_load_rows()
+    )
+    _write_add_sql(
+        FTC_ADD_SQL,
+        f"""insert into public.ftc_team_codes(team_number, scouter_code, leader_code)
+values
+{codes}
+on conflict (team_number) do nothing;
+""",
+    )
+
+
+def _write_add_sql(path, sql):
+    path.write_text(sql, encoding="utf-8")
+    print(f"Created {path}. It adds the missing teams and changes no other code.")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("action", choices=("generate", "push", "sql"))
+    parser.add_argument("action", choices=("generate", "push", "sql", "add"))
     parser.add_argument("--ftc", action="store_true", help="FTC teams and codes")
     args = parser.parse_args()
     actions = (
-        {"generate": ftc_generate_json, "push": ftc_push_codes, "sql": ftc_generate_sql}
+        {
+            "generate": ftc_generate_json,
+            "push": ftc_push_codes,
+            "sql": ftc_generate_sql,
+            "add": ftc_add_sql,
+        }
         if args.ftc
-        else {"generate": generate_json, "push": push_codes, "sql": generate_sql}
+        else {"generate": generate_json, "push": push_codes, "sql": generate_sql, "add": add_sql}
     )
     try:
         actions[args.action]()

@@ -303,12 +303,16 @@ class CompetitionRepository {
         result = await Supabase.instance.client
             .from('competitions')
             .select('id, name, team_numbers, created_by, team_names')
+            // Else the library tries 3 more times, 7 seconds in all, and
+            // without internet the screens wait for that (V3.1.2).
+            .retry(enabled: false)
             .timeout(const Duration(seconds: 15));
       } on PostgrestException {
         // A server from before V1.5.1 has no team_names.
         result = await Supabase.instance.client
             .from('competitions')
             .select('id, name, team_numbers, created_by')
+            .retry(enabled: false)
             .timeout(const Duration(seconds: 15));
       }
       rows = List<Map<String, dynamic>>.from(result)

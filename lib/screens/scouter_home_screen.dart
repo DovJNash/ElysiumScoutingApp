@@ -19,6 +19,7 @@ import '../services/data_repository.dart';
 import '../services/event_now.dart';
 import '../services/form_drafts.dart';
 import '../services/form_library.dart';
+import '../services/saved_first.dart';
 import '../services/sync_service.dart';
 import '../widgets/event_section.dart';
 import '../widgets/form_blocks.dart';
@@ -379,13 +380,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       ? Duration.zero
       : DateTime.now().difference(_clockStart!);
 
-  /// The scout stopped the clock: the Autonomous page does not start it
-  /// again by itself (the start button still does).
-  bool _clockStoppedByUser = false;
-
   void _startClock() {
     _clockTicker?.cancel();
-    _clockStoppedByUser = false;
     setState(() {
       _clockStart = DateTime.now();
       _clockStep = MatchClock.firstStep;
@@ -565,15 +561,27 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   /// myself").
   bool get _limitedToAssignments => !_selfPick;
 
-  Future<void> _loadCompetitions() async {
-    setState(() => _loadingCompetitions = true);
+  /// Counts loads: only the latest one may show its result.
+  int _loads = 0;
+
+  /// [late]: the assignments that came after the saved ones were shown.
+  Future<void> _loadCompetitions({List<MatchAssignment>? late}) async {
+    final load = ++_loads;
+    if (late == null) setState(() => _loadingCompetitions = true);
     List<MatchAssignment> assignments = [];
     String? assignmentError;
     {
       try {
-        assignments = (await MatchAssignmentService.instance.loadMine(
-          refresh: true,
-        ))
+        assignments = (late ??
+                await freshOrSaved(
+                  MatchAssignmentService.instance.loadMine(refresh: true),
+                  MatchAssignmentService.instance.loadSaved,
+                  onLate: (fresh) {
+                    if (mounted && load == _loads) {
+                      _loadCompetitions(late: fresh);
+                    }
+                  },
+                ))
             // Super Scouting assignments belong to the Super Scouting tab.
             .where((a) => !a.isSuper)
             .toList();
@@ -589,7 +597,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     try {
       competitions = await CompetitionRepository.loadCompetitions(year: _year);
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || load != _loads) return;
       setState(() {
         _assignmentError =
             assignmentError ?? error.toString().replaceFirst('Exception: ', '');
@@ -602,7 +610,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         assignments.map((assignment) => assignment.competitionId).toSet();
     competitions =
         competitions.where((item) => assignedIds.contains(item.id)).toList();
-    if (!mounted) return;
+    if (!mounted || load != _loads) return;
     setState(() {
       _myAssignments
         ..clear()
@@ -641,7 +649,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
 
   void _resetForm() {
     _stopClock();
-    _clockStoppedByUser = false;
     _teleActive = TeleopPhaseV4(active: true);
     _teleInactive = TeleopPhaseV4(active: false);
     _driverSkill = 0;
@@ -710,9 +717,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       _clockStart = started;
       _clockStep = MatchClock.stepAt(_clockElapsed);
       _runClock();
-    } else if (_step > 0) {
-      // The match is over by now: do not start the clock again.
-      _clockStoppedByUser = true;
     }
   }
 
@@ -1650,18 +1654,32 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     final period = MatchClock.periodAt(elapsed);
     final t = LocaleService.instance.text;
     return MatchClockBar(
-      left: _clockStart == null ? null : MatchClock.remaining(elapsed),
+      left: _clockStart == null ? null : MatchClock.shown(elapsed),
       period: MatchClock.isOver(elapsed)
           ? t('Match over')
-          : '${period < names.length ? t(names[period]) : ''}'
-              ' · ${MatchClock.format(MatchClock.periodRemaining(elapsed))}',
+          : MatchClock.inPause(elapsed)
+              ? t('Teleop next')
+              : period < names.length
+                  ? t(names[period])
+                  : '',
       countdown: _nexusCountdown(),
       onStart: _startClock,
-      onStop: () => setState(() {
-        _stopClock();
-        _clockStoppedByUser = true;
-      }),
+      onStop: () => setState(_stopClock),
+      onTeleop: _clockStart != null &&
+              elapsed < MatchClock.teleopStart + const Duration(seconds: 15)
+          ? _teleopNow
+          : null,
     );
+  }
+
+  /// The clock did not run like the field's: Teleop starts at this moment.
+  void _teleopNow() {
+    _clockTicker?.cancel();
+    setState(() {
+      _clockStart = DateTime.now().subtract(MatchClock.teleopStart);
+      _clockStep = MatchClock.stepAt(_clockElapsed);
+    });
+    _runClock();
   }
 
   Widget _wizard() {
@@ -1671,23 +1689,6 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     final titles = _stepTitles;
     final last = _step == _lastStep || (_step == 0 && !_robotShowed);
     final match = _matchNum;
-    // V1.5: the Autonomous page starts the match clock as soon as it shows
-    // (if it was not started already).
-    if (_step == MatchClock.firstStep &&
-        _clockStart == null &&
-        !_clockStoppedByUser &&
-        _robotShowed &&
-        !_reviewing) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            _step == MatchClock.firstStep &&
-            _clockStart == null &&
-            !_clockStoppedByUser &&
-            !_reviewing) {
-          _startClock();
-        }
-      });
-    }
     return StepFrame(
       team: team,
       event: widget.preview != null ? '' : _competition?.id ?? '',

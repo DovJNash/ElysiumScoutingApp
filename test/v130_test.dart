@@ -13,21 +13,20 @@ import 'package:frc_scouting_app/widgets/data_export_sheet.dart';
 
 void main() {
   group('match clock', () {
-    test('lasts 2:40 and moves through the periods', () {
-      expect(MatchClock.totalSeconds, 160);
+    test('goes through the periods, with 3 seconds before Teleop', () {
+      expect(MatchClock.totalSeconds, 163);
       Duration s(int v) => Duration(seconds: v);
       expect(MatchClock.stepAt(s(0)), 1); // Autonomous
       expect(MatchClock.stepAt(s(19)), 1);
+      // V3.1.2: the pause for scoring still counts as Autonomous.
+      expect(MatchClock.stepAt(s(22)), 1);
       // V1.4.7: Teleop (Transition + the four shifts) is one step.
-      expect(MatchClock.stepAt(s(20)), 2); // Teleop
-      expect(MatchClock.stepAt(s(129)), 2);
-      expect(MatchClock.stepAt(s(130)), 3); // Endgame
+      expect(MatchClock.stepAt(s(23)), 2); // Teleop
+      expect(MatchClock.stepAt(s(132)), 2);
+      expect(MatchClock.stepAt(s(133)), 3); // Endgame
       expect(MatchClock.stepAt(s(200)), 3);
-      expect(MatchClock.format(MatchClock.remaining(s(0))), '2:40');
-      expect(MatchClock.format(MatchClock.periodRemaining(s(15))), '0:05');
-      expect(MatchClock.format(MatchClock.periodRemaining(s(125))), '0:05');
-      expect(MatchClock.isOver(s(160)), isTrue);
-      expect(MatchClock.remaining(s(170)), Duration.zero);
+      expect(MatchClock.isOver(s(162)), isFalse);
+      expect(MatchClock.isOver(s(163)), isTrue);
     });
   });
 

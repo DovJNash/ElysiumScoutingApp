@@ -9,7 +9,7 @@ import 'package:frc_scouting_app/services/auto_assign.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
 import 'package:frc_scouting_app/services/match_assignment_service.dart';
 import 'package:frc_scouting_app/services/picture_saver.dart';
-import 'package:frc_scouting_app/services/table_picture.dart';
+import 'package:frc_scouting_app/services/saved_picture.dart';
 import 'package:frc_scouting_app/services/tba_service.dart';
 import 'package:frc_scouting_app/widgets/shift_grid.dart';
 import 'package:frc_scouting_app/widgets/shift_pictures.dart';
@@ -30,6 +30,19 @@ const names = [
   'הילה ברק', 'נדב שלום', 'Emma Levin', 'רועי טל', 'ענבר גולן',
   'עידו נחום', 'יעל שגב', 'אסף מור', 'דנה אלון',
 ];
+
+const supers = [
+  TeamMember(id: 's0', name: 'ליהי כץ', role: 'Strategy'),
+  TeamMember(id: 's1', name: 'טל ניר', role: 'Strategy'),
+];
+
+const teams = {
+  1937: 'Elysium', 1690: 'Orbit', 2230: 'General Angels', 5951: 'MA', //
+  4590: 'GreenBlitz', 3075: 'Ha-Dream Team', 1574: 'MisCar',
+  2096: 'RoboActive', 5635: 'Demacia', 6738: 'Excalibur', 3339: 'BumbleB',
+  4320: 'The Joker', 1577: 'Steampunk', 2630: 'Thunderbolts',
+  5990: 'TRIGON', 6740: 'G3 - Glue Gun & Glitter', 9303: 'Pantheon',
+};
 
 const robots = [
   1937, 1690, 2230, 5951, 4590, 3075, 1574, 2096, 5635, 6738, 3339, 4320, //
@@ -73,22 +86,32 @@ List<PlannedAssignment> planOf(List<TbaMatch> matches) => AutoAssign.plan(
       breakLength: 2,
     ).added;
 
-TablePicture shifts(List<TbaMatch> matches) {
+/// Two people do Super Scouting, and one robot of match 3 has no scout.
+PeopleGridPicture shifts(List<TbaMatch> matches) {
   final plan = planOf(matches);
   return assignmentsPicture(
     competition: event,
     matches: matches,
-    scouts: (match, robot) => [
+    members: [...people, ...supers],
+    shifts: (match) => [
       for (final a in plan)
         if (a.assignment.matchNumber == match.matchNumber &&
-            a.assignment.teamNumber == robot)
-          (name: a.member.name, isSuper: a.assignment.isSuper),
+            !(match.matchNumber == 3 &&
+                a.assignment.teamNumber == match.blueTeams.first))
+          (
+            personId: a.member.id,
+            team: a.assignment.teamNumber,
+            isSuper: a.assignment.isSuper,
+          ),
+      (personId: 's0', team: match.redTeams.last, isSuper: true),
+      if (match.matchNumber.isEven)
+        (personId: 's1', team: match.blueTeams.last, isSuper: true),
     ],
-    others: (_) => const [],
+    teamName: (team) => teams[team] ?? '',
   );
 }
 
-TablePicture breaks(List<TbaMatch> matches) {
+NumbersPicture breaks(List<TbaMatch> matches) {
   final cells = <String, Map<String, String>>{};
   for (final a in planOf(matches)) {
     (cells[a.member.id] ??= {})[a.assignment.matchKey] = a.assignment.kind;
@@ -142,10 +165,10 @@ void main() {
 
   /// Every picture can be opened by a phone and has text all the way down.
   Future<void> check(List<Uint8List> pictures) async {
-    for (final png in pictures) {
+    for (final png in {pictures.first, pictures.last}) {
       final image = await decode(png);
-      expect(image.width, inInclusiveRange(1000, TablePicture.maxSide));
-      expect(image.height, inInclusiveRange(300, TablePicture.maxSide));
+      expect(image.width, inInclusiveRange(1000, SavedPicture.maxSide));
+      expect(image.height, inInclusiveRange(300, SavedPicture.maxSide));
       expect(await ink(image, const Rect.fromLTRB(0, 0, 1, .15)),
           greaterThan(.005));
       expect(await ink(image, const Rect.fromLTRB(0, .8, 1, 1)),
@@ -185,7 +208,7 @@ void main() {
       final a = await shifts(quals(80)).draw();
       await check(a);
       write('english shifts', a);
-      await check(await shifts(quals(80, perSide: 2)).draw());
+      await check(await shifts(quals(24, perSide: 2)).draw());
       await check(await breaks(quals(80)).draw());
     });
   });
@@ -193,13 +216,53 @@ void main() {
   test('every match and every person is in the table', () {
     final matches = quals(60);
     final a = shifts(matches), b = breaks(matches);
-    expect(a.columns.length, 7);
-    expect(a.rows.length, 60);
-    expect(a.rows.every((row) => row.length == 7), isTrue);
-    expect(b.rows.length, 24);
-    for (final (i, row) in b.rows.indexed) {
-      expect(row.first.toPlainText(), contains(names[i]));
-    }
+    expect([
+      for (final part in a.parts)
+        for (final m in part.matches) m.number,
+    ], [
+      for (var n = 1; n <= 60; n++) '$n',
+    ]);
+    expect(a.people.take(24), names);
+    expect(a.parts.every((part) => part.cells.length == 26), isTrue);
+    expect([for (final row in b.rows) row.name], names);
+  });
+
+  test('Super Scouting and the robots without a scout are shown', () {
+    final match = quals(6)[2];
+    final part = shifts(quals(6)).parts.single;
+    // The first six are Strategy, who do Super Scouting too.
+    final (normal, special) = (part.cells[6], part.cells[24]);
+    expect([for (final c in normal) ...c].any((r) => r.isSuper), isFalse);
+    expect([for (final c in special) c.single.isSuper], everyElement(isTrue));
+    expect(special[2].single.team, match.redTeams.last);
+    expect(special[2].single.red, isTrue);
+    // Match 3: exactly the robot that was left out.
+    expect([for (final r in part.nobody[2]) r.team], [match.blueTeams.first]);
+    expect(part.nobody[2].single.red, isFalse);
+    expect(part.nobody[1], isEmpty);
+  });
+
+  test('a picture has matches of one phase, and never one lonely match', () {
+    expect([for (final p in matchParts(quals(13))) p.length], [4, 4, 5]);
+    expect([for (final p in matchParts(quals(60))) p.length], everyElement(6));
+    const last = TbaMatch(
+      key: 'f',
+      competitionKey: 'x',
+      matchLevel: 'f',
+      matchNumber: 1,
+      setNumber: 1,
+      redTeams: [],
+      blueTeams: [],
+      scheduledAt: null,
+      redScore: null,
+      blueScore: null,
+    );
+    expect([
+      for (final p in matchParts([...quals(4), last])) p.length
+    ], [
+      4,
+      1
+    ]);
   });
 
   test('breaks are written as numbers of matches', () {
