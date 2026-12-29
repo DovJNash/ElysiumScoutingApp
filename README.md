@@ -26,6 +26,13 @@ Every account needs its team's code for that role (see
 [Team access codes](#team-access-codes)). A new account needs either a password or a
 Google account (V3; website and Android).
 
+## New in V3.1.3
+
+- Auto-assign: of robots that need people equally, the one the team scouted least so far comes
+  first. Match scouting and Super Scouting are counted apart.
+- No "starts in about" for a match that was played. At an event where nobody moves the Nexus
+  queue, its times are ignored and the schedule counts.
+
 ## New in V3.1.2
 
 - Notifications on Android: an upcoming match of yours, new assignments and new versions.

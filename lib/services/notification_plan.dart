@@ -69,11 +69,10 @@ DateTime? startOf(
   Map<String, List<NexusMatch>> live = const {},
 ]) {
   final match = _find(schedules[a.competitionId], a);
-  if (match?.playedAt != null) return match!.playedAt;
   final nexus = live[a.competitionId]
       ?.where((m) => m.matches(a.matchLevel, a.setNumber, a.matchNumber))
       .firstOrNull;
-  return nexus?.startTime ?? match?.shownTime;
+  return liveStart(nexus, match);
 }
 
 /// Whether the match of [a] started or was played already.
@@ -84,7 +83,7 @@ bool isOver(
   Map<String, List<NexusMatch>> live = const {},
 ]) {
   final match = _find(schedules[a.competitionId], a);
-  if (match?.playedAt != null || match?.redScore != null) return true;
+  if (match?.wasPlayed ?? false) return true;
   final start = startOf(a, schedules, live);
   return start != null && !start.isAfter(now);
 }

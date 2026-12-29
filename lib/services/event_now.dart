@@ -107,8 +107,7 @@ class EventMatches extends ChangeNotifier {
 
   /// When a match starts: the live estimate, or the schedule.
   DateTime? startOf(String level, int set, int number) =>
-      liveOf(level, set, number)?.startTime ??
-      find(level, set, number)?.shownTime;
+      liveStart(liveOf(level, set, number), find(level, set, number));
 
   /// The match was played: it has a score, or it surely ended. Without live
   /// times the event may be a little behind its schedule. A match without a
@@ -125,10 +124,10 @@ class EventMatches extends ChangeNotifier {
 
   /// null: it has no score and no time.
   bool? _ended(String level, int set, int number, DateTime now) {
-    if (find(level, set, number)?.redScore != null) return true;
+    if (find(level, set, number)?.wasPlayed ?? false) return true;
     final start = startOf(level, set, number);
     if (start == null) return null;
-    final live = liveOf(level, set, number)?.startTime != null;
+    final live = liveOf(level, set, number)?.estimatedStartTime == start;
     return now.isAfter(start.add(Duration(minutes: live ? 8 : 15)));
   }
 

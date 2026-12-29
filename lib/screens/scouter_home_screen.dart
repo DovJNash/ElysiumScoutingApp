@@ -357,10 +357,15 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     if (_nexus != null) setState(() {});
   }
 
-  /// "Starts in about 3:20 · On deck", or null without Nexus times.
+  /// "Starts in about 3:20 · On deck", or null without a live time from Nexus
+  /// and for a match that was played (V3.1.3).
   String? _nexusCountdown() {
-    final start = _nexus?.startTime;
-    if (start == null) return null;
+    final start = _nexus?.estimatedStartTime, match = _match;
+    if (start == null ||
+        (match?.wasPlayed ?? false) ||
+        liveStart(_nexus, match) != start) {
+      return null;
+    }
     final left = start.difference(DateTime.now());
     final t = LocaleService.instance.text;
     // Old matches keep their times: show nothing once it surely ended.

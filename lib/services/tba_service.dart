@@ -280,6 +280,9 @@ class TbaMatch {
   /// expected to start.
   DateTime? get shownTime => playedAt ?? scheduledAt;
 
+  /// It has a result, or the time it was played.
+  bool get wasPlayed => playedAt != null || redScore != null;
+
   List<int> get allTeams => [...redTeams, ...blueTeams];
 
   /// "Qualification 12" / "Practice 3" / "SF 2-1".

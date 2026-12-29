@@ -103,9 +103,7 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
 
   /// FTC keeps the list of V2.2.5.
   /// When it starts or was played: the live estimate, else the schedule.
-  DateTime? _startOf(TbaMatch match) => match.redScore != null
-      ? match.shownTime
-      : _nexusFor(match)?.startTime ?? match.scheduledAt;
+  DateTime? _startOf(TbaMatch match) => liveStart(_nexusFor(match), match);
 
   /// "On deck", "On field" ('' when it was played, or not known).
   String _statusOf(TbaMatch match) {

@@ -1124,8 +1124,8 @@ class LocaleService extends ChangeNotifier {
     'The number next to a robot: how many people, from all teams, already scout it in that match (match scouts + Super Scouts).':
         'המספר ליד רובוט: כמה אנשים, מכל הקבוצות, כבר עושים עליו סקאוטינג במשחק הזה (סקאוטרים + סופר סקאוטינג).',
     'Auto-assign': 'שיבוץ אוטומטי',
-    'In every match, everyone who is here (and not on a break) is assigned, spread evenly over the robots: first 1 match scout and 1 Super Scout on every robot, then a 2nd and 3rd match scout, then a 2nd Super Scout, then more match scouts. People already assigned by any team count. Existing assignments are kept.':
-        'בכל משחק, כל מי שנמצא כאן (ולא בהפסקה) משובץ, באופן שווה בין הרובוטים: קודם סקאוטר 1 ו-1 בסופר סקאוטינג על כל רובוט, אחר כך סקאוטר שני ושלישי, אחר כך שני בסופר סקאוטינג, ואז עוד סקאוטרים. אנשים שכבר שובצו, מכל קבוצה, נספרים. שיבוצים קיימים נשארים.',
+    'In every match, everyone who is here (and not on a break) is assigned, spread evenly over the robots: first 1 match scout and 1 Super Scout on every robot, then a 2nd and 3rd match scout, then a 2nd Super Scout, then more match scouts. Robots your team scouted least come first. People already assigned by any team count. Existing assignments are kept.':
+        'בכל משחק, כל מי שנמצא כאן (ולא בהפסקה) משובץ, באופן שווה בין הרובוטים: קודם סקאוטר 1 ו-1 בסופר סקאוטינג על כל רובוט, אחר כך סקאוטר שני ושלישי, אחר כך שני בסופר סקאוטינג, ואז עוד סקאוטרים. רובוטים שהקבוצה עשתה עליהם הכי פחות סקאוטינג מקבלים עדיפות. אנשים שכבר שובצו, מכל קבוצה, נספרים. שיבוצים קיימים נשארים.',
     'Start over in these matches': 'להתחיל מחדש במשחקים האלה',
     "On: your team's current assignments in these matches are replaced by the new plan. Off: they are kept, and only people who are free are added.":
         'פועל: השיבוצים הנוכחיים של הקבוצה במשחקים האלה מוחלפים בתוכנית החדשה. כבוי: הם נשארים, ורק מי שפנוי מתווסף.',

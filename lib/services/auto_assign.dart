@@ -1,3 +1,5 @@
+import '../models/scouting_entry.dart';
+import '../models/super_scouting_entry.dart';
 import '../models/user_model.dart';
 import 'match_assignment_service.dart';
 import 'tba_service.dart';
@@ -52,6 +54,10 @@ class AutoAssignPlan {
 /// Scout, then more match scouts. With few people the match stops at 2 + 1
 /// or 1 + 1 per robot.
 ///
+/// Robots that need people equally: first the one the team scouted least so
+/// far, counted apart for match scouting and Super Scouting (V3.1.3). With
+/// few people the robots nobody scouted yet are the ones that get them.
+///
 /// Super Scouting is for Strategy members and Leaders; they can also be
 /// match scouts. People already assigned to the robot, by any team, count;
 /// existing assignments are kept.
@@ -77,6 +83,37 @@ class AutoAssign {
     (true, 2),
   ];
 
+  /// For [plan]: the team's forms of [competitionId], and its assignments in
+  /// other matches that are still to come ([ahead]). A robot that did not
+  /// show up was not scouted, and practice matches do not count.
+  static Map<(int, bool), int> scoutedSoFar({
+    required String competitionId,
+    required Iterable<ScoutingEntry> scouting,
+    required Iterable<SuperScoutingEntry> superScouting,
+    Iterable<EventAssignment> ahead = const [],
+  }) {
+    final counts = <(int, bool), int>{};
+    void add(int robot, bool isSuper) {
+      if (robot <= 0) return;
+      counts[(robot, isSuper)] = (counts[(robot, isSuper)] ?? 0) + 1;
+    }
+
+    for (final e in scouting) {
+      if (e.competition == competitionId && !e.isPractice && e.robotShowed) {
+        add(e.teamNum, false);
+      }
+    }
+    for (final e in superScouting) {
+      if (e.competition == competitionId && !e.isPractice) add(e.teamNum, true);
+    }
+    for (final row in ahead) {
+      if (row.ownTeam && row.assignment.matchLevel != 'pm') {
+        add(row.assignment.teamNumber, row.assignment.isSuper);
+      }
+    }
+    return counts;
+  }
+
   /// Where each person's shifts start, spread over one shift + break
   /// cycle: Scouters among themselves, and those who can Super Scout
   /// among themselves.
@@ -94,9 +131,13 @@ class AutoAssign {
   }
 
   /// Whether the person with [offset] works the [index]th chosen match.
-  static bool onShift(int offset, int index, int shiftLength, int breakLength) =>
+  static bool onShift(
+          int offset, int index, int shiftLength, int breakLength) =>
       (index + offset) % (shiftLength + breakLength) < shiftLength;
 
+  /// [scouted]: how often the team scouted each robot already, or will in
+  /// matches that are not in [matches], by its number and whether it was
+  /// Super Scouting. See [scoutedSoFar].
   static AutoAssignPlan plan({
     required String competitionId,
     required List<TbaMatch> matches,
@@ -105,6 +146,7 @@ class AutoAssign {
     int? shiftLength,
     int breakLength = 2,
     bool replaceOwn = false,
+    Map<(int, bool), int> scouted = const {},
   }) {
     // Start over: the team's own assignments in these matches are left out
     // (they are cleared before the plan is saved).
@@ -138,6 +180,7 @@ class AutoAssign {
       }
     }
 
+    final seen = {...scouted};
     final added = <PlannedAssignment>[];
     final matchesAtLevel = <(int, int), int>{};
 
@@ -153,10 +196,18 @@ class AutoAssign {
       final scouts = {for (final r in robots) r: 0};
       final supers = {for (final r in robots) r: 0};
       final busy = <String>{};
+      // Practice matches do not count in the data.
+      void see(int robot, bool superScouting) {
+        if (match.matchLevel == 'pm') return;
+        final what = (robot, superScouting);
+        seen[what] = (seen[what] ?? 0) + 1;
+      }
+
       for (final row in byMatch[key] ?? const <EventAssignment>[]) {
         final robot = row.assignment.teamNumber;
         if (row.ownTeam && row.assignedTo != null) busy.add(row.assignedTo!);
         if (!scouts.containsKey(robot)) continue;
+        if (row.ownTeam) see(robot, row.assignment.isSuper);
         if (row.assignment.isSuper) {
           supers[robot] = supers[robot]! + 1;
         } else {
@@ -166,8 +217,7 @@ class AutoAssign {
       final free = members
           .where((m) =>
               !busy.contains(m.id) &&
-              (!shifts ||
-                  onShift(offsets[m.id]!, i, shiftLength, breakLength)))
+              (!shifts || onShift(offsets[m.id]!, i, shiftLength, breakLength)))
           .toList();
 
       void give(TeamMember member, int robot, bool superScouting) {
@@ -188,15 +238,23 @@ class AutoAssign {
         ));
         final counts = superScouting ? supers : scouts;
         counts[robot] = counts[robot]! + 1;
+        see(robot, superScouting);
       }
 
-      // The robot with the fewest people (of that kind) below [goal]; ties
-      // keep the match order (red 1..3, blue 1..3).
-      int? neediest(Map<int, int> counts, int goal) {
+      // The robot with the fewest people (of that kind) below [goal]. Of
+      // equal ones the one scouted least so far, then the match order (red
+      // 1..3, blue 1..3).
+      int? neediest(bool superScouting, int goal) {
+        final counts = superScouting ? supers : scouts;
+        int before(int robot) => seen[(robot, superScouting)] ?? 0;
         int? best;
         for (final r in robots) {
           if (counts[r]! >= goal) continue;
-          if (best == null || counts[r]! < counts[best]!) best = r;
+          if (best == null ||
+              counts[r]! < counts[best]! ||
+              counts[r]! == counts[best]! && before(r) < before(best)) {
+            best = r;
+          }
         }
         return best;
       }
@@ -205,9 +263,8 @@ class AutoAssign {
       // scouting Scouters first (the others are needed for Super Scouting).
       // Then fewest matches so far, then by name.
       TeamMember? next(bool superScouting) {
-        final pool = superScouting
-            ? free.where(canSuperScout).toList()
-            : List.of(free);
+        final pool =
+            superScouting ? free.where(canSuperScout).toList() : List.of(free);
         if (pool.isEmpty) return null;
         pool.sort((a, b) {
           if (!superScouting) {
@@ -222,9 +279,8 @@ class AutoAssign {
       }
 
       void fill(bool superScouting, int goal) {
-        final counts = superScouting ? supers : scouts;
         while (true) {
-          final robot = neediest(counts, goal);
+          final robot = neediest(superScouting, goal);
           final person = robot == null ? null : next(superScouting);
           if (robot == null || person == null) return;
           give(person, robot, superScouting);

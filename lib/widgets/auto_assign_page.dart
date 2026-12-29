@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' as material show Text;
 
 import '../services/auth_service.dart';
 import '../services/auto_assign.dart';
+import '../services/data_repository.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
 import '../services/tba_service.dart';
@@ -50,15 +51,19 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
   bool _saving = false;
   String? _error;
 
+  /// Not played yet, as far as the schedule says.
+  static bool _isOpen(TbaMatch m) =>
+      m.redScore == null &&
+      (m.shownTime == null ||
+          m.shownTime!
+              .isAfter(DateTime.now().subtract(const Duration(minutes: 15))));
+
   @override
   void initState() {
     super.initState();
     final m = widget.matches;
     // From the first match not played yet, to the last qualification.
-    final soon = DateTime.now().subtract(const Duration(minutes: 15));
-    final firstOpen = m.indexWhere((x) =>
-        x.redScore == null &&
-        (x.shownTime == null || x.shownTime!.isAfter(soon)));
+    final firstOpen = m.indexWhere(_isOpen);
     _from = firstOpen < 0 ? 0 : firstOpen;
     final lastQual = m.lastIndexWhere((x) => x.matchLevel == 'qm');
     _to = lastQual < _from ? m.length - 1 : lastQual;
@@ -81,10 +86,25 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
   void _preview() {
     final existing = _existing;
     if (existing == null) return;
+    final chosen = widget.matches.sublist(_from, _to + 1);
+    String keyOf(TbaMatch m) =>
+        MatchAssignment.matchKeyOf(m.matchLevel, m.setNumber, m.matchNumber);
+    // The matches still to come that are not planned here.
+    final ahead = {
+      for (final m in widget.matches)
+        if (_isOpen(m)) keyOf(m),
+    }..removeAll(chosen.map(keyOf));
+    final data = DataRepository.instance;
     setState(() {
       _plan = AutoAssign.plan(
         competitionId: widget.event.key,
-        matches: widget.matches.sublist(_from, _to + 1),
+        matches: chosen,
+        scouted: AutoAssign.scoutedSoFar(
+          competitionId: widget.event.key,
+          scouting: data.scouting,
+          superScouting: data.superScouting,
+          ahead: existing.where((row) => ahead.contains(row.matchKey)),
+        ),
         members: widget.members.where((m) => _present.contains(m.id)).toList(),
         existing: existing,
         shiftLength: _shifts ? _shiftLength : null,
@@ -193,7 +213,7 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'In every match, everyone who is here (and not on a break) is assigned, spread evenly over the robots: first 1 match scout and 1 Super Scout on every robot, then a 2nd and 3rd match scout, then a 2nd Super Scout, then more match scouts. People already assigned by any team count. Existing assignments are kept.',
+            'In every match, everyone who is here (and not on a break) is assigned, spread evenly over the robots: first 1 match scout and 1 Super Scout on every robot, then a 2nd and 3rd match scout, then a 2nd Super Scout, then more match scouts. Robots your team scouted least come first. People already assigned by any team count. Existing assignments are kept.',
           ),
           const SizedBox(height: 6),
           Text(

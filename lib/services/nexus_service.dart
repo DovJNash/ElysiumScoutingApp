@@ -56,6 +56,39 @@ class NexusMatch {
         blueScore: null,
       );
 
+  /// Some events are on Nexus but nobody moves the queue there. Every match
+  /// then stays "Queuing soon" and its estimate moves on with the clock, also
+  /// after the event. Such times are left out, and the schedule counts
+  /// (V3.1.3).
+  static List<NexusMatch> withoutIdleQueue(
+      List<NexusMatch> matches, DateTime now) {
+    bool waits(NexusMatch m) {
+      final status = m.status.toLowerCase();
+      return status.isEmpty || status == 'queuing soon';
+    }
+
+    final planned = [
+      for (final m in matches)
+        if (m.scheduledStartTime case final at?) at,
+    ];
+    if (planned.isEmpty || !matches.every(waits)) return matches;
+    final first = planned.reduce((a, b) => a.isBefore(b) ? a : b);
+    if (now.difference(first) < const Duration(minutes: 30)) return matches;
+    return [
+      for (final m in matches)
+        NexusMatch(
+          matchLevel: m.matchLevel,
+          setNumber: m.setNumber,
+          matchNumber: m.matchNumber,
+          label: m.label,
+          status: '',
+          scheduledStartTime: m.scheduledStartTime,
+          redTeams: m.redTeams,
+          blueTeams: m.blueTeams,
+        ),
+    ];
+  }
+
   /// The robots are about to play or playing. Nexus keeps "On field" on
   /// matches that ended, so check [startTime] too.
   bool get isOnFieldOrDeck {
@@ -120,6 +153,21 @@ class NexusMatch {
   }
 }
 
+/// When a match starts or was played: the live estimate, else the schedule.
+/// A match that was played keeps its own time, and an estimate many hours away
+/// from the schedule is a queue that nobody closed (V3.1.3).
+DateTime? liveStart(NexusMatch? live, TbaMatch? match) {
+  if (match != null && match.wasPlayed) return match.shownTime;
+  final planned = match?.scheduledAt ?? live?.scheduledStartTime;
+  final estimate = live?.estimatedStartTime;
+  if (estimate == null) return planned;
+  if (planned != null &&
+      estimate.difference(planned).abs() > const Duration(hours: 3)) {
+    return planned;
+  }
+  return estimate;
+}
+
 /// Reads the live schedule of an event from Nexus through the `nexus-proxy`
 /// server function. Events that do not use Nexus (or a server without the
 /// Nexus key) give null, and the app falls back to the TBA schedule.
@@ -158,10 +206,13 @@ class NexusService {
           .timeout(const Duration(seconds: 15));
       final data = response.data;
       if (response.status == 200 && data is Map && data['matches'] is List) {
-        matches = [
-          for (final raw in data['matches'] as List)
-            if (raw is Map) NexusMatch.fromJson(Map<String, dynamic>.from(raw)),
-        ].whereType<NexusMatch>().toList();
+        matches = NexusMatch.withoutIdleQueue(
+            [
+              for (final raw in data['matches'] as List)
+                if (raw is Map)
+                  NexusMatch.fromJson(Map<String, dynamic>.from(raw)),
+            ].whereType<NexusMatch>().toList(),
+            DateTime.now());
       }
     } catch (_) {
       matches = null;

@@ -160,7 +160,8 @@ class MatchReminderService extends ChangeNotifier {
           tba = m;
         }
       }
-      final startsAt = nexus?.startTime ?? tba?.scheduledAt;
+      if (tba?.wasPlayed ?? false) continue;
+      final startsAt = liveStart(nexus, tba);
       if (startsAt == null || !now.isBefore(startsAt.add(after))) continue;
       // Ask 2 minutes before the start, or as soon as the robots are on
       // deck (Nexus keeps "On field" on old matches, hence the time check).
