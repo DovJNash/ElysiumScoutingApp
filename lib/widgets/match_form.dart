@@ -446,7 +446,8 @@ class _MatchFormState extends State<MatchForm> {
     messenger.showSnackBar(SnackBar(
       content: Text(
         synced
-            ? 'Match ${match.number} • Team $team submitted & synced!'
+            ? '${fullMatchTitle(match.level, match.set, match.number)}'
+                ' • Team $team submitted & synced!'
             : 'Saved on this device. It will upload automatically when internet returns.',
       ),
     ));
@@ -529,9 +530,8 @@ class _MatchFormState extends State<MatchForm> {
     final now = DateTime.now();
     return MatchClockBar(
       left: _timer.started ? _timer.shown(now, wholeMatch: _isFtc) : null,
-      period: _t(_timer.inPause(now)
-          ? 'Teleop next'
-          : _timer.periodAt(now).title),
+      period:
+          _t(_timer.inPause(now) ? 'Teleop next' : _timer.periodAt(now).title),
       countdown: widget.countdown,
       onStart: _startClock,
       onStop: _stopClock,

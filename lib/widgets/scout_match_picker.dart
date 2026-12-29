@@ -478,16 +478,24 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> with WhileShown {
     );
   }
 
-  /// The first match after the last one this account scouted (null before
-  /// the first form, or after the last match).
+  /// The first match after the last one this account scouted that was not
+  /// played yet (null before the first form, or when there is none left).
   TbaMatch? _upNext() {
     var last = -1;
     for (var i = 0; i < _matches.length; i++) {
       if (_doneIn(_matches[i]).isNotEmpty) last = i;
     }
-    if (last < 0 || last + 1 >= _matches.length) return null;
-    return _matches[last + 1];
+    if (last < 0) return null;
+    return _matches.skip(last + 1).where((m) => !_isOver(m)).firstOrNull;
   }
+
+  /// Without a result an event can be far behind its schedule, so only a
+  /// match of hours ago is surely over.
+  static bool _isOver(TbaMatch m) =>
+      m.wasPlayed ||
+      (m.scheduledAt
+              ?.isBefore(DateTime.now().subtract(const Duration(hours: 3))) ??
+          false);
 
   Widget _upNextCard(TbaMatch match) => ElysiumCard(
         borderColor: Elysium.primaryNow,

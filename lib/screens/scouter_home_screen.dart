@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/filled_form.dart';
 import '../models/form_file.dart';
+import '../models/match_title.dart';
 import '../models/scouting_entry.dart';
 import '../models/user_model.dart';
 import '../models/scouting_form_config.dart';
@@ -1216,7 +1217,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       SnackBar(
         content: Text(
           synced
-              ? 'Match $matchNum • Team ${team.number} submitted & synced!'
+              ? '${fullMatchTitle(entry.matchLevel, entry.matchSet, entry.matchNum)}'
+                  ' • Team ${entry.teamNum} submitted & synced!'
               : 'Saved on this device. It will upload automatically when internet returns.',
         ),
       ),
@@ -1698,7 +1700,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       team: team,
       event: widget.preview != null ? '' : _competition?.id ?? '',
       matchLine: match != null && match > 0
-          ? '${LocaleService.instance.text('Match')} $match'
+          ? LocaleService.instance
+              .text(fullMatchTitle(_matchLevel, _matchSet, match))
           : null,
       titles: titles,
       step: _step,
@@ -2307,9 +2310,9 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           children: [
             Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'Select all that apply.',
-              style: TextStyle(fontSize: 12, color: Elysium.muted),
+              style: TextStyle(fontSize: 12, color: Elysium.mutedOf(context)),
             ),
             const SizedBox(height: 10),
             _chips(

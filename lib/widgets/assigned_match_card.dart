@@ -553,7 +553,9 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
                             '${LocaleService.instance.text('done')} · '
                             '${LocaleService.instance.text('Tap a match to scout the outlined robot.')}',
                     style: TextStyle(
-                      color: todo.isEmpty ? Elysium.success : Elysium.muted,
+                      color: todo.isEmpty
+                          ? Elysium.success
+                          : Elysium.mutedOf(context),
                       fontWeight:
                           todo.isEmpty ? FontWeight.w700 : FontWeight.w600,
                     ),

@@ -133,7 +133,8 @@ class _PitDataViewState extends State<PitDataView> {
                 child: Text(
                   '$scouted of ${all.length} teams scouted • '
                   '${totalForms == 1 ? '1 form' : '$totalForms forms'}',
-                  style: const TextStyle(fontSize: 12, color: Elysium.muted),
+                  style:
+                      TextStyle(fontSize: 12, color: Elysium.mutedOf(context)),
                 ),
               ),
               if (_offline)
@@ -166,11 +167,11 @@ class _PitDataViewState extends State<PitDataView> {
               ),
               const SizedBox(height: 8),
               if (shown.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(24),
                   child: Center(
                     child: Text('No team found.',
-                        style: TextStyle(color: Elysium.muted)),
+                        style: TextStyle(color: Elysium.mutedOf(context))),
                   ),
                 ),
               ...shown.map((team) => _teamCard(
@@ -221,8 +222,8 @@ class _PitDataViewState extends State<PitDataView> {
                     color: Elysium.success),
               ),
             )
-          : const Text('No pit forms yet',
-              style: TextStyle(fontSize: 12, color: Elysium.muted)),
+          : Text('No pit forms yet',
+              style: TextStyle(fontSize: 12, color: Elysium.mutedOf(context))),
     );
     return ElysiumCard(
       margin: const EdgeInsets.only(bottom: 10),
@@ -294,8 +295,8 @@ class _PitDataViewState extends State<PitDataView> {
         children: [
           Row(
             children: [
-              const Icon(Icons.person_outline_rounded,
-                  size: 16, color: Elysium.muted),
+              Icon(Icons.person_outline_rounded,
+                  size: 16, color: Elysium.mutedOf(context)),
               const SizedBox(width: 6),
               Expanded(
                 child: Column(

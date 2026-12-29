@@ -436,7 +436,7 @@ class LocaleService extends ChangeNotifier {
     'Account details': 'פרטי חשבון',
     'Current password': 'סיסמה נוכחית',
     'New password (leave blank to keep current)':
-        'סיסמה חדשה (השאר ריק כדי לשמור על הקיימת)',
+        'סיסמה חדשה (אפשר להשאיר ריק)',
     'Save changes': 'שמירת שינויים',
     'Profile updated': 'הפרופיל עודכן',
     'Dark mode': 'מצב כהה',
@@ -679,7 +679,7 @@ class LocaleService extends ChangeNotifier {
         'יש לבחור משתמש סקאוטר או אסטרטגיה מהצוות שלך.',
     'Choose someone from your team': 'צריך לבחור מישהו מהקבוצה.',
     'Super Scouting is assigned to a Strategy member or a Leader, for one robot':
-        'סופר סקאוטינג משובץ ל-Strategy או ל-Leader, על רובוט אחד.',
+        'סופר סקאוטינג משובץ לאנשי אסטרטגיה או למנהלים, על רובוט אחד.',
     '1. Pre-Match': '1. לפני המשחק',
     '2. Autonomous': '2. אוטונומי',
     '3. Teleop + Endgame': '3. טלאופ + אנדגיים',
@@ -1025,7 +1025,7 @@ class LocaleService extends ChangeNotifier {
     'Low form accuracy': 'דיוק טפסים נמוך',
     'Moderate form accuracy': 'דיוק טפסים בינוני',
     'Tap to inspect. Lead privilege: delete any form.':
-        'לחצו לצפייה. הרשאת מוביל: מחיקת טופס',
+        'לחצו לצפייה. הרשאת מנהל: מחיקת טופס',
     'This deletes the competition, its qualification matches and every match assignment for it. Submitted forms are kept on the server: creating a competition with the same ID shows them again.':
         'פעולה זו מוחקת את התחרות, את משחקי הקוואל שלה ואת כל השיבוצים למשחקים בה. טפסים שנשלחו נשמרים בשרת: יצירת תחרות עם אותו מזהה תציג אותם שוב.',
     'Team access codes updated': 'קודי הגישה של הקבוצה עודכנו',
@@ -1143,7 +1143,7 @@ class LocaleService extends ChangeNotifier {
     'Shifts': 'משמרות',
     'Break': 'הפסקה',
     'Super Scouting goes to Strategy members and Leaders. They can also be match scouts.':
-        'סופר סקאוטינג משובץ לחברי Strategy ול-Leaders. הם יכולים גם לעשות סקאוטינג רגיל.',
+        'סופר סקאוטינג משובץ לאנשי אסטרטגיה ולמנהלים. הם יכולים גם לעשות סקאוטינג רגיל.',
     'Clear future assignments': 'ניקוי שיבוצים עתידיים',
     'Everyone': 'כולם',
     'Only matches that have not started yet. This cannot be undone.':
@@ -1937,6 +1937,7 @@ class LocaleService extends ChangeNotifier {
     'My matches': 'המשחקים שלי',
     'Not sent yet': 'עוד לא נשלחו',
     'Our next match': 'המשחק הבא שלנו',
+    'All the matches here were played.': 'כל המשחקים כאן כבר שוחקו.',
     'We played all our matches here.': 'סיימנו את כל המשחקים שלנו בתחרות.',
     'Whole list': 'כל הרשימה',
     'Missing forms': 'טפסים חסרים',
@@ -2116,8 +2117,8 @@ class LocaleService extends ChangeNotifier {
       r'Strategy or Leaders\)\. Here: (\d+) people, (\d+) of them Strategy or Leaders\.$',
     ).firstMatch(value);
     if (presentPeople != null) {
-      return 'אין מספיק אנשים ל-1 + 1 על כל 6 הרובוטים (12 אנשים, 6 מהם Strategy או Leaders). '
-          'כאן: ${presentPeople.group(1)} אנשים, ${presentPeople.group(2)} מהם Strategy או Leaders.';
+      return 'אין מספיק אנשים ל-1 + 1 על כל 6 הרובוטים (12 אנשים, 6 מהם אנשי אסטרטגיה או מנהלים). '
+          'כאן: ${presentPeople.group(1)} אנשים, ${presentPeople.group(2)} מהם אנשי אסטרטגיה או מנהלים.';
     }
     final presentFtc = RegExp(
       r'^Not enough people for 1 \+ 1 on all 4 robots \(8 people, 4 of them '
@@ -2125,8 +2126,8 @@ class LocaleService extends ChangeNotifier {
       r'Strategy or Leaders\.$',
     ).firstMatch(value);
     if (presentFtc != null) {
-      return 'אין מספיק אנשים ל-1 + 1 על כל 4 הרובוטים (8 אנשים, 4 מהם Strategy או Leaders). '
-          'כאן: ${presentFtc.group(1)} אנשים, ${presentFtc.group(2)} מהם Strategy או Leaders.';
+      return 'אין מספיק אנשים ל-1 + 1 על כל 4 הרובוטים (8 אנשים, 4 מהם אנשי אסטרטגיה או מנהלים). '
+          'כאן: ${presentFtc.group(1)} אנשים, ${presentFtc.group(2)} מהם אנשי אסטרטגיה או מנהלים.';
     }
     final shortScouts = RegExp(
       r'^Not enough people: (\d+) match scout spots stay empty\.$',
@@ -2138,7 +2139,7 @@ class LocaleService extends ChangeNotifier {
       r'^Not enough Strategy members: (\d+) Super Scout spots stay empty\.$',
     ).firstMatch(value);
     if (shortSupers != null) {
-      return 'אין מספיק חברי Strategy: ${shortSupers.group(1)} מקומות בסופר סקאוטינג נשארים ריקים.';
+      return 'אין מספיק אנשי אסטרטגיה: ${shortSupers.group(1)} מקומות בסופר סקאוטינג נשארים ריקים.';
     }
     final outside = RegExp(
       r'^Team (\d+) is not an Israel District team\. '
@@ -2336,6 +2337,13 @@ class LocaleService extends ChangeNotifier {
     // Form titles.
     final allForms = m(r'^All Submitted Forms \((\d+)\)$');
     if (allForms != null) return 'כל הטפסים שנשלחו (${allForms.group(1)})';
+    // "Practice 2 • Team 1937": the match by its phase and number (V3.1.4).
+    final named = m(r'^((?:Practice|Qualification) \d+|[A-Z]+ \d+-\d+)'
+        r' • Team (\d+)( submitted & synced!)?$');
+    if (named != null) {
+      return '${text(named.group(1)!)} • קבוצה ${named.group(2)}'
+          '${named.group(3) == null ? '' : ' נשלח וסונכרן!'}';
+    }
     final matchTeam = m(r'^Match (\d+) • Team (\d+)$');
     if (matchTeam != null) {
       return 'משחק ${matchTeam.group(1)} • קבוצה ${matchTeam.group(2)}';

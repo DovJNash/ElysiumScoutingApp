@@ -99,7 +99,7 @@ class StartPositionPicker extends StatelessWidget {
                                     style: TextStyle(
                                       color: dark
                                           ? Elysium.darkMutedNow
-                                          : Elysium.muted,
+                                          : Elysium.mutedOf(context),
                                     ),
                                   ),
                                 ),
@@ -146,7 +146,7 @@ class StartPositionPicker extends StatelessWidget {
           Text(
             'Tap the area where the robot started the match.',
             style: TextStyle(
-              color: dark ? Elysium.darkMutedNow : Elysium.muted,
+              color: dark ? Elysium.darkMutedNow : Elysium.mutedOf(context),
               fontSize: 12,
             ),
           ),

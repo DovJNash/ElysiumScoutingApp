@@ -253,6 +253,8 @@ void main() {
     expect(sizeOf('Steampunk'), 11);
     // Never too small to read.
     await show(30);
-    expect(sizeOf('Steampunk'), 8.5);
+    expect(sizeOf('Steampunk'), 7.5);
+    // It ends in "…" then, in one line (V3.1.4).
+    expect(tester.getSize(find.text('Steampunk')).height, lessThan(12));
   });
 }

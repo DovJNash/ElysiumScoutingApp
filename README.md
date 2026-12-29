@@ -26,6 +26,16 @@ Every account needs its team's code for that role (see
 [Team access codes](#team-access-codes)). A new account needs either a password or a
 Google account (V3; website and Android).
 
+## New in V3.1.4
+
+- Pages, menus and forms end above the phone's own buttons, also the Send button.
+- "Assign matches" on Home opens the assignments.
+- An event that is over has no "up next" and nothing to assign.
+- Matches have the same name everywhere, for example "Practice 2" and "Qualification 2".
+- While writing a note in a form, the text gets the room of the buttons.
+- Long team names are not cut in the middle, and gray texts are easier to read in dark mode.
+- The sync warning shows only when a second try fails too.
+
 ## New in V3.1.3
 
 - Auto-assign: of robots that need people equally, the one the team scouted least so far comes

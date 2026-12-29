@@ -53,14 +53,15 @@ class _Match13DataViewState extends State<Match13DataView> {
         padding: const EdgeInsets.all(24),
         children: [
           const SizedBox(height: 40),
-          const Icon(Icons.insights_rounded, size: 48, color: Elysium.muted),
+          Icon(Icons.insights_rounded,
+              size: 48, color: Elysium.mutedOf(context)),
           const SizedBox(height: 12),
           Text(
             _supported
                 ? 'match13 has no data for this competition yet.'
                 : 'match13 data is only available for Israeli events from The Blue Alliance.',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Elysium.muted),
+            style: TextStyle(color: Elysium.mutedOf(context)),
           ),
           if (_supported) ...[
             const SizedBox(height: 16),
@@ -121,9 +122,9 @@ class _Match13DataViewState extends State<Match13DataView> {
               ),
             ],
           ),
-          const Text(
+          Text(
             'Source: match13 · xP = points the team is expected to add to its alliance',
-            style: TextStyle(color: Elysium.muted, fontSize: 12),
+            style: TextStyle(color: Elysium.mutedOf(context), fontSize: 12),
           ),
           const SizedBox(height: 10),
           ElysiumCard(
@@ -172,9 +173,9 @@ class _Match13DataViewState extends State<Match13DataView> {
           ),
           if (hasSim) ...[
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Expected rank: the average final rank in the match13 simulation of the rest of the event.',
-              style: TextStyle(color: Elysium.muted, fontSize: 12),
+              style: TextStyle(color: Elysium.mutedOf(context), fontSize: 12),
             ),
           ],
         ],

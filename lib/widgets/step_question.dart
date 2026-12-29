@@ -166,7 +166,7 @@ class StepQuestion extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               line,
-              style: const TextStyle(fontSize: 12, color: Elysium.muted),
+              style: TextStyle(fontSize: 12, color: Elysium.mutedOf(context)),
             ),
           ],
           const SizedBox(height: 10),

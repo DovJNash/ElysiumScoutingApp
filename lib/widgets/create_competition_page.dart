@@ -249,8 +249,9 @@ class _EditCompetitionPageState extends State<EditCompetitionPage> {
               Expanded(
                 child: Text(
                   '${_selected.length} of ${_teams.length} teams selected',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w600, color: Elysium.muted),
+                  style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Elysium.mutedOf(context)),
                 ),
               ),
               TextButton(
@@ -270,9 +271,9 @@ class _EditCompetitionPageState extends State<EditCompetitionPage> {
         ),
         Expanded(
           child: shown.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text('No team found.',
-                      style: TextStyle(color: Elysium.muted)),
+                      style: TextStyle(color: Elysium.mutedOf(context))),
                 )
               : ListView.builder(
                   itemCount: shown.length,

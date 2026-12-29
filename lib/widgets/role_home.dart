@@ -319,6 +319,15 @@ class _RoleHomeState extends State<RoleHome> with WhileShown {
     final next = matches.upcomingOf(team).firstOrNull;
     final plans = user?.plansMatches ?? false;
     if (next == null && (!plans || !matches.loaded)) return const [];
+    final played = matches.matches.any((m) => m.allTeams.contains(team));
+    // The event is over and we were not in it: nothing to wait for.
+    if (next == null &&
+        !played &&
+        matches.matches.isNotEmpty &&
+        matches.matches.every(
+            (m) => matches.isOver(m.matchLevel, m.setNumber, m.matchNumber))) {
+      return const [];
+    }
     return [
       _Part(
         'Our next match',
@@ -326,7 +335,7 @@ class _RoleHomeState extends State<RoleHome> with WhileShown {
           if (next != null)
             _OurMatchRow(next)
           else
-            _Note(matches.matches.any((match) => match.allTeams.contains(team))
+            _Note(played
                 ? 'We played all our matches here.'
                 : 'Our matches are not in the schedule yet'),
         ],

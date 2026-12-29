@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/match_title.dart';
 import '../models/pit_scouting_entry.dart';
 import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
@@ -46,7 +47,9 @@ Future<void> openSubmittedForm(
   if (match != null) {
     return showEntryDetails(
       context,
-      title: 'Match ${match.matchNum} • Team ${match.teamNum}',
+      title:
+          '${fullMatchTitle(match.matchLevel, match.matchSet, match.matchNum)}'
+          ' • Team ${match.teamNum}',
       filledBy: match.scouterName,
       createdAt: match.createdAt,
       rows: match.detailRows(),

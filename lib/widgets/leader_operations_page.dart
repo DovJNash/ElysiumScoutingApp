@@ -19,7 +19,10 @@ import 'clear_assignments_page.dart';
 import '../services/current_event.dart';
 
 class LeaderOperationsPage extends StatefulWidget {
-  const LeaderOperationsPage({super.key});
+  /// The tab that opens first: 0 the access codes, 1 the assignments, 2 the
+  /// forms.
+  final int initialTab;
+  const LeaderOperationsPage({super.key, this.initialTab = 0});
 
   @override
   State<LeaderOperationsPage> createState() => _LeaderOperationsPageState();
@@ -337,6 +340,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
   @override
   Widget build(BuildContext context) => DefaultTabController(
         length: 3,
+        initialIndex: widget.initialTab,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Leader tools'),

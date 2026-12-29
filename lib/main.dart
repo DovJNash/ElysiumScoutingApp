@@ -30,6 +30,7 @@ import 'services/pit_scouting_service.dart';
 import 'services/program_theme.dart';
 import 'theme/elysium_theme.dart';
 
+import 'widgets/above_system_bar.dart';
 import 'widgets/localized_text.dart';
 import 'widgets/pit_alert_overlay.dart';
 import 'widgets/quick_sign_in_offer.dart';
@@ -137,10 +138,12 @@ class FrcScoutingApp extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-              child: PitAlertOverlay(
-                navigatorKey: _navigatorKey,
-                messengerKey: _messengerKey,
-                child: child ?? const SizedBox.shrink(),
+              child: AboveSystemBar(
+                child: PitAlertOverlay(
+                  navigatorKey: _navigatorKey,
+                  messengerKey: _messengerKey,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           ),

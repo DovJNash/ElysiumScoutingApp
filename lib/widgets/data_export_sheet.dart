@@ -191,12 +191,12 @@ class _ExportSheetState extends State<_ExportSheet> {
               }),
             ),
             if (_rows.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
                   'No forms of this type for this competition yet.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Elysium.muted),
+                  style: TextStyle(color: Elysium.mutedOf(context)),
                 ),
               )
             else ...[

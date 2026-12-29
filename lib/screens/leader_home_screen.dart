@@ -57,7 +57,10 @@ class LeaderHomeScreen extends StatelessWidget {
                     (c) => SubmittedFormsPage(competition: c)
                   ),
                   ('Scout Ratings', (_) => const ScoutRatingsPage()),
-                  ('Assign matches', (_) => const LeaderOperationsPage()),
+                  (
+                    'Assign matches',
+                    (_) => const LeaderOperationsPage(initialTab: 1)
+                  ),
                   ('Scouting forms', (_) => const FormEditorPage()),
                 ],
               ),
@@ -628,7 +631,7 @@ class _FormsTabState extends State<_FormsTab> {
         )
         .toList();
     if (peers.length < 2) {
-      return (color: Elysium.muted, label: 'Not enough peer forms');
+      return (color: Elysium.mutedOf(context), label: 'Not enough peer forms');
     }
 
     ({Color color, String label}) verdict(double error) => error <= 0.35
@@ -644,7 +647,7 @@ class _FormsTabState extends State<_FormsTab> {
         FormLibrary.instance.dataForm(competition.id, own: false),
       );
       return off == null
-          ? (color: Elysium.muted, label: 'Not enough peer forms')
+          ? (color: Elysium.mutedOf(context), label: 'Not enough peer forms')
           : verdict(off);
     }
 
@@ -738,7 +741,7 @@ class _FormsTabState extends State<_FormsTab> {
                         all.isEmpty
                             ? 'No forms for this event.'
                             : 'No forms match these filters.',
-                        style: TextStyle(color: Elysium.muted),
+                        style: TextStyle(color: Elysium.mutedOf(context)),
                       ),
                     )
                   : ListView.builder(

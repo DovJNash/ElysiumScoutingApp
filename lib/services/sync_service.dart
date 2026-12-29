@@ -240,6 +240,34 @@ class SyncService extends ChangeNotifier {
     return t.replaceFirst('Exception: ', '');
   }
 
+  bool _noConnection = false;
+  Timer? _retry;
+
+  /// Decides if the bar shows a problem. The first time the server cannot be
+  /// reached (the phone just woke up, or changed networks) it says nothing
+  /// and tries again after a few seconds; it warns when that fails too
+  /// (V3.1.4).
+  void _finish(Object? error) {
+    final before = _noConnection;
+    _noConnection = error != null && NetworkGate.isNetworkError(error);
+    _retry?.cancel();
+    if (_noConnection && !before) {
+      _lastError = null;
+      _retry = Timer(const Duration(seconds: 5), () {
+        if (_isOnline) unawaited(NetworkGate.tryNow(syncAll));
+      });
+      return;
+    }
+    _lastError = switch (error) {
+      null => null,
+      final String text => text,
+      _ => _describe(error),
+    };
+  }
+
+  @visibleForTesting
+  void debugFinish(Object? error) => _finish(error);
+
   /// Uploads pending deletions + unsynced forms, then pulls fresh server data.
   /// Calling it while a sync is already running waits for that run (and makes
   /// sure it goes round once more), so callers always see the final state.
@@ -259,7 +287,7 @@ class SyncService extends ChangeNotifier {
         await _syncOnce();
       } while (_runAgain);
     } catch (e) {
-      _lastError = _describe(e);
+      _finish(e);
     } finally {
       _isSyncing = false;
       _running = null;
@@ -271,7 +299,8 @@ class SyncService extends ChangeNotifier {
   }
 
   Future<void> _syncOnce() async {
-    String? error;
+    /// The first thing that went wrong: an exception, or a text.
+    Object? error;
 
     // Every database call is checked against the signed-in account. Forms
     // and deletions of another account on this device wait until it signs
@@ -308,7 +337,7 @@ class SyncService extends ChangeNotifier {
         if (_isPermanentError(e)) {
           await _localDb.removePendingDeletion(recordId);
         }
-        error ??= _describe(e);
+        error ??= e;
       }
     }
 
@@ -319,7 +348,7 @@ class SyncService extends ChangeNotifier {
         await _submit('submit_scouting', item.toSupabaseMap(), account);
         await _localDb.markScoutingSynced(item.id);
       } catch (e) {
-        error ??= _describe(e);
+        error ??= e;
       }
     }
     for (final item in await _localDb.getUnsyncedSuperScouting()) {
@@ -328,13 +357,13 @@ class SyncService extends ChangeNotifier {
         await _submit('submit_super_scouting', item.toSupabaseMap(), account);
         await _localDb.markSuperScoutingSynced(item.id);
       } catch (e) {
-        error ??= _describe(e);
+        error ??= e;
       }
     }
 
     // 2b. Pit scouting forms that are still waiting for upload.
     final pitError = await PitScoutingService.instance.syncPending();
-    if (pitError != null) error ??= _describe(pitError);
+    error ??= pitError;
 
     // The pictures of robots taken without internet (V3).
     await RobotPhotoService.instance.sendWaiting();
@@ -348,9 +377,9 @@ class SyncService extends ChangeNotifier {
 
     // 3. Refresh the local cache from the server.
     final pullError = await _repo.pullRemote();
-    if (pullError != null) error ??= _describe(pullError);
+    error ??= pullError;
 
-    _lastError = error;
+    _finish(error);
   }
 
   /// Saves one of the signed-in account's forms through the database

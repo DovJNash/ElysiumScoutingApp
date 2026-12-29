@@ -32,23 +32,31 @@ class TeamNameText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, box) => Text(
-          name,
-          maxLines: maxLines,
-          overflow: TextOverflow.ellipsis,
-          textAlign: textAlign,
-          style: TextStyle(
-            fontSize: _size(context, box.maxWidth),
-            height: 1.2,
-            color: color ?? Elysium.mutedOf(context),
-          ),
-        ),
+        builder: (context, box) {
+          final (:size, :fits) = _size(context, box.maxWidth);
+          return Text(
+            name,
+            // A word that is too long even then ends in "…", and does not go
+            // on in the next line (V3.1.4).
+            maxLines: fits ? maxLines : 1,
+            softWrap: fits,
+            overflow: TextOverflow.ellipsis,
+            textAlign: textAlign,
+            style: TextStyle(
+              fontSize: size,
+              // It would not get smaller with the letters.
+              letterSpacing: 0,
+              height: 1.2,
+              color: color ?? Elysium.mutedOf(context),
+            ),
+          );
+        },
       );
 
   /// A bit smaller when a word would be cut in the middle ("Steampu-nk").
-  double _size(BuildContext context, double room) {
-    const normal = 11.0, smallest = 8.5;
-    if (!room.isFinite) return normal;
+  ({double size, bool fits}) _size(BuildContext context, double room) {
+    const normal = 11.0, smallest = 7.5;
+    if (!room.isFinite) return (size: normal, fits: true);
     final painter = TextPainter(
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
@@ -60,16 +68,16 @@ class TeamNameText extends StatelessWidget {
           text: word,
           style: DefaultTextStyle.of(context)
               .style
-              .merge(const TextStyle(fontSize: normal)),
+              .merge(const TextStyle(fontSize: normal, letterSpacing: 0)),
         )
         ..layout();
       widest = max(widest, painter.width);
     }
     painter.dispose();
     // Half a pixel less, for rounding.
-    return widest <= room
-        ? normal
-        : (normal * (room - 0.5) / widest).clamp(smallest, normal);
+    if (widest <= room) return (size: normal, fits: true);
+    final size = normal * (room - 0.5) / widest;
+    return (size: max(size, smallest), fits: size >= smallest);
   }
 }
 
@@ -127,7 +135,7 @@ class AllianceText extends StatelessWidget {
           ),
         );
     final vsStyle = TextStyle(
-      color: Elysium.muted.fade(0.8),
+      color: Elysium.mutedOf(context).fade(0.8),
       fontWeight: FontWeight.w600,
       fontSize: 12,
     );

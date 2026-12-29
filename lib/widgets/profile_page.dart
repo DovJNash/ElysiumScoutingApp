@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 
+import '../models/match_title.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
 import '../services/locale_service.dart';
@@ -10,6 +11,7 @@ import 'home_button.dart';
 import 'app_version_card.dart';
 import 'filled_by.dart';
 import 'localized_text.dart';
+import 'my_submissions_sheet.dart';
 import 'notification_settings.dart';
 import 'form_viewer.dart';
 
@@ -267,9 +269,9 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
               ),
               if (!_biometricSupported && !AuthService.googleSignInAvailable)
-                const Text(
+                Text(
                   'Nothing to set up on this device.',
-                  style: TextStyle(color: Elysium.muted),
+                  style: TextStyle(color: Elysium.mutedOf(context)),
                 ),
               const NotificationSettings(),
               const SizedBox(height: 18),
@@ -332,8 +334,10 @@ class _ProfilePageState extends State<ProfilePage> {
       .where((entry) => entry.scouterId == userId)
       .map(
         (entry) => _formTile(
-          'Match • ${entry.competition} • ${entry.teamNum} • ${entry.matchNum}',
+          '${fullMatchTitle(entry.matchLevel, entry.matchSet, entry.matchNum)}'
+          ' • Team ${entry.teamNum}',
           entry.scouterName,
+          entry.competition,
           entry.createdAt,
           () => openSubmittedForm(context, match: entry),
         ),
@@ -345,8 +349,9 @@ class _ProfilePageState extends State<ProfilePage> {
           .where((entry) => entry.scouterId == userId)
           .map(
             (entry) => _formTile(
-              'Super scouting • ${entry.competition} • ${entry.teamNum}',
+              'Super Scouting • Team ${entry.teamNum}',
               entry.scouterName,
+              entry.competition,
               entry.createdAt,
               () => openSubmittedForm(context, superEntry: entry),
             ),
@@ -357,17 +362,17 @@ class _ProfilePageState extends State<ProfilePage> {
       .where((entry) => entry.scouterId == userId)
       .map(
         (entry) => _formTile(
-          'Pit scouting • ${entry.competition} • ${entry.teamNum}',
+          'Pit Scouting • Team ${entry.teamNum}',
           entry.scouterName,
+          entry.competition,
           entry.createdAt,
           () => openSubmittedForm(context, pit: entry),
         ),
       )
       .toList();
 
-  Widget _formTile(
-      String title, String name, String createdAt, VoidCallback onTap) {
-    final date = DateTime.tryParse(createdAt);
+  Widget _formTile(String title, String name, String event, String createdAt,
+      VoidCallback onTap) {
     return ElysiumCard(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
@@ -376,7 +381,10 @@ class _ProfilePageState extends State<ProfilePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             FilledByLine(name),
-            Text(date == null ? createdAt : date.toLocal().toString()),
+            Text([
+              MySubmissionsList.eventName(event),
+              MySubmissionsList.when(createdAt),
+            ].where((s) => s.isNotEmpty).join(' · ')),
           ],
         ),
         trailing: const Icon(Icons.chevron_right_rounded),

@@ -63,7 +63,15 @@ class StepFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Again when the keyboard opens or closes: the room changes.
+    return LayoutBuilder(builder: (context, _) => _frame(context));
+  }
+
+  Widget _frame(BuildContext context) {
     final theme = Theme.of(context);
+    // While writing, the steps and the buttons make room for the text
+    // (V3.1.4). They are back when the keyboard closes.
+    final writing = View.of(context).viewInsets.bottom > 0;
     return Column(
       children: [
         Container(
@@ -94,8 +102,8 @@ class StepFrame extends StatelessWidget {
                         if (matchLine case final line?)
                           m.Text(
                             line,
-                            style: const TextStyle(
-                              color: Elysium.muted,
+                            style: TextStyle(
+                              color: Elysium.mutedOf(context),
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                             ),
@@ -115,46 +123,49 @@ class StepFrame extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              // The steps: tap one you already reached to jump back to it.
-              Row(
-                children: [
-                  for (var i = 0; i < titles.length; i++)
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap:
-                            i <= maxStep && i != step ? () => onJump(i) : null,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 2,
-                            vertical: 6,
-                          ),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            height: 6,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(6),
-                              color: i == step
-                                  ? theme.colorScheme.primary
-                                  : i <= maxStep
-                                      ? theme.colorScheme.primary.fade(0.4)
-                                      : theme.dividerColor,
+              if (!writing) ...[
+                const SizedBox(height: 10),
+                // The steps: tap one you already reached to jump back to it.
+                Row(
+                  children: [
+                    for (var i = 0; i < titles.length; i++)
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: i <= maxStep && i != step
+                              ? () => onJump(i)
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 2,
+                              vertical: 6,
+                            ),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              height: 6,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(6),
+                                color: i == step
+                                    ? theme.colorScheme.primary
+                                    : i <= maxStep
+                                        ? theme.colorScheme.primary.fade(0.4)
+                                        : theme.dividerColor,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                titles[step],
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
+                  ],
                 ),
-              ),
+                const SizedBox(height: 4),
+                Text(
+                  titles[step],
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
               if (clock case final clock?) ...[
                 const SizedBox(height: 8),
                 clock,
@@ -170,70 +181,72 @@ class StepFrame extends StatelessWidget {
             child: body,
           ),
         ),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(top: BorderSide(color: theme.dividerColor)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (extra case final extra?) ...[
-                  extra,
-                  const SizedBox(height: 10),
-                ],
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 50,
-                        child: OutlinedButton.icon(
-                          onPressed: onBack,
-                          icon: Icon(
-                            step > 0
-                                ? Icons.arrow_back_rounded
-                                : Icons.swap_horiz_rounded,
-                          ),
-                          // One line on narrow phones (shrinks instead of wrapping).
-                          label: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(backLabel, maxLines: 1),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            textStyle: const TextStyle(
-                              fontFamily: Elysium.font,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
+        if (!writing)
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              border: Border(top: BorderSide(color: theme.dividerColor)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (extra case final extra?) ...[
+                    extra,
+                    const SizedBox(height: 10),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 50,
+                          child: OutlinedButton.icon(
+                            onPressed: onBack,
+                            icon: Icon(
+                              step > 0
+                                  ? Icons.arrow_back_rounded
+                                  : Icons.swap_horiz_rounded,
+                            ),
+                            // One line on narrow phones (shrinks instead of wrapping).
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(backLabel, maxLines: 1),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              textStyle: const TextStyle(
+                                fontFamily: Elysium.font,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: SizedBox(
-                        height: 50,
-                        child: ElevatedButton.icon(
-                          onPressed: onNext,
-                          icon: Icon(nextIcon),
-                          label: Text(
-                            nextLabel,
-                            style: const TextStyle(fontSize: 16),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: SizedBox(
+                          height: 50,
+                          child: ElevatedButton.icon(
+                            onPressed: onNext,
+                            icon: Icon(nextIcon),
+                            label: Text(
+                              nextLabel,
+                              style: const TextStyle(fontSize: 16),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
       ],
     );
   }

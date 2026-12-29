@@ -139,7 +139,7 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
                       _loadingCompetitions
                           ? 'Loading...'
                           : 'No competitions found for this season.',
-                      style: const TextStyle(color: Elysium.muted),
+                      style: TextStyle(color: Elysium.mutedOf(context)),
                     )
                   : DropdownButton<CompetitionInfo>(
                       value: _selected,
@@ -183,9 +183,9 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             child: Center(
               child: _loadingCompetitions
                   ? const CircularProgressIndicator()
-                  : const Text(
+                  : Text(
                       'Choose another season to see its data.',
-                      style: TextStyle(color: Elysium.muted),
+                      style: TextStyle(color: Elysium.mutedOf(context)),
                     ),
             ),
           ),

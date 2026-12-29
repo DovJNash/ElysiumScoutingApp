@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 
+import '../models/match_title.dart';
 import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
 import '../services/auth_service.dart';
@@ -53,7 +54,7 @@ class MySubmissionsList extends StatelessWidget {
     this.controller,
   });
 
-  static String _when(String iso) {
+  static String when(String iso) {
     final time = DateTime.tryParse(iso)?.toLocal();
     if (time == null) return '';
     String two(int n) => n.toString().padLeft(2, '0');
@@ -61,7 +62,7 @@ class MySubmissionsList extends StatelessWidget {
         '${two(time.hour)}:${two(time.minute)}';
   }
 
-  static String _eventName(String id) {
+  static String eventName(String id) {
     for (final c in CurrentEvent.instance.competitions) {
       if (c.id == id) return c.name;
     }
@@ -154,8 +155,8 @@ class MySubmissionsList extends StatelessWidget {
             FilledByLine(item.scouterName),
             Text(
               [
-                _eventName(item.competition),
-                _when(item.createdAt),
+                eventName(item.competition),
+                when(item.createdAt),
                 if (!item.synced)
                   LocaleService.instance.text('Waiting to upload'),
               ].where((s) => s.isNotEmpty).join(' · '),
@@ -199,7 +200,8 @@ class _Item {
   String get title {
     final s = scouting;
     if (s != null) {
-      return '${LocaleService.instance.text('Match')} ${s.matchNum} · '
+      final match = fullMatchTitle(s.matchLevel, s.matchSet, s.matchNum);
+      return '${LocaleService.instance.text(match)} · '
           '${LocaleService.instance.text('Team')} ${s.teamNum}';
     }
     return '${LocaleService.instance.text('Super Scouting')} · '

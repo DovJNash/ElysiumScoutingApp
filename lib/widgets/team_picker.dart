@@ -49,7 +49,7 @@ class TeamLogo extends StatelessWidget {
         style: TextStyle(
           fontSize: size * 0.28,
           fontWeight: FontWeight.w700,
-          color: Elysium.primaryNow,
+          color: Elysium.blueTextOf(context),
         ),
       ),
     );
@@ -289,12 +289,12 @@ class _TeamPickerState extends State<TeamPicker> {
                 ),
               ),
               if (teams.isEmpty && !showUnlisted && !outsideDistrict)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(24),
                   child: Center(
                     child: Text(
                       'No team found. Type the team number to add it.',
-                      style: TextStyle(color: Elysium.muted),
+                      style: TextStyle(color: Elysium.mutedOf(context)),
                     ),
                   ),
                 ),

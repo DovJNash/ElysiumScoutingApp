@@ -621,7 +621,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
             const SizedBox(height: 2),
             Text(
               hint,
-              style: const TextStyle(fontSize: 12, color: Elysium.muted),
+              style: TextStyle(fontSize: 12, color: Elysium.mutedOf(context)),
             ),
           ],
           const SizedBox(height: 10),

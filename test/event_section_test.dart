@@ -377,7 +377,7 @@ void main() {
     expect(find.text('Captain'), findsOneWidget);
     await tester.tap(find.text('Qualification 12'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Match 12'), findsWidgets);
+    expect(find.textContaining('Qualification 12'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
