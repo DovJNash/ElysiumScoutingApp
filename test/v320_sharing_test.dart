@@ -169,8 +169,9 @@ void main() {
       for (final (role, program) in [
         ('Strategy', 'frc'),
         ('Scouter', 'frc'),
-        ('Leader', 'ftc'),
+        ('Strategy', 'ftc'),
       ]) {
+        await tester.pumpWidget(const SizedBox());
         await signIn(role, program: program);
         network.debugSetSharing(null);
         await show(tester, home);
@@ -260,6 +261,8 @@ void main() {
     const own = [
       'shared_scouting_page.dart',
       'what_is_shared_page.dart',
+      'shared_assignments_page.dart',
+      'coordinators_page.dart',
       'team_request_page.dart',
       'locale_service.dart',
       'all_teams_data_service.dart',

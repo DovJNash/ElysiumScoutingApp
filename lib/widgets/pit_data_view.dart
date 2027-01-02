@@ -22,7 +22,13 @@ import '../models/user_model.dart';
 /// Strategy and Leader roles.
 class PitDataView extends StatefulWidget {
   final CompetitionInfo competition;
-  const PitDataView({super.key, required this.competition});
+
+  /// These forms in place of the team's own, only to read (V3.3: those of
+  /// the teams that share), and how to get the newest ones.
+  final List<PitScoutingEntry>? forms;
+  final Future<void> Function()? refresh;
+  const PitDataView(
+      {super.key, required this.competition, this.forms, this.refresh});
 
   @override
   State<PitDataView> createState() => _PitDataViewState();
@@ -37,7 +43,7 @@ class _PitDataViewState extends State<PitDataView> {
   @override
   void initState() {
     super.initState();
-    _refresh();
+    if (widget.forms == null) _refresh();
   }
 
   @override
@@ -47,6 +53,7 @@ class _PitDataViewState extends State<PitDataView> {
   }
 
   Future<void> _refresh() async {
+    if (widget.forms != null) return widget.refresh?.call();
     if (_refreshing) return;
     setState(() => _refreshing = true);
     final error = await PitScoutingService.instance.pull();
@@ -76,7 +83,8 @@ class _PitDataViewState extends State<PitDataView> {
         final comp = widget.competition;
 
         final byTeam = <int, List<PitScoutingEntry>>{};
-        for (final entry in PitScoutingService.instance.entries) {
+        for (final entry
+            in widget.forms ?? PitScoutingService.instance.entries) {
           if (entry.competition != comp.id) continue;
           byTeam.putIfAbsent(entry.teamNum, () => []).add(entry);
         }
@@ -317,7 +325,8 @@ class _PitDataViewState extends State<PitDataView> {
               // Leaders: the form as it was filled in (and Edit).
               if (AuthService.instance.currentUser?.role == UserRole.leader)
                 TextButton(
-                  onPressed: () => openSubmittedForm(context, pit: entry),
+                  onPressed: () => openSubmittedForm(context,
+                      pit: entry, canEdit: widget.forms == null),
                   child: const Text('Open form'),
                 ),
             ],

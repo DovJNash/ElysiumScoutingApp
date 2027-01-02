@@ -8,6 +8,7 @@ import 'english_name_page.dart';
 import 'form_editor.dart';
 import 'localized_text.dart';
 import 'password_codes_page.dart';
+import 'coordinators_page.dart';
 import 'shared_scouting_page.dart';
 
 /// Admin tools (V2.2.1): approve new teams, and the forms of every team.
@@ -179,7 +180,21 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
                 child: const Text('Accounts with a Hebrew name'),
               ),
             ),
+            const SizedBox(height: 24),
+            const SectionTitle('Shared assignments'),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                      builder: (_) => const CoordinatorsPage()),
+                ),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                child: const Text('Who makes the plan of an event'),
+              ),
+            ),
             const PrivateTeamsSection(),
+            const PrivateTeamsSection(ftc: true),
           ],
         ),
       ),

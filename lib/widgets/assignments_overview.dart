@@ -66,7 +66,19 @@ class OverviewRow {
 /// (shifts and breaks). In FRC red and blue stand side by side, from the next match on (V2.3).
 class AssignmentsOverview extends StatefulWidget {
   final CompetitionInfo competition;
-  const AssignmentsOverview({super.key, required this.competition});
+
+  /// These assignments in place of the team's own (V3.3: the plan that teams
+  /// make together), what stands above them, and how to get the newest ones.
+  final List<Map<String, dynamic>>? rows;
+  final List<Widget> above;
+  final Future<void> Function()? refresh;
+  const AssignmentsOverview({
+    super.key,
+    required this.competition,
+    this.rows,
+    this.above = const [],
+    this.refresh,
+  });
 
   @override
   State<AssignmentsOverview> createState() => _AssignmentsOverviewState();
@@ -105,6 +117,16 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
     _load();
   }
 
+  @override
+  void didUpdateWidget(AssignmentsOverview old) {
+    super.didUpdateWidget(old);
+    final rows = widget.rows;
+    if (rows != null && !identical(rows, old.rows)) _rows = _given(rows);
+  }
+
+  static List<OverviewRow> _given(List<Map<String, dynamic>> rows) =>
+      [for (final row in rows) OverviewRow.fromMap(row)];
+
   /// The live times, only while the list is on screen.
   @override
   void onShown() {
@@ -129,6 +151,15 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
             .catchError((_) => TbaService.instance.cachedMatches(id)))
         .toList()
       ..sort(_compare);
+    if (widget.rows case final rows?) {
+      if (!mounted) return;
+      setState(() {
+        _matches = matches;
+        _rows = _given(rows);
+        _loading = false;
+      });
+      return;
+    }
     try {
       final account = await AuthService.instance.teamCredentials();
       if (account == null) {
@@ -262,6 +293,7 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
     // Only matches somebody works.
     final matches = _matches.where((m) => keys.contains(_key(m))).toList();
     final top = [
+      ...widget.above,
       SegmentedButton<bool>(
         showSelectedIcon: false,
         segments: const [
@@ -290,7 +322,7 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
         ),
     ];
     Widget list(List<Widget> children) => RefreshIndicator(
-          onRefresh: _load,
+          onRefresh: widget.refresh ?? _load,
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [...top, ...children],

@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/supabase_config.dart';
 import '../main.dart' as app;
 import '../services/auth_service.dart';
-import 'pretend_data.dart';
 import 'pretend_server.dart';
 
 /// The test app: the whole app with a pretend event inside, for one phone.
@@ -32,7 +31,7 @@ Future<void> main() async {
 
   await prefs.setString(_openedKey, firstStart.toIso8601String());
   await prefs.setString(_startKey, start.toIso8601String());
-  final data = jsonDecode(pretendDataJson) as Map<String, dynamic>;
+  final data = pretendData();
   if (opened == null) {
     await prefs.setString('elysium_current_event_id', data['event'] as String);
     await prefs.setInt('elysium_current_event_year', 2027);

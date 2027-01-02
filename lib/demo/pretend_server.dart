@@ -3,6 +3,26 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'pretend_data.dart';
+import 'pretend_more.dart';
+
+/// The pretend data with what V3.3 adds to it.
+Map<String, dynamic> pretendData() {
+  final data = jsonDecode(pretendDataJson) as Map<String, dynamic>;
+  final more = jsonDecode(pretendMoreJson) as Map<String, dynamic>;
+  final names = more.remove('names') as Map;
+  for (final p in data['people'] as List) {
+    p['name'] = names[p['id']] ?? p['name'];
+  }
+  return {
+    ...data,
+    for (final e in more.entries)
+      e.key: data[e.key] is List
+          ? [...data[e.key] as List, ...e.value as List]
+          : e.value,
+  };
+}
+
 /// Answers the app like the server does, from pretend data in memory. Only
 /// for the test app (lib/demo/main.dart): nothing here uses the internet.
 ///
@@ -25,6 +45,8 @@ class PretendServer extends http.BaseClient {
       try {
         if (entry['fn'] == _arrived) {
           _arrive(entry['args'] as int);
+        } else if (entry['fn'] == 'ftc_$_arrived') {
+          _ftc?._arrive(entry['args'] as int);
         } else {
           _call(entry['fn'] as String, _map(entry['args']));
         }
@@ -62,7 +84,12 @@ class PretendServer extends http.BaseClient {
     'send_pit_alert',
     'claim_pit_alert',
     'team_sharing_set',
+    'team_sharing_answer',
     'admin_team_sharing_on',
+    'admin_ftc_sharing_on',
+    'admin_coordinator_set',
+    'leader_set_event_pool',
+    'coordinator_save_shared_plan',
     'admin_english_names',
     'robot_photo_put',
   };
@@ -76,6 +103,13 @@ class PretendServer extends http.BaseClient {
   final DateTime Function() _clock;
   final List<Map<String, dynamic>> _log = [];
   DateTime? _replaying;
+
+  /// FTC has its own people, forms and event: the same server once more, for
+  /// the functions that begin with "ftc_".
+  late final PretendServer? _ftc = _data['ftc'] == null
+      ? null
+      : PretendServer(_map(_data['ftc']),
+          firstStart: firstStart, start: start, clock: () => _now);
 
   late final String _event = _data['event'] as String;
   late final List<Map<String, dynamic>> _people = _rows(_data['people']);
@@ -92,8 +126,13 @@ class PretendServer extends http.BaseClient {
   final _schedules = <Map<String, dynamic>>[];
   List<dynamic> _hidden = [];
 
-  /// The answers to "Does your team want shared scouting?".
-  final _sharing = <Object?, bool>{};
+  /// The answers to "Does your team want shared scouting?": 0 is No, 1 the
+  /// Yes of V3.2, 2 the Yes of V3.3.
+  final _sharing = <Object?, int>{};
+
+  /// For the plan that teams make together: "event person".
+  final _coordinators = <String>{};
+  final _pool = <String>{};
   final _photos = <Map<String, dynamic>>[];
   bool _englishNames = false;
 
@@ -139,12 +178,30 @@ class PretendServer extends http.BaseClient {
     for (final p in _rows(_data['plans'])) {
       _plans['1937 $_event ${p['match']}'] = moved(p);
     }
+    for (final team in _data['sharing'] as List? ?? const []) {
+      _sharing[team] = 2;
+    }
+    for (final id in _data['pool'] as List? ?? const []) {
+      _pool.add('$_event $id');
+    }
   }
 
   /// The raw qualification matches are timed for the recording's day: from
   /// there to [start].
-  late final List<Map<String, dynamic>> _matches =
-      _rows((_data['pages'] as Map)['/event/$_event/matches/simple']);
+  late final List<Map<String, dynamic>> _matches = _data['scout'] == null
+      ? _rows((_data['pages'] as Map)['/event/$_event/matches/simple'])
+      : [
+          for (final m in _rows((_data['scout'] as Map)['matches']))
+            {
+              'comp_level': m['level'] == 'Quals' ? 'qm' : 'f',
+              'match_number': m['id'],
+              'time': _seconds(m['scheduled']),
+              'actual_time': _seconds(m['started']),
+            },
+        ];
+  static int? _seconds(Object? time) => time == null
+      ? null
+      : DateTime.parse('$time').millisecondsSinceEpoch ~/ 1000;
   late final int _matchShift = () {
     final next = _matches.firstWhere(
         (m) => m['comp_level'] == 'qm' && m['match_number'] == _data['next']);
@@ -183,21 +240,71 @@ class PretendServer extends http.BaseClient {
     ];
   }
 
+  /// The answers of FTCScout about the FTC event. For the rest the app uses
+  /// what it has with it.
+  Object? _scout(Map<String, dynamic> ask) {
+    final scout = _map(_data['scout']);
+    if (ask['kind'] == 'events') {
+      final day = start.toIso8601String().substring(0, 10);
+      return [
+        for (final e in _rows(scout['events']))
+          '2627-${e['code']}' == _event ? {...e, 'start': day, 'end': day} : e,
+      ];
+    }
+    if ('2627-${ask['code']}' == _event) {
+      if (ask['kind'] == 'event_teams') return scout['teams'];
+      if (ask['kind'] == 'event_matches') {
+        String? moved(Object? time) => time == null
+            ? null
+            : DateTime.parse('$time')
+                .add(Duration(seconds: _matchShift))
+                .toIso8601String();
+        final qualsOver =
+            _matches.every((m) => m['comp_level'] != 'qm' || _isOver(m));
+        return [
+          for (final (i, m) in _rows(scout['matches']).indexed)
+            if (m['level'] == 'Quals' || qualsOver)
+              {
+                ...m,
+                'scheduled': moved(m['scheduled']),
+                'started': _isOver(_matches[i]) ? moved(m['started']) : null,
+                if (!_isOver(_matches[i])) ...{
+                  'played': false,
+                  'red': null,
+                  'blue': null,
+                },
+              },
+        ];
+      }
+    }
+    throw const _Refused('404', 'Not in the test app', 404);
+  }
+
   /// The forms of other scouts come in when their match is over.
   void _others() {
+    var any = false;
+    for (final (mark, server) in [
+      (_arrived, this),
+      if (_ftc case final ftc?) ('ftc_$_arrived', ftc),
+    ]) {
+      for (final i in server._ready()) {
+        _log.add({'fn': mark, 'args': i, 'at': _stamp});
+        server._arrive(i);
+        any = true;
+      }
+    }
+    if (any) onLog?.call(_log);
+  }
+
+  List<int> _ready() {
     final over = {
       for (final m in _matches)
         if (m['comp_level'] == 'qm' && _isOver(m)) _int(m['match_number']),
     };
-    final later = _rows(_data['later']);
-    var any = false;
-    for (final (i, f) in later.indexed) {
-      if (_came.contains(i) || !over.contains(f['match'])) continue;
-      _log.add({'fn': _arrived, 'args': i, 'at': _stamp});
-      _arrive(i);
-      any = true;
-    }
-    if (any) onLog?.call(_log);
+    return [
+      for (final (i, f) in _rows(_data['later']).indexed)
+        if (!_came.contains(i) && over.contains(f['match'])) i,
+    ];
   }
 
   void _arrive(int i) {
@@ -224,12 +331,15 @@ class PretendServer extends http.BaseClient {
         final fn = path.substring('/rest/v1/rpc/'.length);
         _others();
         body = _call(fn, given);
-        if (_writes.contains(fn) && !_onlyReads(fn, given)) {
+        final plain = fn.startsWith('ftc_') ? fn.substring(4) : fn;
+        if (_writes.contains(plain) && !_onlyReads(plain, given)) {
           _log.add({'fn': fn, 'args': given, 'at': _stamp});
           onLog?.call(_log);
         }
       } else if (path == '/functions/v1/tba-proxy') {
         body = _page('${given['path']}');
+      } else if (path == '/functions/v1/ftcscout-proxy' && _ftc != null) {
+        body = _ftc._scout(given);
       } else if (path == '/rest/v1/competitions') {
         body = _competitions;
       } else if (path == '/rest/v1/match_schedules') {
@@ -324,7 +434,30 @@ class PretendServer extends http.BaseClient {
         'team_number': p['team'],
         'team_name': _teamName(p['team']),
       };
-  static String _teamName(Object? team) => team == 1690 ? 'Orbit' : 'Elysium';
+  String _teamName(Object? team) => '${_map(_data['teams'])['$team'] ?? ''}';
+
+  static String _firstName(Object? name) => '$name'.trim().split(' ').first;
+
+  /// A person as other teams get it: without the id of the account.
+  static String _mark(Object? person) => 'person-$person';
+  bool _sharesAll(Object? team) => _sharing[team] == 2;
+  bool _makesPlan(Map<String, dynamic> p, String competition) =>
+      p['role'] == 'Leader' &&
+      _sharesAll(p['team']) &&
+      _coordinators.contains('$competition ${p['id']}');
+
+  /// The scouts of all teams for the shared plan.
+  List<Map<String, dynamic>> _given(String competition) => [
+        for (final p in _people)
+          if (_pool.contains('$competition ${p['id']}') &&
+              _sharesAll(p['team']))
+            p,
+      ];
+
+  /// Who is not given anymore leaves the plan.
+  void _tidyPlan() => _assignments.removeWhere((x) =>
+      x['shared'] == true &&
+      !_pool.contains('${x['competition_id']} ${x['assigned_to']}'));
 
   Object? _call(String fn, Map<String, dynamic> a) {
     if (fn == 'app_login_any' || fn == 'app_login') {
@@ -334,7 +467,15 @@ class PretendServer extends http.BaseClient {
           if ('${p['name']}'.toLowerCase() == name &&
               a['p_password'] == password)
             {'program': 'frc', ..._team(p)},
+        if (fn == 'app_login_any' && _ftc != null)
+          for (final p in _ftc._people)
+            if ('${p['name']}'.toLowerCase() == name &&
+                a['p_password'] == password)
+              {'program': 'ftc', ..._ftc._team(p)},
       ];
+    }
+    if (fn.startsWith('ftc_')) {
+      if (_ftc case final ftc?) return ftc._call(fn.substring(4), a);
     }
     if (fn == 'app_options') return {'english_names': _englishNames};
     final me = _person(a['p_user_id'] ?? a['p_requester_id']);
@@ -353,7 +494,7 @@ class PretendServer extends http.BaseClient {
     }
 
     // A team that said No gives nothing and gets nothing.
-    bool private(Object? team) => _sharing[team] == false;
+    bool private(Object? team) => _sharing[team] == 0;
     bool open(Map<String, dynamic> row) =>
         !private(_person(row['scouterId'] ?? row['assigned_to'])['team']);
     void needSharing() =>
@@ -362,22 +503,224 @@ class PretendServer extends http.BaseClient {
     switch (fn) {
       case 'network_status':
         return {
-          'admin': leader,
+          'admin': leader && _ftc != null,
           'team_forms': _forms['scouting']!
               .where((f) => f['competition'] == competition && ours(f))
               .length,
           'forms_needed': 4,
           'data_open': competition.isNotEmpty && !private(team),
-          'sharing': _sharing[team],
+          'sharing': _sharing[team] == null ? null : !private(team),
+          'sharing_level': _sharing[team],
         };
-      case 'team_sharing_set':
+      case 'team_sharing_set' || 'team_sharing_answer':
         need(leader, 'Only a Leader can do this.');
-        return _sharing[team] = a['p_shared'] == true;
+        final yes = a['p_shared'] == true;
+        _sharing[team] = !yes
+            ? 0
+            : fn == 'team_sharing_answer' || _sharesAll(team)
+                ? 2
+                : 1;
+        if (!yes) {
+          _pool.removeWhere((x) => _person(x.split(' ').last)['team'] == team);
+          _tidyPlan();
+        }
+        return yes;
+      case 'admin_ftc_private_teams':
+        need(leader, 'Only an admin can do this');
+        return _ftc!._call('admin_private_teams', {
+          ...a,
+          'p_user_id': _ftc._people.first['id'],
+        });
+      case 'admin_ftc_sharing_on':
+        need(leader, 'Only an admin can do this');
+        return _ftc!._call('admin_team_sharing_on', {
+          ...a,
+          'p_user_id': _ftc._people.first['id'],
+        });
+      case 'admin_coordinators':
+        need(leader, 'Only an admin can do this');
+        final there = a['p_program'] == 'ftc' ? _ftc! : this;
+        return [
+          for (final p in there._people)
+            if (p['role'] == 'Leader' && there._sharesAll(p['team']))
+              {
+                'user_id': p['id'],
+                'user_name': p['name'],
+                'team_number': p['team'],
+                'coordinator':
+                    there._coordinators.contains('$competition ${p['id']}'),
+              },
+        ];
+      case 'admin_coordinator_set':
+        need(leader, 'Only an admin can do this');
+        final there = a['p_program'] == 'ftc' ? _ftc! : this;
+        final member = there._person(a['p_member_id']);
+        final who = '$competition ${member['id']}';
+        if (a['p_on'] != true) {
+          there._coordinators.remove(who);
+          return false;
+        }
+        need(member['role'] == 'Leader' && there._sharesAll(member['team']),
+            'Only a Leader of a team that shares can be a coordinator');
+        there._coordinators.add(who);
+        return true;
+
+      // The forms of all the teams that share.
+      case 'shared_forms_since':
+        needSharing();
+        final match = a['p_kind'] == 'match';
+        final all = _sharesAll(team);
+        need(match || all, 'Your team does not share these forms');
+        final forms = _forms[switch (a['p_kind']) {
+          'match' => 'scouting',
+          'super' => 'superScouting',
+          _ => 'pit',
+        }]!;
+        bool takesPart(Map<String, dynamic> f) =>
+            f['competition'] == competition &&
+            (match ? open(f) : _sharesAll(_person(f['scouterId'])['team']));
+        return [
+          for (final f in _since([
+            for (final f in forms.where(takesPart))
+              {...f, 'updated_at': f['updated_at'] ?? f['createdAt']},
+          ], a))
+            if (_person(f['scouterId']) case final p)
+              {
+                for (final e in f.entries)
+                  if (e.key != 'extraRef' && e.key != 'extraAnswers')
+                    e.key: e.value,
+                'scouterId': 'team:${p['team']}',
+                'scouterName': all && _sharesAll(p['team'])
+                    ? '${_firstName(p['name'])}, ${p['team']}'
+                    : 'Team ${p['team']}',
+                'scoutingTeam': p['team'],
+                'uniqueKey': p['team'] == team
+                    ? f['uniqueKey']
+                    : 'mark-${f['uniqueKey']}',
+              },
+        ];
+      case 'shared_forms_changes':
+        needSharing();
+        List<Object?> gone(String kind) => [
+              for (final d in _deleted)
+                if (d['kind'] == kind &&
+                    a['p_since'] != null &&
+                    _after(d['deleted_at'], a['p_since']))
+                  d['record_id'],
+            ];
+        return {
+          'state': '$_sharing',
+          'match': gone('scouting'),
+          'super': gone('super'),
+        };
+
+      // The plan that teams make together.
+      case 'shared_plan_get':
+        need(leader, 'Only a Leader can do this.');
+        need(_sharesAll(team),
+            'Your team does not take part in shared scouting');
+        final makes = _makesPlan(me, competition);
+        Map<String, dynamic> match(Map<String, dynamic> x) => {
+              'match_level': x['match_level'],
+              'set_number': x['set_number'],
+              'match_number': x['match_number'],
+            };
+        final given = _given(competition);
+        return {
+          'coordinator': makes,
+          'coordinators': [
+            for (final p in _people)
+              if (_makesPlan(p, competition))
+                {'name': _firstName(p['name']), 'team': p['team']},
+          ],
+          'mine': [
+            for (final p in _people)
+              if (p['team'] == team &&
+                  _pool.contains('$competition ${p['id']}'))
+                p['id'],
+          ],
+          'plan': [
+            for (final x in _assignments)
+              if (x['shared'] == true &&
+                  x['competition_id'] == competition &&
+                  _sharesAll(x['scout_team']))
+                {
+                  ...match(x),
+                  'assigned_to': _mark(x['assigned_to']),
+                  'user_name': _firstName(x['user_name']),
+                  'scout_team': x['scout_team'],
+                  'team_number': x['team_number'],
+                  'kind': x['kind'],
+                },
+          ],
+          'pool': !makes
+              ? null
+              : [
+                  for (final p in given)
+                    {
+                      'user_id': _mark(p['id']),
+                      'user_name': _firstName(p['name']),
+                      'scout_team': p['team'],
+                      'user_role': p['role'],
+                    },
+                ],
+          'busy': !makes
+              ? null
+              : [
+                  for (final x in _assignments)
+                    if (x['shared'] != true &&
+                        x['competition_id'] == competition &&
+                        given.any((p) => p['id'] == x['assigned_to']))
+                      {...match(x), 'assigned_to': _mark(x['assigned_to'])},
+                ],
+        };
+      case 'leader_set_event_pool':
+        need(leader, 'Only a Leader can choose the team\'s scouts');
+        need(_sharesAll(team),
+            'Your team does not take part in shared scouting');
+        final ids = a['p_user_ids'] as List;
+        need(ids.every((id) => _person(id)['team'] == team),
+            'Choose someone from your team');
+        _pool
+          ..removeWhere((x) =>
+              x.startsWith('$competition ') &&
+              _person(x.split(' ').last)['team'] == team)
+          ..addAll([for (final id in ids) '$competition $id']);
+        _tidyPlan();
+        return ids.length;
+      case 'coordinator_save_shared_plan':
+        need(_makesPlan(me, competition),
+            'Only a coordinator of this event can do this');
+        final given = {
+          for (final p in _given(competition))
+            for (final id in [p['id'], _mark(p['id'])]) id: p['id'],
+        };
+        final rows = _rows(a['p_rows']);
+        need(rows.every((r) => given.containsKey(r['assigned_to'])),
+            'Everyone in the plan must be one of the scouts the teams gave');
+        final clear = a['p_clear'] as List;
+        _assignments.removeWhere((x) =>
+            x['shared'] == true &&
+            x['competition_id'] == competition &&
+            clear.contains(_match(x)));
+        var saved = 0;
+        for (final r in rows) {
+          final row = {...r, 'assigned_to': given[r['assigned_to']]};
+          // What the own team assigned stays.
+          final own = _assignments.any((x) =>
+              x['shared'] != true &&
+              _slot(x, competition) ==
+                  _slot({...row, 'competition_id': competition}, competition));
+          if (own) continue;
+          _assign(competition, row, shared: true);
+          saved++;
+        }
+        return saved;
       case 'admin_private_teams':
         need(leader, 'Only an admin can do this');
         return [
           for (final e in _sharing.entries)
-            if (!e.value)
+            if (e.value == 0)
               {
                 'team_number': e.key,
                 'team_name': _teamName(e.key),
@@ -388,7 +731,8 @@ class PretendServer extends http.BaseClient {
         if (!_sharing.containsKey(a['p_team'])) {
           throw const _Refused('P0002', 'This team did not choose yet.', 500);
         }
-        return _sharing[a['p_team']] = true;
+        if (_sharing[a['p_team']] == 0) _sharing[a['p_team']] = 1;
+        return true;
 
       // Names.
       case 'account_name':
@@ -553,8 +897,7 @@ class PretendServer extends http.BaseClient {
       case 'team_assignment_overview':
         return [
           for (final x in _assignments)
-            if (x['competition_id'] == competition &&
-                (ours(x) || leader && !private(team) && open(x)))
+            if (x['competition_id'] == competition && ours(x))
               {...x}..remove('competition_id'),
         ];
       case 'leader_team_members':
@@ -862,7 +1205,8 @@ class PretendServer extends http.BaseClient {
           k: x[k],
       };
 
-  void _assign(String competition, Map<String, dynamic> row) {
+  void _assign(String competition, Map<String, dynamic> row,
+      {bool shared = false}) {
     final person = _person(row['assigned_to']);
     final x = {
       'assigned_to': person['id'],
@@ -874,7 +1218,7 @@ class PretendServer extends http.BaseClient {
       'match_number': _int(row['match_number']),
       'team_number': _int(row['team_number']),
       'kind': row['kind'] ?? 'scouting',
-      'shared': false,
+      'shared': shared,
     };
     _assignments
       ..removeWhere((y) => _slot(y, competition) == _slot(x, competition))

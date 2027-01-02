@@ -80,10 +80,15 @@ class EventAssignment {
   final bool ownTeam;
   final MatchAssignment assignment;
 
+  /// An automatic plan never replaces it (V3.3): in the shared plan, what a
+  /// scout already has from the own team.
+  final bool fixed;
+
   const EventAssignment({
     required this.assignedTo,
     required this.ownTeam,
     required this.assignment,
+    this.fixed = false,
   });
 
   factory EventAssignment.fromMap(

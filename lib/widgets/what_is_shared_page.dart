@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text;
 
 import '../models/user_model.dart';
 import '../services/auth_service.dart';
+import '../services/network_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart' show confirmDialog;
 import 'localized_text.dart';
@@ -16,29 +17,52 @@ class WhatIsSharedPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const gap = SizedBox(height: 8);
+    final ftc = AuthService.instance.currentUser?.isFtc ?? false;
+    final all = NetworkService.instance.sharesAll;
     return Scaffold(
       appBar: TopBar(title: const Text('What is shared')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           const SectionTitle('What other teams get'),
-          const Text(
-            'The answers of your match forms at an event, marked only with '
-            'your team number. No names are shared.',
-          ),
+          if (!all)
+            const Text(
+              'The answers of your match forms at an event, marked only with '
+              'your team number. No names are shared.',
+            )
+          else ...[
+            Text(
+              ftc
+                  ? 'The answers and notes of your match forms at an event, '
+                      'with the first name of the scout and your team number.'
+                  : 'The answers and notes of your Match, Super and Pit forms '
+                      'at an event, with the first name of the scout and your '
+                      'team number.',
+            ),
+            gap,
+            const Text(
+              'The plan that teams make together: the first names of the '
+              'scouts you give for it, and their matches.',
+            ),
+          ],
           gap,
           const Text(
             'Only teams that sent 4 match forms at that event get the '
             'forms of all teams there.',
           ),
-          gap,
-          const Text(
-              'The robot picture from Pit Scouting is seen by the teams that share.'),
+          if (!ftc) ...[
+            gap,
+            const Text('The robot picture from Pit Scouting is seen by the '
+                'teams that share.'),
+          ],
           const SizedBox(height: 16),
           const SectionTitle('What stays with your team'),
-          const Text(
-            'Super Scouting, the answers of Pit Scouting, the names of your '
-            'scouts and your team\'s assignments.',
+          Text(
+            all
+                ? 'Full names, the answers to your team\'s own questions, the '
+                    'pick list, and the assignments you make yourselves.'
+                : 'Super Scouting, the answers of Pit Scouting, the names of '
+                    'your scouts and your team\'s assignments.',
           ),
           const SizedBox(height: 16),
           const SectionTitle('On this device'),

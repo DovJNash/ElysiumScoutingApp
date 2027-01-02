@@ -1535,8 +1535,47 @@ class LocaleService extends ChangeNotifier {
     'Shared': 'משותף',
     'Shared scouting': 'סקאוטינג משותף',
     'Does your team want shared scouting?': 'האם הקבוצה רוצה סקאוטינג משותף?',
-    "Yes: your team and other teams get each other's match forms and robot pictures. Without names, only the team number.":
-        'כן: הקבוצה וקבוצות אחרות מקבלות זו מזו את טופסי המשחק ואת התמונות של הרובוטים. בלי שמות, רק מספר הקבוצה.',
+    'There is more to share now.': 'יש עכשיו עוד דברים לשתף.',
+    "Yes: your team and other teams get each other's Match, Super and Pit forms and robot pictures, with the first name and the team of the scout, and can plan the scouting of an event together.":
+        'כן: הקבוצה וקבוצות אחרות מקבלות זו מזו את טופסי המשחק, הסופר והפיט ואת תמונות הרובוטים, עם השם הפרטי של מי שמילא ומספר הקבוצה, ויכולות לתכנן יחד את הסקאוטינג בתחרות.',
+    "Yes: your team and other teams get each other's match forms, with the first name and the team of the scout, and can plan the scouting of an event together.":
+        'כן: הקבוצה וקבוצות אחרות מקבלות זו מזו את טופסי המשחק, עם השם הפרטי של מי שמילא ומספר הקבוצה, ויכולות לתכנן יחד את הסקאוטינג בתחרות.',
+    'Shared scouting (FTC)': 'סקאוטינג משותף (FTC)',
+    'Other teams get its match forms, also those that were already sent. The team gets theirs.':
+        'קבוצות אחרות מקבלות את טופסי המשחק של הקבוצה, גם את אלה שכבר נשלחו. הקבוצה מקבלת את שלהן.',
+    'The answers and notes of your Match, Super and Pit forms at an event, with the first name of the scout and your team number.':
+        'התשובות וההערות בטופסי המשחק, הסופר והפיט של הקבוצה בתחרות, עם השם הפרטי של מי שמילא ומספר הקבוצה.',
+    'The answers and notes of your match forms at an event, with the first name of the scout and your team number.':
+        'התשובות וההערות בטופסי המשחק של הקבוצה בתחרות, עם השם הפרטי של מי שמילא ומספר הקבוצה.',
+    'The plan that teams make together: the first names of the scouts you give for it, and their matches.':
+        'התוכנית שהקבוצות מכינות יחד: השמות הפרטיים של הסקאוטרים שהקבוצה נותנת, והמשחקים שלהם.',
+    "Full names, the answers to your team's own questions, the pick list, and the assignments you make yourselves.":
+        'שמות מלאים, התשובות לשאלות שרק הקבוצה שואלת, רשימת הבחירה, והשיבוצים שהקבוצה עושה בעצמה.',
+    'Could not load the shared plan.': 'לא הצלחנו לטעון את התוכנית המשותפת.',
+    'Nobody makes the plan of this event yet. An admin chooses who does.':
+        'עדיין אין מי שמכין את התוכנית של התחרות הזאת. אדמין בוחר מי יכין.',
+    'Makes the plan:': 'התוכנית באחריות:',
+    'Scouts your team gives: {n}': 'סקאוטרים שהקבוצה נותנת: {n}',
+    'No team gave scouts yet.': 'אף קבוצה עוד לא נתנה סקאוטרים.',
+    'Change one match': 'שינוי משחק אחד',
+    'There are no matches here yet.': 'עדיין אין כאן משחקים.',
+    'Scouts for the shared plan': 'סקאוטרים לתוכנית המשותפת',
+    'Other teams see their first name and your team number. What you assign them yourselves stays.':
+        'קבוצות אחרות רואות את השם הפרטי ואת מספר הקבוצה. מה שהקבוצה משבצת בעצמה נשאר.',
+    'Nobody is free in this match.': 'אין מי שפנוי במשחק הזה.',
+    'In every match, everyone who is here (and not on a break) is assigned, spread evenly over the robots. Robots scouted least come first. Matches that people have from their own team stay.':
+        'בכל משחק כל מי שנמצא כאן (ולא בהפסקה) מקבל שיבוץ, מפוזר באופן שווה בין הרובוטים. קודם הרובוטים שנצפו הכי מעט. משחקים שאנשים קיבלו מהקבוצה שלהם נשארים.',
+    'On: the plan of all teams in these matches is replaced by the new one. Off: it is kept, and only people who are free are added.':
+        'דלוק: התוכנית של כל הקבוצות במשחקים האלה מוחלפת בחדשה. כבוי: היא נשארת, ורק מי שפנוי מתווסף.',
+    'The plan of all teams in these matches is removed and the new one is saved instead.':
+        'התוכנית של כל הקבוצות במשחקים האלה נמחקת, והחדשה נשמרת במקומה.',
+    'On every robot, at least:': 'על כל רובוט, לפחות:',
+    'Shared assignments': 'שיבוצים משותפים',
+    'Who makes the plan of an event': 'מי מכין את התוכנית של תחרות',
+    'The Leaders you turn on make the plan of this event for the scouts of all the teams that share.':
+        'המנהלים שמופעלים כאן מכינים את התוכנית של התחרות עבור הסקאוטרים של כל הקבוצות שמשתפות.',
+    'No team with a Leader shares assignments yet.':
+        'עדיין אין קבוצה עם מנהל שמשתפת שיבוצים.',
     'No: nothing of your team goes to other teams, and you get nothing of theirs.':
         'לא: שום דבר של הקבוצה לא עובר לקבוצות אחרות, ושום דבר שלהן לא מגיע אליכם.',
     'The answer is for the whole team.': 'התשובה היא עבור כל הקבוצה.',
@@ -2134,10 +2173,11 @@ class LocaleService extends ChangeNotifier {
     if (savedAssignments != null) {
       return '${savedAssignments.group(1)} שיבוצים נשמרו.';
     }
-    final perRobot =
-        RegExp(r'^(\d+) \+ (\d+) per robot: (\d+) matches$').firstMatch(value);
+    final perRobot = RegExp(r'^(\d+)(?: \+ (\d+))? per robot: (\d+) matches$')
+        .firstMatch(value);
     if (perRobot != null) {
-      return '${perRobot.group(1)} + ${perRobot.group(2)} לכל רובוט: '
+      final both = [1, 2].map(perRobot.group).nonNulls.join(' + ');
+      return '$both לכל רובוט: '
           '${perRobot.group(3)} משחקים';
     }
     final replaceAsk =

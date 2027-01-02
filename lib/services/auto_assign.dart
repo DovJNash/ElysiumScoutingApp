@@ -158,7 +158,7 @@ class AutoAssign {
     if (replaceOwn) {
       final kept = <EventAssignment>[];
       for (final row in existing) {
-        if (row.ownTeam && chosen.contains(row.matchKey)) {
+        if (row.ownTeam && !row.fixed && chosen.contains(row.matchKey)) {
           replaced++;
         } else {
           kept.add(row);

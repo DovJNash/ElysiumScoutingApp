@@ -92,7 +92,7 @@ class Elysium {
   /// Shown in the account menu and on the welcome screen.
   /// The test app is built with a number of its own, like 3.2.0-test.1.
   static const String version =
-      String.fromEnvironment('ELYSIUM_TEST_VERSION', defaultValue: '3.2.0');
+      String.fromEnvironment('ELYSIUM_TEST_VERSION', defaultValue: '3.3.0');
 
   static const String iconAsset = 'assets/images/elysium_icon.png';
   static const String iconWhiteAsset = 'assets/images/elysium_icon_white.png';

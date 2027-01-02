@@ -67,6 +67,85 @@ void main() {
     expect(WindowsDownload.of('9.9.9', 5000).state, DownloadState.none);
   });
 
+  group('putting a new Windows version in place (V3.3)', () {
+    late Directory source, target;
+    File file(Directory folder, String name) =>
+        File('${folder.path}${Platform.pathSeparator}'
+            '${name.replaceAll('/', Platform.pathSeparator)}');
+    void put(Directory folder, Map<String, String> files) {
+      files.forEach((name, text) => file(folder, name)
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text));
+    }
+
+    Iterable<String> leftovers() => target
+        .listSync()
+        .map((e) => e.path.split(Platform.pathSeparator).last)
+        .where((name) => name.startsWith(WindowsSwap.prefix));
+
+    setUp(() {
+      source = Directory('${base.path}${Platform.pathSeparator}new')
+        ..createSync();
+      target = Directory('${base.path}${Platform.pathSeparator}תיקייה שלי')
+        ..createSync();
+      put(source,
+          {'app.exe': 'new', 'data/app.so': 'new', 'data/more.txt': 'new'});
+      put(target, {'app.exe': 'old', 'data/app.so': 'old', 'mine.txt': 'mine'});
+    });
+
+    test('replaces the files, and leaves those of the user', () {
+      WindowsSwap.run(source, target);
+      expect(file(target, 'app.exe').readAsStringSync(), 'new');
+      expect(file(target, 'data/app.so').readAsStringSync(), 'new');
+      expect(file(target, 'data/more.txt').readAsStringSync(), 'new');
+      expect(file(target, 'mine.txt').readAsStringSync(), 'mine');
+    });
+
+    test('the old files go at the next start', () {
+      WindowsSwap.run(source, target);
+      expect(leftovers(), hasLength(1));
+      WindowsSwap.clean(target);
+      expect(leftovers(), isEmpty);
+      expect(file(target, 'app.exe').readAsStringSync(), 'new');
+    });
+
+    test('undo brings the version before back', () {
+      WindowsSwap.run(source, target).undo();
+      expect(file(target, 'app.exe').readAsStringSync(), 'old');
+      expect(file(target, 'data/app.so').readAsStringSync(), 'old');
+      expect(file(target, 'data/more.txt').existsSync(), isFalse);
+      expect(leftovers(), isEmpty);
+    });
+
+    test('a file that Windows keeps closed: everything stays as it was', () {
+      final busy = file(target, 'data/app.so').openSync(mode: FileMode.append);
+      try {
+        expect(() => WindowsSwap.run(source, target),
+            throwsA(isA<FileSystemException>()));
+      } finally {
+        busy.closeSync();
+      }
+      expect(file(target, 'app.exe').readAsStringSync(), 'old');
+      expect(file(target, 'data/app.so').readAsStringSync(), 'old');
+      expect(file(target, 'data/more.txt').existsSync(), isFalse);
+      expect(leftovers(), isEmpty);
+    }, skip: !Platform.isWindows);
+
+    test('no window of another program: no script, no console tools', () {
+      final code =
+          File('lib/services/update_installer_io.dart').readAsStringSync();
+      for (final tool in [
+        'cmd',
+        'tasklist',
+        'robocopy',
+        'powershell',
+        '.bat'
+      ]) {
+        expect(code.contains("'$tool"), isFalse, reason: tool);
+      }
+    });
+  });
+
   test('a release is remembered with its sizes', () {
     final release = UpdateService.parseRelease({
       'tag_name': 'v9.9.9',

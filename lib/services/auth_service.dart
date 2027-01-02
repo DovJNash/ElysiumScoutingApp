@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import 'all_teams_data_service.dart';
+import 'shared_plan_service.dart';
 import 'network_service.dart';
 import '../config/supabase_config.dart';
 import '../models/user_model.dart';
@@ -579,6 +580,7 @@ class AuthService extends ChangeNotifier {
     // Other teams' forms are not left on a shared device (V2.2.1).
     try {
       await AllTeamsDataService.instance.clear();
+      await SharedPlanService.instance.clear();
     } catch (_) {}
     NetworkService.instance.forgetAdmin();
     newName.value = null;

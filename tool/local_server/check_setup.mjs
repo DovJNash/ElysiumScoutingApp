@@ -518,7 +518,7 @@ for (const [program, table, team] of [["app", "app_users", 1937], ["ftc", "ftc_u
     values ($1, 'other', 'other', 'qm', 1, 1, 254, 'scouting'), ($1, 'scout', 'admin', 'qm', 1, 1, 118, 'scouting')`, [ev]);
   const jobs = async (user) => (await as(user, "team_assignment_overview", { p_competition_id: ev })).body?.length;
   const counted = async (user) => (await rpc(db, "leader_event_assignments", { p_requester_id: user, p_password: password, p_competition_id: ev })).body?.length;
-  check("an admin of a sharing team still gets the assignments of others", (await jobs("admin")) === 2, await jobs("admin"));
+  check("an admin does not get the own assignments of other teams", (await jobs("admin")) === 1, await jobs("admin"));
 
   r = await as("other", "team_sharing_set", { p_shared: false });
   check("a Leader says No", r.body === false && (await sharing("other")).sharing === false, r);
@@ -828,6 +828,225 @@ row1 = await one(`select c.relrowsecurity as rls, has_table_privilege('anon', c.
   has_function_privilege('anon', 'public.app_options()', 'execute') as options
   from pg_class c where c.oid = 'public.app_settings'::regclass`);
 check("nobody writes the switch directly, and everybody can read it", row1.rls && !row1.anon && row1.options, row1);
+
+// --- V3.3: scouting an event together --------------------------------------------------------
+// The same for FRC and FTC. Team A makes the plan; B shares all, C only what V3.2
+// asked, D said No, and E gave no answer.
+for (const program of ["frc", "ftc"]) {
+  const ftc = program === "ftc";
+  const users = ftc ? "ftc_users" : "app_users", jobsTable = ftc ? "ftc_match_assignments" : "match_assignments";
+  const formTable = ftc ? "ftc_scouting" : "Scouting", ev = ftc ? "2627-SHARE" : "2027together";
+  const say = (what) => `${program.toUpperCase()}: ${what}`;
+  const id = (team, role) => `${program}-${team}-${role}`;
+  const fn = (name) => (ftc ? "ftc_" : "") + name;
+  const teams = { A: 7001, B: 7002, C: 7003, D: 7004, E: 7005 };
+  for (const [team, number] of Object.entries(teams)) {
+    for (const [who, role] of [["lead", "Leader"], ["strat", "Strategy"], ["s1", "Scouter"], ["s2", "Scouter"]]) {
+      await db.query(`insert into public.${users} (id, name, password, role, team_number, team_name) values ($1, $2, $3, $4, $5, $6)`,
+        [id(team, who), `First${team}${who} Family${program}`, password, role, number, `Team${team}`]);
+    }
+  }
+  const send = (team, who, n, more = {}) => as(id(team, who), fn("submit_scouting"), {
+    p_row: row(`${program}${team}${who}${n}`, { competition: ev, matchNum: n, scouterId: id(team, who),
+      scouterName: `First${team}${who} Family${program}`, uniqueKey: `${ev}_${n}_${id(team, who)}`, ...filled, ...more }),
+  });
+  for (const team of "ABCDE") for (let n = 1; n <= 4; n++) await send(team, "s1", n, { notes: `note of ${team}` });
+  const answer = (team, yes, who = "lead") => as(id(team, who), fn("team_sharing_answer"), { p_shared: yes });
+  r = [await answer("A", true, "s1"), await answer("A", true, "strat"), await answer("A", null)];
+  check(say("only a Leader answers, with Yes or No"), r.every((x) => x.status >= 400), r);
+  for (const team of "AB") await answer(team, true);
+  await answer("D", false);
+  await db.query(`insert into public.${fn("team_sharing")} (team_number, shared, level, decided_by) values ($1, true, 1, 'x')`, [teams.C]);
+  const status = async (team, who = "lead") => (await as(id(team, who), fn("network_status"), { p_competition: ev })).body;
+  r = [];
+  for (const team of "ABCDE") r.push(await status(team));
+  check(say("the app hears which question was answered"),
+    r.map((x) => `${x.sharing}/${x.sharing_level}/${x.data_open}`).join() === "true/2/true,true/2/true,true/1/true,false/0/false,null/null/true", r);
+  check(say("an account that is not on the admin list is no admin"), r.every((x) => x.admin === false && x.coordinator === false), r);
+
+  const forms = (team, kind = "match", more = {}, who = "s1") =>
+    as(id(team, who), fn("shared_forms_since"), { p_competition: ev, p_kind: kind, ...more });
+  const from = (r, team) => (r.body ?? []).filter((x) => x.scoutingTeam === teams[team]);
+  r = await forms("A");
+  check(say("a sharing team gets the match forms of all but the team that said No"),
+    "ABCE".split("").every((t) => from(r, t).length === 4) && r.body.length === 16, r);
+  check(say("first names only between teams that share all"),
+    from(r, "B").every((x) => x.scouterName === "FirstBs1, 7002") && from(r, "C").every((x) => x.scouterName === "Team 7003") &&
+    from(r, "E").every((x) => x.scouterName === "Team 7005"), r.body?.map((x) => x.scouterName));
+  const clean = (x) => !/Family|-s1|-s2|-lead|-strat/.test(JSON.stringify(x));
+  check(say("no account id, family name or own question of another team"),
+    r.body.every((x) => !("extraRef" in x) && !("extraAnswers" in x)) &&
+    r.body.filter((x) => x.scoutingTeam !== teams.A).every(clean), from(r, "B")[0]);
+  check(say("the notes come along"), from(r, "B").every((x) => x.notes === "note of B"));
+  for (const team of "CE") {
+    r = await forms(team);
+    check(say(`team ${team} gets no name at all`), r.body?.length === 16 && r.body.every((x) => /^Team \d+$/.test(x.scouterName)), r);
+  }
+  r = [await forms("D"), await as(id("D", "s1"), fn("shared_forms_changes"), { p_competition: ev, p_since: null }),
+    await as(id("D", "lead"), fn("shared_plan_get"), { p_competition: ev }),
+    await as(id("D", "lead"), fn("leader_set_event_pool"), { p_competition: ev, p_user_ids: [id("D", "s1")] })];
+  check(say("the team that said No gets nothing"), r.every((x) => x.body?.code === "42501"), r);
+  r = [await forms("A", "nothing"), await forms("A", null)];
+  check(say("an unknown kind is refused"), r.every((x) => x.body?.code === "22023"), r);
+  const page = [await forms("A", "match", { p_limit: 10 })];
+  const last = page[0].body.at(-1);
+  page.push(await forms("A", "match", { p_limit: 10, p_after_at: last.updated_at, p_after_id: last.ID }));
+  check(say("the forms come page by page"), page[0].body.length === 10 && page[1].body.length === 6 &&
+    new Set(page.flatMap((x) => x.body.map((f) => f.ID))).size === 16, page.map((x) => x.body?.length));
+  const beforeAt = (await one("select clock_timestamp()::text as t")).t;
+  const changes = async (team = "A", since = beforeAt) =>
+    (await as(id(team, "s1"), fn("shared_forms_changes"), { p_competition: ev, p_since: since })).body;
+  const state = (await changes()).state;
+  await send("B", "s1", 1, { notes: "sent again", ID: `${program}Bagain` });
+  r = await forms("A", "match", { p_since: last.updated_at });
+  const again = from(r, "B").find((x) => x.notes === "sent again");
+  const firstOne = page.flatMap((x) => x.body).find((x) => x.ID === `${program}Bs11`);
+  check(say("a form that was sent again has the mark of the one before"), !!again && again.uniqueKey === firstOne.uniqueKey && again.ID !== firstOne.ID, r);
+  check(say("and the one before is gone"), (await changes()).match?.join() === `${program}Bs11`, await changes());
+  await as(id("B", "lead"), fn("leader_edit_form"), { p_kind: "match", p_row: row(`${program}Bs12`, { competition: ev, matchNum: 2,
+    scouterId: id("B", "s1"), uniqueKey: `${ev}_2_${id("B", "s1")}`, ...filled, notes: "corrected" }) });
+  r = [await changes(), (await forms("A", "match", { p_since: last.updated_at })).body];
+  check(say("a corrected form is not gone"), !r[0].match.includes(`${program}Bs12`) && r[1].some((x) => x.notes === "corrected"), r);
+  check(say("the mark of the answers is the same until a team answers"), (await changes()).state === state);
+
+  // Super and pit forms.
+  if (ftc) {
+    r = [await forms("A", "super"), await forms("A", "pit")];
+    check(say("there are only match forms"), r.every((x) => x.body?.code === "22023"), r);
+  } else {
+    for (const team of "ABCDE") {
+      const own = { competition: ev, scouterId: id(team, "strat"), scouterName: `First${team}strat Familyfrc`, extraAnswers: "secret" };
+      await fill("SuperScouting", { ...own, ID: `sup${team}`, uniqueKey: `${ev}_sup_${id(team, "strat")}` });
+      await fill("pit_scouting", { ...own, id: `pit${team}`, uniqueKey: `${ev}_pit_${id(team, "strat")}` });
+    }
+    for (const kind of ["super", "pit"]) {
+      r = await forms("A", kind);
+      check(say(`${kind}: only between teams that share all, with first names`),
+        r.body?.map((x) => x.scouterName).sort().join("; ") === "FirstAstrat, 7001; FirstBstrat, 7002" &&
+        from(r, "B").every(clean) && r.body.every((x) => !("extraAnswers" in x)), r);
+      r = [await forms("C", kind), await forms("E", kind), await forms("D", kind)];
+      check(say(`${kind}: not for the others`), r.every((x) => x.body?.code === "42501"), r);
+      const at = (await forms("A", kind)).body.at(-1).updated_at;
+      check(say(`${kind}: only forms that changed`), (await forms("A", kind, { p_since: at })).body?.length === 0);
+    }
+    await db.query(`delete from public."SuperScouting" where "ID" = 'supB'`);
+    check(say("a deleted Super form is gone"), (await changes()).super?.join() === "supB");
+  }
+
+  // Coordinators.
+  const setCoordinator = (who, member, on, competition = ev) => as(who, "admin_coordinator_set",
+    { p_program: program, p_competition: competition, p_member_id: member, p_on: on });
+  const coordinators = (who) => as(who, "admin_coordinators", { p_program: program, p_competition: ev });
+  r = [await setCoordinator("scout", id("A", "lead"), true), await coordinators("scout"), await setCoordinator("f-lead", id("A", "lead"), true)];
+  check(say("only an admin names coordinators"), r.every((x) => x.status >= 400), r);
+  r = [];
+  for (const who of [id("A", "s1"), id("C", "lead"), id("D", "lead"), id("E", "lead"), "nobody"]) r.push(await setCoordinator("admin", who, true));
+  check(say("only a Leader of a team that shares all can be one"), r.every((x) => x.body?.code === "42501"), r);
+  check(say("a coordinator is named for an event"), (await setCoordinator("admin", id("A", "lead"), true, " ")).body?.code === "22023");
+  r = [await setCoordinator("admin", id("A", "lead"), true), await coordinators("admin")];
+  check(say("an admin names a coordinator"), r[0].body === true &&
+    r[1].body?.filter((x) => x.team_number > 7000).map((x) => `${x.team_number}${x.coordinator}`).join() === "7001true,7002false", r);
+  check(say("the app hears it, for this event only"), (await status("A")).coordinator === true && (await status("B")).coordinator === false &&
+    (await as(id("A", "lead"), fn("network_status"), { p_competition: "elsewhere" })).body.coordinator === false);
+
+  // The shared plan.
+  const getPlan = (team, who = "lead") => as(id(team, who), fn("shared_plan_get"), { p_competition: ev });
+  const give = (team, ids, who = "lead") => as(id(team, who), fn("leader_set_event_pool"), { p_competition: ev, p_user_ids: ids });
+  r = [await getPlan("A", "s1"), await getPlan("B", "strat"), await getPlan("C"), await getPlan("E")];
+  check(say("only Leaders of teams that share all see the plan"), r.every((x) => x.body?.code === "42501"), r);
+  r = [await give("A", [id("A", "s1")], "s1"), await give("B", [id("A", "s1")]), await give("C", [id("C", "s1")])];
+  check(say("only a Leader gives scouts, of the own team, when it shares all"), r.every((x) => x.status >= 400), r);
+  r = [await give("A", [id("A", "s1"), id("A", "strat")]), await give("B", [id("B", "s1"), id("B", "s2")])];
+  check(say("teams give scouts"), r.every((x) => x.body === 2), r);
+  const ownJob = (team, who, match, robot = 999) => 
+    rpc(db, fn("leader_set_match_assignments"), { p_requester_id: id(team, "lead"), p_password: password, p_competition_id: ev,
+      p_rows: [{ assigned_to: id(team, who), match_number: match, team_number: robot }] });
+  await ownJob("B", "s1", 5);
+  r = (await getPlan("A")).body;
+  const person = (name) => r.pool.find((x) => x.user_name === name)?.user_id;
+  check(say("the coordinator gets the scouts with first names"), r.coordinator && r.pool.map((x) => `${x.user_name} ${x.scout_team}`).join() ===
+    "FirstAs1 7001,FirstAstrat 7001,FirstBs1 7002,FirstBs2 7002" && clean(r.pool), r.pool);
+  check(say("and when they are busy, without the robot"), r.busy.length === 1 && r.busy[0].assigned_to === person("FirstBs1") &&
+    r.busy[0].match_number === 5 && !("team_number" in r.busy[0]), r.busy);
+  check(say("a Leader sees which scouts the own team gives"), r.mine.join() === [id("A", "s1"), id("A", "strat")].sort().join(), r.mine);
+  const b1 = person("FirstBs1"), b2 = person("FirstBs2"), a1 = person("FirstAs1"), aStrat = person("FirstAstrat");
+  const save = (rows, clear = [], who = id("A", "lead")) => as(who, fn("coordinator_save_shared_plan"), { p_competition: ev, p_clear: clear, p_rows: rows });
+  const job = (who, match, robot, more = {}) => ({ assigned_to: who, match_level: "qm", set_number: 1, match_number: match, team_number: robot, ...more });
+  r = [await save([job(b1, 1, 254)], [], id("B", "lead")), await save([job("nobody", 1, 254)]), await save([job(b1, 0, 254)]),
+    await save([job(b1, 1, 254, { kind: "super" })]), await save([job(b1, 1, 254), job("nobody", 1, 118)])];
+  check(say("a plan of somebody else, or with a wrong row, is refused"), r.every((x) => x.status >= 400) &&
+    (await getPlan("A")).body.plan.length === 0, r);
+  r = await save([job(b1, 1, 254), job(b2, 1, 118), job(a1, 1, 1690), job(aStrat, 2, 254), job(b1, 5, 254)]);
+  check(say("the own assignment of a team stays, and the answer counts what was saved"), r.body === 4, r);
+  r = (await getPlan("B")).body;
+  check(say("every Leader sees the whole plan, with first names"), r.plan.map((x) => `${x.match_number} ${x.user_name} ${x.scout_team} ${x.team_number}`).join() ===
+    "1 FirstAs1 7001 1690,1 FirstBs1 7002 254,1 FirstBs2 7002 118,2 FirstAstrat 7001 254" && clean(r.plan) &&
+    r.coordinator === false && r.pool === null && r.busy === null && r.coordinators.map((x) => x.name + x.team).join() === "FirstAlead7001", r);
+  const myJobs = async (team, who) => (await as(id(team, who), fn("my_match_assignments"))).body.map((x) => `${x.match_number}:${x.team_number}`).sort().join();
+  check(say("a scout finds it in the normal list"), (await myJobs("B", "s1")) === "1:254,5:999", await myJobs("B", "s1"));
+  await ownJob("B", "s1", 1, 888);
+  r = [await myJobs("B", "s1"), (await save([job(b1, 1, 254)])).body, await myJobs("B", "s1")];
+  check(say("the own assignment of a team replaces the shared one"), r.join("|") === "1:888,5:999|0|1:888,5:999", r);
+  r = [(await save([job(b2, 1, 2056)], ["qm_1_1"])).body, (await getPlan("A")).body.plan.map((x) => `${x.match_number}:${x.team_number}`).join(), await myJobs("B", "s1")];
+  check(say("a match is planned again, and own assignments are not cleared"), r.join("|") === "1|1:2056,2:254|1:888,5:999", r);
+  await give("B", [id("B", "s1")]);
+  check(say("a scout who is not given anymore leaves the plan"), (await getPlan("A")).body.plan.length === 1 && (await myJobs("B", "s2")) === "");
+  await give("B", [id("B", "s1"), id("B", "s2")]);
+  await save([job(b2, 3, 254)]);
+  r = [(await answer("B", false)).body, await getPlan("A"), await myJobs("B", "s2"), await myJobs("B", "s1"), (await changes()).state !== state];
+  check(say("a team that says No leaves the plan and keeps its own assignments"), r[0] === false &&
+    r[1].body.plan.every((x) => x.scout_team === 7001) && r[1].body.pool.every((x) => x.scout_team === 7001) &&
+    r[2] === "" && r[3] === "1:888,5:999" && r[4], r);
+  check(say("and its forms are not sent anymore"), from(await forms("A"), "B").length === 0);
+  await answer("B", true);
+  check(say("after a new Yes it has to give its scouts again"), (await getPlan("B")).body.mine.length === 0);
+  await answer("A", false);
+  r = [await status("A"), await save([])];
+  check(say("a coordinator whose team says No makes no plan"), r[1].body?.code === "42501" && (await getPlan("B")).body.coordinators.length === 0, r);
+  await answer("A", true);
+  r = [await setCoordinator("admin", id("A", "lead"), false), await status("A")];
+  check(say("an admin takes it back"), r[0].body === false && r[1].coordinator === false, r);
+
+  // An admin turns sharing on again: what V3.2 asked, not more.
+  await answer("B", false);
+  const list = ftc ? "admin_ftc_private_teams" : "admin_private_teams", on = ftc ? "admin_ftc_sharing_on" : "admin_team_sharing_on";
+  r = [await as("scout", list), await as("scout", on, { p_team: teams.B }), await as("admin", on, { p_team: teams.E })];
+  check(say("only an admin, and only a team that answered"), r.every((x) => x.status >= 400), r);
+  r = (await as("admin", list)).body;
+  check(say("an admin sees the teams that said No"), r.filter((x) => x.team_number > 7000).map((x) => `${x.team_number}${x.team_name}`).join() === "7002TeamB,7004TeamD", r);
+  r = [(await as("admin", on, { p_team: teams.B })).body, await status("B")];
+  check(say("turned on by an admin: without the names, Super, pit and the plan"), r[0] === true && r[1].sharing === true && r[1].sharing_level === 1 &&
+    (await getPlan("B")).body?.code === "42501" && from(await forms("A"), "B").every((x) => x.scouterName === "Team 7002"), r);
+  if (!ftc) {
+    await answer("B", true);
+    await as(id("B", "lead"), "team_sharing_set", { p_shared: true });
+    check(say("an older app's Yes does not take back the newer one"), (await status("B")).sharing_level === 2);
+    await as(id("B", "lead"), "team_sharing_set", { p_shared: false });
+    await as(id("B", "lead"), "team_sharing_set", { p_shared: true });
+    check(say("an older app's Yes after a No is the old one"), (await status("B")).sharing_level === 1);
+  }
+  row1 = await one(`select count(*)::int as n from public."${formTable}" where competition = $1`, [ev]);
+  check(say("no form was lost on the way"), row1.n === 20, row1);
+  check(say("nor an own assignment"), (await one(`select count(*)::int as n from public.${jobsTable} where competition_id = $1 and not shared`, [ev])).n === 2);
+}
+// FTC accounts can choose their id: that of an FRC admin gives nothing.
+await db.query(`insert into public.ftc_users (id, name, password, role, team_number, team_name) values ('admin', 'Not An Admin', $1, 'Leader', 7002, 'TeamB')`, [password]);
+r = (await as("admin", "ftc_network_status", { p_competition: "2627-SHARE" })).body;
+check("FTC: an account with the id of an admin is not one", r.admin === false && r.coordinator === false, r);
+await db.query("delete from public.ftc_users where id = 'admin'");
+row1 = (await db.query(`select p.proname as name from pg_proc p where p.pronamespace = 'public'::regnamespace
+  and has_function_privilege('anon', p.oid, 'execute')
+  and p.proname = any($1)`, [["shared_kinds", "shared_forms_check", "first_name", "shared_person", "team_shares_all", "team_sharing_left",
+  "network_makes_plan", "ftc_shared_kinds", "ftc_network_is_admin", "ftc_network_is_coordinator", "ftc_network_team_forms",
+  "ftc_team_is_private", "ftc_team_shares_all", "ftc_team_sharing_left", "ftc_network_data_open", "ftc_network_makes_plan", "ftc_shared_forms_check"]])).rows;
+check("nobody calls the helpers directly", row1.length === 0, row1);
+row1 = [];
+for (const table of ["ftc_team_sharing", "ftc_event_coordinators", "ftc_event_pool"]) {
+  const t = await one(`select relrowsecurity as rls, has_table_privilege('anon', oid, 'select,insert,update,delete') as anon
+    from pg_class where oid = $1::regclass`, [`public.${table}`]);
+  if (!t.rls || t.anon) row1.push(table);
+}
+check("nobody reads the FTC sharing tables directly", row1.length === 0, row1);
 
 // --- A third run, now with data ------------------------------------------------------------
 const everything = async () => {

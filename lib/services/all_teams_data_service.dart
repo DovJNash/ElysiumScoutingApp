@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
+import '../models/pit_scouting_entry.dart';
 import '../models/scouting_entry.dart';
+import '../models/super_scouting_entry.dart';
 import 'auth_service.dart';
 import 'blob_store.dart';
 
@@ -15,9 +17,24 @@ class AllTeamsNotOpen implements Exception {
   const AllTeamsNotOpen(this.teamForms, this.needed);
 }
 
-/// The match forms of every team at one event.
+/// The kinds of forms that teams share (V3.3; before, only match forms).
+enum SharedForms {
+  match('ID'),
+  superScouting('ID', 'super'),
+  pit('id');
+
+  /// The column of a form's own id.
+  final String id;
+  final String? _name;
+  const SharedForms(this.id, [this._name]);
+
+  /// What the server calls it.
+  String get kind => _name ?? name;
+}
+
+/// The forms of one kind of every team that shares, at one event.
 class AllTeamsData {
-  final List<ScoutingEntry> entries;
+  final List<Map<String, dynamic>> rows;
 
   /// When they were last downloaded.
   final DateTime? updatedAt;
@@ -25,7 +42,18 @@ class AllTeamsData {
   /// The server could not be reached: this is the copy saved on the device.
   final bool savedCopy;
 
-  const AllTeamsData(this.entries, {this.updatedAt, this.savedCopy = false});
+  AllTeamsData(this.rows, {this.updatedAt, this.savedCopy = false});
+
+  late final List<ScoutingEntry> entries = [
+    for (final row in rows) ScoutingEntry.fromMap(row, overrideSynced: true),
+  ];
+  late final List<SuperScoutingEntry> superEntries = [
+    for (final row in rows)
+      SuperScoutingEntry.fromMap(row, overrideSynced: true),
+  ];
+  late final List<PitScoutingEntry> pitEntries = [
+    for (final row in rows) PitScoutingEntry.fromMap(row, overrideSynced: true),
+  ];
 }
 
 class _EventData {
@@ -37,44 +65,47 @@ class _EventData {
   DateTime? fullAt;
   DateTime? fetchedAt;
 
-  _EventData(this.rows, {this.cursor, this.fullAt, this.fetchedAt});
+  /// The answers of the teams at the last download, as a mark of the server.
+  String? state;
 
-  List<ScoutingEntry> get entries => [
-        for (final row in rows.values)
-          ScoutingEntry.fromMap(Map<String, dynamic>.from(row),
-              overrideSynced: true),
-      ];
+  _EventData(this.rows, {this.cursor, this.fullAt, this.fetchedAt, this.state});
+
+  List<Map<String, dynamic>> get list =>
+      [for (final row in rows.values) Map<String, dynamic>.from(row)];
 
   Map<String, dynamic> toJson() => {
         'rows': rows.values.toList(),
         'cursor': cursor,
         'fullAt': fullAt?.toIso8601String(),
         'fetchedAt': fetchedAt?.toIso8601String(),
+        'state': state,
       };
 
-  static _EventData fromJson(Map<String, dynamic> m) => _EventData(
+  static _EventData fromJson(Map<String, dynamic> m, SharedForms kind) =>
+      _EventData(
         {
           for (final r in (m['rows'] as List? ?? const []))
-            if (r is Map) r['ID'].toString(): Map<String, dynamic>.from(r),
+            if (r is Map) r[kind.id].toString(): Map<String, dynamic>.from(r),
         },
         cursor: m['cursor'] as String?,
         fullAt: DateTime.tryParse(m['fullAt']?.toString() ?? ''),
         fetchedAt: DateTime.tryParse(m['fetchedAt']?.toString() ?? ''),
+        state: m['state'] as String?,
       );
 }
 
-/// Match forms of every team at one event (the "All teams" data view).
+/// The forms of every team that shares, at one event (the section "Shared").
 ///
-/// V2.2.1: they are saved on the device (without scouter names), so they
-/// stay at a venue with no signal, and after the first download only the
-/// forms that changed are downloaded. The server gives them only to teams
-/// that sent enough match forms at the event ([AllTeamsNotOpen]).
+/// They are saved on the device, so they stay at a venue with no signal, and
+/// after the first download only the forms that changed are downloaded. The
+/// server gives them only to teams that sent enough match forms at the event
+/// ([AllTeamsNotOpen]).
 class AllTeamsDataService {
   AllTeamsDataService._();
   static final instance = AllTeamsDataService._();
 
-  /// Events kept on the device.
-  static const keepEvents = 3;
+  /// Copies kept on the device: three events, each with three kinds.
+  static const keep = 9;
 
   /// Every so often everything is downloaded again (deleted forms are only
   /// listed by the server for 3 days).
@@ -88,33 +119,41 @@ class AllTeamsDataService {
 
   SupabaseClient get _client => Supabase.instance.client;
 
-  String _key(int team, String competitionId) =>
-      'all_teams_v1_${SupabaseConfig.projectRef}_${team}_$competitionId';
+  bool get _ftc => AuthService.instance.currentUser?.isFtc ?? false;
+  String _fn(String name) => _ftc ? 'ftc_$name' : name;
+
+  String _key(int team, String competitionId, SharedForms kind) =>
+      'all_teams_v2_${SupabaseConfig.projectRef}_${_ftc ? 'ftc' : 'frc'}'
+      '${team}_${competitionId}_${kind.kind}';
+
+  /// The name of V2.2.1, so the copies of older versions are removed too.
   String get _indexKey => 'all_teams_v1_${SupabaseConfig.projectRef}_index';
 
-  /// The match forms of every team for [competitionId]. Offline, the saved
+  /// The forms of every team for [competitionId]. Offline, the saved
   /// copy ([AllTeamsData.savedCopy]). Throws [AllTeamsNotOpen], or a
   /// [StateError] when nothing can be shown.
   Future<AllTeamsData> load(
     String competitionId, {
+    SharedForms kind = SharedForms.match,
     bool refresh = false,
   }) async {
     final user = AuthService.instance.currentUser;
-    final account = await AuthService.instance.credentials();
-    if (user == null || account == null) return const AllTeamsData([]);
-    final key = _key(user.teamNumber, competitionId);
-    final data = _events[key] ??= await _readSaved(key) ?? _EventData({});
+    final account = await AuthService.instance.teamCredentials();
+    if (user == null || account == null) return AllTeamsData(const []);
+    final key = _key(user.teamNumber, competitionId, kind);
+    final data = _events[key] ??= await _readSaved(key, kind) ?? _EventData({});
     final fetched = data.fetchedAt;
     if (!refresh &&
         fetched != null &&
         DateTime.now().difference(fetched) < const Duration(minutes: 2)) {
-      return AllTeamsData(data.entries, updatedAt: fetched);
+      return AllTeamsData(data.list, updatedAt: fetched);
     }
     try {
-      await _download(data, competitionId, account);
+      await _download(data, competitionId, kind, account);
       data.fetchedAt = DateTime.now();
-      await _save(key, data);
-      return AllTeamsData(data.entries, updatedAt: data.fetchedAt);
+      // The team stopped sharing meanwhile: nothing stays on the device.
+      if (identical(_events[key], data)) await _save(key, data);
+      return AllTeamsData(data.list, updatedAt: data.fetchedAt);
     } on PostgrestException catch (error) {
       if (error.code == '42501' && error.message.contains('match forms')) {
         final needed =
@@ -139,8 +178,7 @@ class AllTeamsDataService {
         'Could not load the forms of all teams. Check your internet connection.',
       );
     }
-    return AllTeamsData(data.entries,
-        updatedAt: data.fetchedAt, savedCopy: true);
+    return AllTeamsData(data.list, updatedAt: data.fetchedAt, savedCopy: true);
   }
 
   Future<int> _teamForms(
@@ -148,7 +186,7 @@ class AllTeamsDataService {
     ({String userId, String password}) account,
   ) async {
     try {
-      final result = await _client.rpc('network_status', params: {
+      final result = await _client.rpc(_fn('network_status'), params: {
         'p_user_id': account.userId,
         'p_password': account.password,
         'p_competition': competitionId,
@@ -163,22 +201,35 @@ class AllTeamsDataService {
   Future<void> _download(
     _EventData data,
     String competitionId,
+    SharedForms kind,
     ({String userId, String password}) account,
   ) async {
-    final full = data.cursor == null ||
+    final cursor = DateTime.tryParse(data.cursor ?? '');
+    final since = cursor?.subtract(overlap).toUtc().toIso8601String();
+    final changes = Map<String, dynamic>.from(await _ask(
+        'shared_forms_changes',
+        {
+          'p_competition': competitionId,
+          'p_since': since,
+        },
+        account) as Map);
+    final state = changes['state']?.toString();
+    final full = since == null ||
         data.fullAt == null ||
+        // A team said Yes or No: other forms, and names come or go.
+        state != data.state ||
         DateTime.now().difference(data.fullAt!) >= fullEvery;
-    String? since;
-    if (!full) {
-      final cursor = DateTime.tryParse(data.cursor!);
-      since = cursor?.subtract(overlap).toUtc().toIso8601String();
-    }
-    final rows = await _changes(competitionId, account, since);
-    final gone = since == null
+    final rows =
+        await _changes(competitionId, kind, account, full ? null : since);
+    final gone = full
         ? const <String>{}
-        : await _deleted(competitionId, account, since);
+        : {
+            for (final id in changes[kind.kind] as List? ?? const [])
+              id.toString(),
+          };
     final next = full ? <String, Map<String, dynamic>>{} : data.rows;
-    applyChanges(next, rows, gone);
+    applyChanges(next, rows, gone, id: kind.id);
+    data.state = state;
     if (full) {
       data.rows
         ..clear()
@@ -200,18 +251,19 @@ class AllTeamsDataService {
   static void applyChanges(
     Map<String, Map<String, dynamic>> into,
     List<Map<String, dynamic>> rows,
-    Set<String> gone,
-  ) {
+    Set<String> gone, {
+    String id = 'ID',
+  }) {
     for (final row in rows) {
-      final id = row['ID'].toString();
+      final key = row[id].toString();
       final unique = row['uniqueKey'];
       if (unique != null) {
-        into.removeWhere((k, r) => k != id && r['uniqueKey'] == unique);
+        into.removeWhere((k, r) => k != key && r['uniqueKey'] == unique);
       }
-      into[id] = row;
+      into[key] = row;
     }
-    for (final id in gone) {
-      into.remove(id);
+    for (final key in gone) {
+      into.remove(key);
     }
   }
 
@@ -230,8 +282,20 @@ class AllTeamsDataService {
     return newest;
   }
 
+  Future<Object?> _ask(
+    String function,
+    Map<String, dynamic> params,
+    ({String userId, String password}) account,
+  ) =>
+      _client.rpc(_fn(function), params: {
+        'p_user_id': account.userId,
+        'p_password': account.password,
+        ...params,
+      }).timeout(const Duration(seconds: 30));
+
   Future<List<Map<String, dynamic>>> _changes(
     String competitionId,
+    SharedForms kind,
     ({String userId, String password}) account,
     String? since,
   ) async {
@@ -240,51 +304,39 @@ class AllTeamsDataService {
     Object? afterAt;
     Object? afterId;
     while (true) {
-      final rows = await _client.rpc('all_teams_scouting_since', params: {
-        'p_user_id': account.userId,
-        'p_password': account.password,
-        'p_competition': competitionId,
-        'p_since': since,
-        'p_after_at': afterAt,
-        'p_after_id': afterId,
-        'p_limit': page,
-      }).timeout(const Duration(seconds: 30)) as List;
+      final rows = await _ask(
+          'shared_forms_since',
+          {
+            'p_competition': competitionId,
+            'p_kind': kind.kind,
+            'p_since': since,
+            'p_after_at': afterAt,
+            'p_after_id': afterId,
+            'p_limit': page,
+          },
+          account) as List;
       for (final row in rows) {
         if (row is Map) all.add(Map<String, dynamic>.from(row));
       }
       if (rows.length < page || all.isEmpty) break;
       afterAt = all.last['updated_at'];
-      afterId = all.last['ID'];
+      afterId = all.last[kind.id];
     }
     return all;
   }
 
-  Future<Set<String>> _deleted(
-    String competitionId,
-    ({String userId, String password}) account,
-    String since,
-  ) async {
-    final rows = await _client.rpc('all_teams_deleted_since', params: {
-      'p_user_id': account.userId,
-      'p_password': account.password,
-      'p_competition': competitionId,
-      'p_since': since,
-    }).timeout(const Duration(seconds: 20)) as List;
-    return {for (final r in rows.cast<Map>()) r['record_id'].toString()};
-  }
-
-  Future<_EventData?> _readSaved(String key) async {
+  Future<_EventData?> _readSaved(String key, SharedForms kind) async {
     try {
       final text = await BlobStore.instance.read(key);
       if (text == null) return null;
       return _EventData.fromJson(
-          Map<String, dynamic>.from(json.decode(text) as Map));
+          Map<String, dynamic>.from(json.decode(text) as Map), kind);
     } catch (_) {
       return null;
     }
   }
 
-  /// Saves the event and keeps only the [keepEvents] newest events.
+  /// Saves the copy and keeps only the [keep] newest ones.
   Future<void> _save(String key, _EventData data) async {
     final store = BlobStore.instance;
     try {
@@ -292,7 +344,7 @@ class AllTeamsDataService {
       final index = await _index();
       index.remove(key);
       index.insert(0, key);
-      while (index.length > keepEvents) {
+      while (index.length > keep) {
         await store.delete(index.removeLast());
       }
       await store.write(_indexKey, json.encode(index));

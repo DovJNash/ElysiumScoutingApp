@@ -369,7 +369,12 @@ class _AccountButton extends StatelessWidget {
   const _AccountButton();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: LocaleService.instance,
+        builder: (context, _) => _button(context),
+      );
+
+  Widget _button(BuildContext context) {
     final user = AuthService.instance.currentUser;
     final initial = (user?.name.trim().isNotEmpty ?? false)
         ? user!.name.trim().characters.first.toUpperCase()

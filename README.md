@@ -26,6 +26,17 @@ Every account needs its team's code for that role (see
 [Team access codes](#team-access-codes)). A new account needs either a password or a
 Google account (V3; website and Android).
 
+## New in V3.3
+
+- Shared scouting also has the Super and Pit forms of the other teams, and every shared form shows the
+  first name and the team of its scout. Teams that said Yes in V3.2 are asked again, and until then
+  they share what they agreed to.
+- Shared assignments: the teams that share plan the scouting of an event together. Every Leader
+  chooses which scouts to give, and the coordinators that an admin chose make the plan.
+- FTC teams have shared scouting too, with other FTC teams.
+- On Windows the app updates without black windows, and opens again by itself. The update to V3.3
+  still runs the old way.
+
 ## New in V3.2
 
 - The forms of a new game: write the questions in a list, load it in the form editor and publish
@@ -161,11 +172,18 @@ which robot in each match, or each person's shifts and breaks. *Save as image* m
 picture of the shifts or of the breaks, to send to the team (V3).
 
 **Shared scouting (V3.2: only for teams that want it).** A window asks a Leader whose team did
-not choose yet: Yes or No, for the whole team.
-- *Yes:* the team gets a section of its own, *Shared*, left of Strategy, with the numbers from the
-  match forms of all the teams that share. It opens after the own scouts sent 4 match forms at
-  the event. Names are never shared, only the team number. *What is shared* explains it, and a
-  Leader can stop there.
+not choose yet: Yes or No, for the whole team. FRC teams share with FRC teams, and FTC teams with
+FTC teams (V3.3).
+- *Yes:* the team gets a section of its own, *Shared*, left of Strategy, with the Match, Super and Pit
+  forms of all the teams that share (FTC: match forms). It opens after the own scouts sent 4 match
+  forms at the event. Every form shows the first name and the team of its scout, never the whole name.
+  *What is shared* explains it, and a Leader can stop there.
+- *Yes in V3.2:* that question was only about match forms without names. Such a team shares only
+  that until a Leader answers the new question.
+- *Shared, Assignments (V3.3, Leaders):* one plan for the scouts of all the teams that share. Each
+  Leader chooses which scouts to give. The coordinators of the event, whom an admin turns on in the
+  Admin tools, assign them, by hand or automatically. What a scout's own team assigned always stays.
+  The scouts see these matches in *Assigned to you* like any other.
 - *No:* the app shows nothing about sharing. The server gives nothing of the team to other teams,
   and nothing of theirs to it, also the pictures of robots. An admin can turn it on again for the
   team in the Admin tools, which list the teams that said No.
@@ -464,14 +482,17 @@ the server, and a normal build has none of it.
 bash tool/build_test_app.sh 1
 ```
 
-The number is that of the test, so this makes `3.2.0-test.1`, in `build/test_app`. The test app
+The number is that of the test, so this makes `3.3.0-test.1`, in `build/test_app`. The test app
 looks for newer test versions on GitHub and offers them; the real app never sees those. How to
 publish one: [UPDATING.md](UPDATING.md#releasing-a-test-version).
 
 It opens as `Demo Leader`. The others are `Demo Strategy 1`, `Demo Strategy 2` and
-`Demo Scouter`; the password of all of them is `demo`. What is sent stays on that phone.
+`Demo Scouter`. `FTC Leader`, `FTC Strategy` and `FTC Scouter` are an FTC team, and `Dana` (1690),
+`Amit` (5990) and `Maya` (FTC) are Leaders of other teams that share. The password of all of them
+is `demo`. What is sent stays on that phone.
 The event begins again when the app is opened after more than three hours.
-`tool/demo/make_data.mjs` records the pretend data from the local copy, and
+`tool/demo/make_data.mjs` records the pretend data from the local copy,
+`tool/demo/make_more.mjs` adds the other teams and FTC (V3.3), and
 `tool/demo/compare.dart` compares the answers with the real database functions.
 
 ### Updates

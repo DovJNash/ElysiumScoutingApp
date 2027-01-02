@@ -789,6 +789,7 @@ begin
     do update set assigned_by = excluded.assigned_by,
                   team_number = excluded.team_number,
                   kind = excluded.kind,
+                  shared = false, -- V3.3
                   assigned_at = now();
   else
     delete from public.match_assignments a
@@ -1759,6 +1760,7 @@ begin
     do update set assigned_by = excluded.assigned_by,
                   team_number = excluded.team_number,
                   kind = excluded.kind,
+                  shared = false, -- V3.3
                   assigned_at = now();
     v_count := v_count + 1;
   end loop;
@@ -2915,7 +2917,10 @@ begin
          a.match_level, a.set_number, a.match_number, a.team_number, a.kind
   from public.ftc_match_assignments a
   join public.ftc_users u on u.id = a.assigned_to
-  where a.competition_id = p_competition_id;
+  where a.competition_id = p_competition_id
+    and (u.team_number = v_leader.team_number
+         or not (public.ftc_team_is_private(v_leader.team_number)
+                 or public.ftc_team_is_private(u.team_number)));
 end;
 $$;
 
@@ -2974,6 +2979,7 @@ begin
     do update set assigned_by = excluded.assigned_by,
                   team_number = excluded.team_number,
                   kind = excluded.kind,
+                  shared = false, -- V3.3
                   assigned_at = now();
     v_count := v_count + 1;
   end loop;
@@ -3055,6 +3061,7 @@ begin
     do update set assigned_by = excluded.assigned_by,
                   team_number = excluded.team_number,
                   kind = excluded.kind,
+                  shared = false, -- V3.3
                   assigned_at = now();
   else
     delete from public.ftc_match_assignments a
@@ -3190,6 +3197,12 @@ revoke all on public.team_signup_requests from anon, authenticated;
 create or replace function public.network_forms_needed()
 returns integer language sql immutable as $$ select 4 $$;
 
+-- V3.3: what other teams see of a scout's name.
+create or replace function public.first_name(p_name text)
+returns text language sql immutable
+as $$ select split_part(trim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), ' ', 1) $$;
+revoke all on function public.first_name(text) from public, anon, authenticated;
+
 create or replace function public.network_is_admin(p_user_id text)
 returns boolean
 language sql stable security definer set search_path = public
@@ -3236,6 +3249,9 @@ create table if not exists public.team_sharing (
   decided_by text,
   decided_at timestamptz not null default now()
 );
+-- V3.3: which question the Yes answered. 1: match forms and robot pictures,
+-- without names (V3.2). 2: also names, Super and Pit forms, and assignments.
+alter table public.team_sharing add column if not exists level smallint not null default 1;
 alter table public.team_sharing enable row level security;
 revoke all on public.team_sharing from anon, authenticated;
 
@@ -3246,6 +3262,27 @@ language sql stable security definer set search_path = public
 as $$
   select exists (
     select 1 from public.team_sharing where team_number = p_team and not shared)
+$$;
+
+-- V3.3: the team said Yes to everything that is shared since then.
+create or replace function public.team_shares_all(p_team integer)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.team_sharing t
+    where t.team_number = p_team and t.shared and t.level >= 2)
+$$;
+
+-- V3.3: the team said No. Its scouts leave the shared plans.
+create or replace function public.team_sharing_left(p_team integer)
+returns void
+language sql security definer set search_path = public
+as $$
+  delete from public.match_assignments a using public.app_users u
+  where a.shared and u.id = a.assigned_to and u.team_number = p_team;
+  delete from public.event_pool p using public.app_users u
+  where u.id = p.user_id and u.team_number = p_team;
 $$;
 
 create or replace function public.network_data_open(p_user public.app_users, p_competition text)
@@ -3275,14 +3312,52 @@ begin
   if p_shared is null then
     raise exception 'Choose Yes or No' using errcode = '22023';
   end if;
-  insert into public.team_sharing (team_number, shared, decided_by)
+  insert into public.team_sharing as t (team_number, shared, decided_by)
   values (v_user.team_number, p_shared, v_user.id)
   on conflict (team_number) do update set
-    shared = excluded.shared, decided_by = excluded.decided_by, decided_at = now();
+    shared = excluded.shared, decided_by = excluded.decided_by, decided_at = now(),
+    -- An older app does not take back a Yes to the newer question.
+    level = case when t.shared and excluded.shared then t.level else 1 end;
+  if not p_shared then
+    perform public.team_sharing_left(v_user.team_number);
+  end if;
+  return p_shared;
+end;
+$$;
+
+-- A Leader's answer to the question of V3.3.
+create or replace function public.team_sharing_answer(
+  p_user_id text, p_password text, p_shared boolean
+)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can do this.' using errcode = '42501';
+  end if;
+  if p_shared is null then
+    raise exception 'Choose Yes or No' using errcode = '22023';
+  end if;
+  insert into public.team_sharing (team_number, shared, level, decided_by)
+  values (v_user.team_number, p_shared, case when p_shared then 2 else 1 end, v_user.id)
+  on conflict (team_number) do update set
+    shared = excluded.shared, level = excluded.level,
+    decided_by = excluded.decided_by, decided_at = now();
+  if not p_shared then
+    perform public.team_sharing_left(v_user.team_number);
+  end if;
   return p_shared;
 end;
 $$;
 revoke all on function public.team_is_private(integer) from public, anon, authenticated;
+revoke all on function public.team_shares_all(integer) from public, anon, authenticated;
+revoke all on function public.team_sharing_left(integer) from public, anon, authenticated;
+revoke all on function public.team_sharing_answer(text, text, boolean) from public;
+grant execute on function public.team_sharing_answer(text, text, boolean) to anon, authenticated;
 revoke all on function public.team_sharing_set(text, text, boolean) from public;
 grant execute on function public.team_sharing_set(text, text, boolean) to anon, authenticated;
 
@@ -3290,6 +3365,16 @@ revoke all on function public.network_is_admin(text) from public, anon, authenti
 revoke all on function public.network_is_coordinator(text, text) from public, anon, authenticated;
 revoke all on function public.network_team_forms(integer, text) from public, anon, authenticated;
 revoke all on function public.network_data_open(public.app_users, text) from public, anon, authenticated;
+
+-- V3.3: a Leader who makes the shared plan of the event.
+create or replace function public.network_makes_plan(p_user public.app_users, p_competition text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select p_user.role = 'Leader' and public.team_shares_all(p_user.team_number)
+     and public.network_is_coordinator(p_user.id, p_competition)
+$$;
+revoke all on function public.network_makes_plan(public.app_users, text) from public, anon, authenticated;
 
 -- What the account can do in the network at a competition (p_competition
 -- may be empty: then only admin).
@@ -3314,16 +3399,22 @@ begin
     -- V3.2: the team's choice (null: no Leader answered yet).
     'sharing', (select t.shared from public.team_sharing t
                 where t.team_number = v_user.team_number),
+    -- V3.3: the question that a Yes answered.
+    'sharing_level', (select case when t.shared then t.level else 0 end
+                      from public.team_sharing t
+                      where t.team_number = v_user.team_number),
     'scouts_per_team', coalesce(
       (select scouts_per_team from public.event_settings where competition_id = v_comp), 2),
     'pool', coalesce((
       select jsonb_agg(p.user_id order by p.user_id) from public.event_pool p
       where p.competition_id = v_comp and p.team_number = v_user.team_number), '[]'::jsonb),
     'coordinators', coalesce((
-      select jsonb_agg(jsonb_build_object('name', u.name, 'team', u.team_number)
+      select jsonb_agg(jsonb_build_object('name', public.first_name(u.name), 'team', u.team_number)
                        order by u.team_number, u.name)
       from public.event_coordinators c join public.app_users u on u.id = c.user_id
-      where c.competition_id = v_comp), '[]'::jsonb)
+      where c.competition_id = v_comp and u.role = 'Leader'
+        and public.team_shares_all(v_user.team_number)
+        and public.team_shares_all(u.team_number)), '[]'::jsonb)
   );
 end;
 $$;
@@ -3407,8 +3498,15 @@ begin
 end;
 $$;
 
--- The assignments overview: coordinators of the event (and admins) see
--- every team's assignments there, instead of team 1937's Leaders.
+-- V3.3: a person of another team at an event, without the account's id.
+create or replace function public.shared_person(p_competition text, p_user_id text)
+returns text language sql immutable
+as $$ select md5(p_competition || ':' || p_user_id) $$;
+revoke all on function public.shared_person(text, text) from public, anon, authenticated;
+
+-- The assignments overview: the own team's. A coordinator of the event (and
+-- an admin) also gets the shared plan, with first names (V3.3; before, every
+-- assignment of every team).
 drop function if exists public.team_assignment_overview(text, text, text);
 create function public.team_assignment_overview(
   p_user_id text,
@@ -3433,16 +3531,19 @@ declare
   v_all boolean;
 begin
   v_user := public.app_verified_user(p_user_id, p_password);
-  v_all := public.network_is_coordinator(v_user.id, p_competition_id)
-    and not public.team_is_private(v_user.team_number);
+  v_all := public.network_makes_plan(v_user, p_competition_id);
   return query
-  select a.assigned_to, u.name, u.team_number, a.match_level, a.set_number,
+  select case when u.team_number = v_user.team_number then a.assigned_to
+              else public.shared_person(p_competition_id, a.assigned_to) end,
+         case when u.team_number = v_user.team_number then u.name
+              else public.first_name(u.name) end,
+         u.team_number, a.match_level, a.set_number,
          a.match_number, a.team_number, a.kind, a.shared
   from public.match_assignments a
   join public.app_users u on u.id = a.assigned_to
   where a.competition_id = p_competition_id
     and (u.team_number = v_user.team_number
-         or (v_all and not public.team_is_private(u.team_number)))
+         or (v_all and a.shared and public.team_shares_all(u.team_number)))
   order by a.match_level, a.set_number, a.match_number, u.team_number, u.name;
 end;
 $$;
@@ -3464,6 +3565,9 @@ begin
   if v_user.role <> 'Leader' then
     raise exception 'Only a Leader can choose the team''s scouts';
   end if;
+  if not public.team_shares_all(v_user.team_number) then
+    raise exception 'Your team does not take part in shared scouting' using errcode = '42501';
+  end if;
   if trim(coalesce(p_competition, '')) = '' or jsonb_typeof(p_user_ids) <> 'array'
      or jsonb_array_length(p_user_ids) > 30 then
     raise exception 'Invalid list of scouts';
@@ -3480,6 +3584,12 @@ begin
     on conflict do nothing;
     v_count := v_count + 1;
   end loop;
+  -- V3.3: who is not given anymore leaves the plan.
+  delete from public.match_assignments a using public.app_users u
+  where a.competition_id = p_competition and a.shared
+    and u.id = a.assigned_to and u.team_number = v_user.team_number
+    and not exists (select 1 from public.event_pool p
+                    where p.competition_id = p_competition and p.user_id = u.id);
   return v_count;
 end;
 $$;
@@ -3495,14 +3605,14 @@ declare
   v_user public.app_users;
 begin
   v_user := public.app_verified_user(p_user_id, p_password);
-  if not public.network_is_coordinator(v_user.id, p_competition) then
+  if not public.network_makes_plan(v_user, p_competition) then
     raise exception 'Only a coordinator of this event can do this' using errcode = '42501';
   end if;
   return query
-  select p.user_id, u.name, p.team_number
+  select public.shared_person(p_competition, p.user_id), public.first_name(u.name), u.team_number
   from public.event_pool p join public.app_users u on u.id = p.user_id
-  where p.competition_id = p_competition
-  order by p.team_number, u.name;
+  where p.competition_id = p_competition and public.team_shares_all(u.team_number)
+  order by u.team_number, u.name;
 end;
 $$;
 
@@ -3516,7 +3626,7 @@ declare
   v_user public.app_users;
 begin
   v_user := public.app_verified_user(p_user_id, p_password);
-  if not public.network_is_coordinator(v_user.id, p_competition) then
+  if not public.network_makes_plan(v_user, p_competition) then
     raise exception 'Only a coordinator of this event can do this' using errcode = '42501';
   end if;
   if p_count is null or p_count < 0 or p_count > 20 then
@@ -3531,8 +3641,10 @@ end;
 $$;
 
 -- Coordinator: save the shared plan. The plan's earlier assignments in the
--- matches of p_clear ("qm_1_12") are removed first; each row is a match
--- scouting assignment of a scout in the event's pool. All or nothing.
+-- matches of p_clear ("qm_1_12") are removed first; each row is an assignment
+-- of a scout in the event's pool (assigned_to: the key of shared_person). All
+-- or nothing. V3.3: a team's own assignment stays, and the answer is how many
+-- of the rows were saved.
 create or replace function public.coordinator_save_shared_plan(
   p_user_id text, p_password text, p_competition text, p_clear jsonb, p_rows jsonb
 )
@@ -3546,10 +3658,12 @@ declare
   v_set integer;
   v_match integer;
   v_team integer;
+  v_kind text;
+  v_who public.app_users;
   v_count integer := 0;
 begin
   v_user := public.app_verified_user(p_user_id, p_password);
-  if not public.network_is_coordinator(v_user.id, p_competition) then
+  if not public.network_makes_plan(v_user, p_competition) then
     raise exception 'Only a coordinator of this event can do this' using errcode = '42501';
   end if;
   if jsonb_typeof(p_clear) <> 'array' or jsonb_typeof(p_rows) <> 'array'
@@ -3561,33 +3675,42 @@ begin
     and (a.match_level || '_' || a.set_number || '_' || a.match_number)
         in (select jsonb_array_elements_text(p_clear));
   for v_row in select * from jsonb_array_elements(p_rows) loop
-    if not exists (select 1 from public.event_pool p
-                   where p.competition_id = p_competition
-                     and p.user_id = v_row->>'assigned_to') then
+    select u.* into v_who
+    from public.event_pool p join public.app_users u on u.id = p.user_id
+    where p.competition_id = p_competition and public.team_shares_all(u.team_number)
+      and v_row->>'assigned_to' in (u.id, public.shared_person(p_competition, u.id));
+    if not found then
       raise exception 'Everyone in the plan must be one of the scouts the teams gave';
     end if;
     v_level := coalesce(v_row->>'match_level', 'qm');
     v_set := coalesce((v_row->>'set_number')::integer, 1);
     v_match := coalesce((v_row->>'match_number')::integer, 0);
     v_team := coalesce((v_row->>'team_number')::integer, 0);
+    v_kind := coalesce(v_row->>'kind', 'scouting');
     if v_match <= 0 or v_set <= 0 or v_team <= 0
+       or v_kind not in ('scouting', 'super')
        or v_level not in ('pm', 'qm', 'ef', 'qf', 'sf', 'f') then
       raise exception 'Invalid shared plan';
     end if;
-    insert into public.match_assignments(
+    if v_kind = 'super' and v_who.role not in ('Strategy', 'Leader') then
+      raise exception 'Super Scouting is assigned to a Strategy member or a Leader, for one robot';
+    end if;
+    insert into public.match_assignments as a (
       assigned_to, competition_id, match_level, set_number, match_number,
       assigned_by, team_number, kind, shared
     ) values (
-      v_row->>'assigned_to', p_competition, v_level, v_set, v_match,
-      v_user.id, v_team, 'scouting', true
+      v_who.id, p_competition, v_level, v_set, v_match,
+      v_user.id, v_team, v_kind, true
     )
     on conflict (assigned_to, competition_id, match_level, set_number, match_number)
     do update set assigned_by = excluded.assigned_by,
                   team_number = excluded.team_number,
                   kind = excluded.kind,
-                  shared = true,
-                  assigned_at = now();
-    v_count := v_count + 1;
+                  assigned_at = now()
+      where a.shared;
+    if found then
+      v_count := v_count + 1;
+    end if;
   end loop;
   return v_count;
 end;
@@ -3800,8 +3923,8 @@ begin
     raise exception 'No account has this name';
   end if;
   if p_add then
-    if v_target.role <> 'Leader' then
-      raise exception 'Only a Leader can be a coordinator';
+    if v_target.role <> 'Leader' or not public.team_shares_all(v_target.team_number) then
+      raise exception 'Only a Leader of a team that shares can be a coordinator';
     end if;
     insert into public.event_coordinators(competition_id, user_id, added_by)
     values (p_competition, v_target.id, v_user.id)
@@ -4680,6 +4803,7 @@ begin
     do update set assigned_by = excluded.assigned_by,
                   team_number = excluded.team_number,
                   kind = excluded.kind,
+                  shared = false, -- V3.3
                   assigned_at = now();
     v_count := v_count + 1;
   end loop;
@@ -4730,6 +4854,7 @@ begin
     do update set assigned_by = excluded.assigned_by,
                   team_number = excluded.team_number,
                   kind = excluded.kind,
+                  shared = false, -- V3.3
                   assigned_at = now();
   else
     delete from public.ftc_match_assignments a
@@ -6000,3 +6125,442 @@ grant execute on function public.ftc_account_name(text, text) to anon, authentic
 grant execute on function public.admin_accounts(text, text) to anon, authenticated;
 grant execute on function public.admin_rename(text, text, text, text, text) to anon, authenticated;
 grant execute on function public.admin_english_names(text, text, boolean) to anon, authenticated;
+
+-- ===================================================================
+-- V3.3: teams that share scout an event together.
+-- * shared_forms_since: match, Super and pit forms of the sharing teams.
+-- * shared_plan_get: the plan that the coordinators make for everybody.
+-- * The same for FTC. Its copies are made from the FRC functions by the
+--   block below, so both always work the same.
+-- ===================================================================
+
+-- Pit forms also say when they changed, like the other forms.
+alter table public.pit_scouting add column if not exists updated_at timestamptz not null default now();
+create index if not exists pit_scouting_updated_at_idx on public.pit_scouting(updated_at);
+drop trigger if exists pit_scouting_touch_updated_at on public.pit_scouting;
+create trigger pit_scouting_touch_updated_at
+before insert or update on public.pit_scouting
+for each row execute function public.form_touch_updated_at();
+
+-- The kinds of forms there are. FTC has match forms only.
+create or replace function public.shared_kinds()
+returns text[]
+language sql immutable security definer set search_path = public
+as $$ select array['match', 'super', 'pit'] $$;
+
+-- Refuses a team that does not take part, and one that did not send enough
+-- match forms of its own at the event.
+create or replace function public.shared_forms_check(p_user public.app_users, p_competition text)
+returns void
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  if public.team_is_private(p_user.team_number) then
+    raise exception 'Your team does not take part in shared scouting' using errcode = '42501';
+  end if;
+  if not public.network_data_open(p_user, p_competition) then
+    raise exception 'Your team needs to send % match forms at this event first',
+      public.network_forms_needed() using errcode = '42501';
+  end if;
+end;
+$$;
+
+-- The forms of one kind at a competition, changed after p_since (null: all),
+-- p_limit at a time in (updated_at, id) order. Never a team's own questions
+-- or an account's id. First names, Super and pit forms are only between teams
+-- that share all.
+create or replace function public.shared_forms_since(
+  p_user_id text,
+  p_password text,
+  p_competition text,
+  p_kind text,
+  p_since timestamptz default null,
+  p_after_at timestamptz default null,
+  p_after_id text default null,
+  p_limit integer default 1000
+)
+returns setof jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_all boolean;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  perform public.shared_forms_check(v_user, p_competition);
+  if p_kind is null or p_kind <> all (public.shared_kinds()) then
+    raise exception 'Unknown form kind' using errcode = '22023';
+  end if;
+  v_all := public.team_shares_all(v_user.team_number);
+  if p_kind <> 'match' and not v_all then
+    raise exception 'Your team does not share these forms' using errcode = '42501';
+  end if;
+  return query execute format($q$
+    select (to_jsonb(s) - 'extraRef' - 'extraAnswers') || jsonb_build_object(
+      'scouterId', 'team:' || u.team_number,
+      'scouterName', case when u.name is not null and ($3 and t.shares_all)
+        then public.first_name(u.name) || ', ' || u.team_number
+        else 'Team ' || u.team_number end,
+      'scoutingTeam', u.team_number,
+      -- The key has the scout's id in it. Another team gets a mark made from
+      -- it, so a form that was sent again still replaces the one before.
+      'uniqueKey', case when u.team_number = $2
+        then s."uniqueKey" else md5(s."uniqueKey") end)
+    from %1$s s
+    cross join lateral (
+      select coalesce(a.team_number, public.deleted_team(s."scouterId")) as team_number, a.name
+      from (select 1) one left join public.app_users a on a.id = s."scouterId"
+    ) u
+    cross join lateral (select public.team_shares_all(u.team_number) as shares_all) t
+    where u.team_number is not null
+      and not public.team_is_private(u.team_number)
+      and ($4 or t.shares_all)
+      and s.competition = $1
+      and ($5::timestamptz is null or s.updated_at > $5)
+      and ($6::timestamptz is null or (s.updated_at, s.%2$I) > ($6, coalesce($7, '')))
+    order by s.updated_at, s.%2$I
+    limit $8 $q$,
+    case p_kind when 'match' then 'public."Scouting"'
+                when 'super' then 'public."SuperScouting"'
+                else 'public.pit_scouting' end,
+    case p_kind when 'pit' then 'id' else 'ID' end)
+  using p_competition, v_user.team_number, v_all, p_kind = 'match', p_since,
+        p_after_at, p_after_id, least(greatest(coalesce(p_limit, 1000), 1), 1000);
+end;
+$$;
+
+-- What a phone with the forms still has to know: which forms were deleted
+-- after p_since (ids only), and a mark ("state") that changes when a team
+-- changes its choice. Then the phone gets everything again.
+create or replace function public.shared_forms_changes(
+  p_user_id text, p_password text, p_competition text, p_since timestamptz default null
+)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  perform public.shared_forms_check(v_user, p_competition);
+  return jsonb_build_object(
+    'state', (select md5(coalesce(string_agg(
+                t.team_number || ':' || t.shared || ':' || t.level, ',' order by t.team_number), ''))
+              from public.team_sharing t),
+    -- A form that was corrected is deleted and added again: it is not gone.
+    'match', (select coalesce(jsonb_agg(distinct d.record_id), '[]'::jsonb)
+              from public.deleted_forms d
+              where d.kind = 'scouting' and d.deleted_at > p_since
+                and not exists (select 1 from public."Scouting" s where s."ID" = d.record_id)),
+    'super', (select coalesce(jsonb_agg(distinct d.record_id), '[]'::jsonb)
+              from public.deleted_forms d
+              where d.kind = 'super' and d.deleted_at > p_since
+                and not exists (select 1 from public."SuperScouting" s where s."ID" = d.record_id)));
+end;
+$$;
+
+-- The shared plan of an event, for every Leader of a team that shares. Others
+-- are shown with their first name and team. "mine": the scouts this team
+-- gives. Who makes the plan also gets everybody's scouts ("pool") and the
+-- matches they have from their own team ("busy").
+create or replace function public.shared_plan_get(
+  p_user_id text, p_password text, p_competition text
+)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_makes boolean;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can do this.' using errcode = '42501';
+  end if;
+  if not public.team_shares_all(v_user.team_number) then
+    raise exception 'Your team does not take part in shared scouting' using errcode = '42501';
+  end if;
+  v_makes := public.network_makes_plan(v_user, p_competition);
+  return jsonb_build_object(
+    'coordinator', v_makes,
+    'coordinators', coalesce((
+      select jsonb_agg(jsonb_build_object('name', public.first_name(u.name), 'team', u.team_number)
+                       order by u.team_number, u.name)
+      from public.event_coordinators c join public.app_users u on u.id = c.user_id
+      where c.competition_id = p_competition and u.role = 'Leader'
+        and public.team_shares_all(u.team_number)), '[]'::jsonb),
+    'mine', coalesce((
+      select jsonb_agg(p.user_id order by p.user_id)
+      from public.event_pool p join public.app_users u on u.id = p.user_id
+      where p.competition_id = p_competition and u.team_number = v_user.team_number), '[]'::jsonb),
+    'plan', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'assigned_to', public.shared_person(p_competition, u.id),
+        'user_name', public.first_name(u.name), 'scout_team', u.team_number,
+        'match_level', a.match_level, 'set_number', a.set_number,
+        'match_number', a.match_number, 'team_number', a.team_number, 'kind', a.kind)
+        order by a.match_level, a.set_number, a.match_number, u.team_number, u.name)
+      from public.match_assignments a join public.app_users u on u.id = a.assigned_to
+      where a.competition_id = p_competition and a.shared
+        and public.team_shares_all(u.team_number)), '[]'::jsonb),
+    'pool', case when v_makes then coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', public.shared_person(p_competition, u.id),
+        'user_name', public.first_name(u.name), 'scout_team', u.team_number, 'user_role', u.role)
+        order by u.team_number, u.name)
+      from public.event_pool p join public.app_users u on u.id = p.user_id
+      where p.competition_id = p_competition
+        and public.team_shares_all(u.team_number)), '[]'::jsonb) end,
+    'busy', case when v_makes then coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'assigned_to', public.shared_person(p_competition, u.id),
+        'match_level', a.match_level, 'set_number', a.set_number, 'match_number', a.match_number)
+        order by a.match_level, a.set_number, a.match_number, u.id)
+      from public.event_pool p
+      join public.app_users u on u.id = p.user_id
+      join public.match_assignments a
+        on a.assigned_to = u.id and a.competition_id = p_competition and not a.shared
+      where p.competition_id = p_competition
+        and public.team_shares_all(u.team_number)), '[]'::jsonb) end);
+end;
+$$;
+
+-- --- The same for FTC ------------------------------------------------
+create table if not exists public.ftc_team_sharing (
+  team_number integer primary key,
+  shared boolean not null,
+  level smallint not null default 1,
+  decided_by text,
+  decided_at timestamptz not null default now()
+);
+create table if not exists public.ftc_event_coordinators (
+  competition_id text not null,
+  user_id text not null references public.ftc_users(id) on delete cascade,
+  added_by text,
+  added_at timestamptz not null default now(),
+  primary key (competition_id, user_id)
+);
+create table if not exists public.ftc_event_pool (
+  competition_id text not null,
+  user_id text not null references public.ftc_users(id) on delete cascade,
+  team_number integer not null,
+  added_by text,
+  added_at timestamptz not null default now(),
+  primary key (competition_id, user_id)
+);
+alter table public.ftc_team_sharing enable row level security;
+alter table public.ftc_event_coordinators enable row level security;
+alter table public.ftc_event_pool enable row level security;
+revoke all on public.ftc_team_sharing, public.ftc_event_coordinators, public.ftc_event_pool
+  from anon, authenticated;
+alter table public.ftc_match_assignments
+  add column if not exists shared boolean not null default false;
+
+create or replace function public.ftc_shared_kinds()
+returns text[]
+language sql immutable security definer set search_path = public
+as $$ select array['match'] $$;
+
+-- Admins are FRC accounts. An FTC account is never one, whatever its id.
+create or replace function public.ftc_network_is_admin(p_user_id text)
+returns boolean
+language sql immutable security definer set search_path = public
+as $$ select false $$;
+
+create or replace function public.ftc_network_is_coordinator(p_user_id text, p_competition text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.ftc_event_coordinators c
+                 where c.user_id = p_user_id and c.competition_id = p_competition)
+$$;
+
+do $$
+declare
+  v_name text;
+  v_def text;
+  v_word text;
+begin
+  -- In this order: each one uses those before it.
+  foreach v_name in array array[
+    'network_team_forms', 'team_is_private', 'team_shares_all', 'team_sharing_left',
+    'network_data_open', 'network_makes_plan', 'team_sharing_answer', 'network_status',
+    'shared_forms_check', 'shared_forms_since', 'shared_forms_changes',
+    'leader_set_event_pool', 'coordinator_save_shared_plan', 'shared_plan_get'
+  ] loop
+    select pg_get_functiondef(p.oid) into strict v_def
+    from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and p.proname = v_name;
+    v_def := replace(v_def, '"Scouting"', 'ftc_scouting');
+    foreach v_word in array array[
+      'app_users', 'app_verified_user', 'deleted_forms', 'match_assignments',
+      'event_pool', 'event_coordinators', 'team_sharing', 'shared_kinds',
+      'network_is_admin', 'network_is_coordinator',
+      'network_team_forms', 'team_is_private', 'team_shares_all', 'team_sharing_left',
+      'network_data_open', 'network_makes_plan', 'team_sharing_answer', 'network_status',
+      'shared_forms_check', 'shared_forms_since', 'shared_forms_changes',
+      'leader_set_event_pool', 'coordinator_save_shared_plan', 'shared_plan_get'
+    ] loop
+      v_def := regexp_replace(v_def, '\m' || v_word || '\M',
+        'ftc_' || regexp_replace(v_word, '^app_', ''), 'g');
+    end loop;
+    execute v_def;
+  end loop;
+end $$;
+
+-- --- Admins name the coordinators, FRC and FTC -------------------------
+-- The Leaders of the teams that share, and who of them is a coordinator.
+create or replace function public.admin_coordinators(
+  p_user_id text, p_password text, p_program text, p_competition text
+)
+returns table(user_id text, user_name text, team_number integer, coordinator boolean)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  if p_program = 'ftc' then
+    return query
+    select u.id, u.name, u.team_number, public.ftc_network_is_coordinator(u.id, p_competition)
+    from public.ftc_users u
+    where u.role = 'Leader' and public.ftc_team_shares_all(u.team_number)
+    order by u.team_number, u.name;
+  else
+    return query
+    select u.id, u.name, u.team_number, exists (
+      select 1 from public.event_coordinators c
+      where c.user_id = u.id and c.competition_id = p_competition)
+    from public.app_users u
+    where u.role = 'Leader' and public.team_shares_all(u.team_number)
+    order by u.team_number, u.name;
+  end if;
+end;
+$$;
+
+create or replace function public.admin_coordinator_set(
+  p_user_id text, p_password text, p_program text, p_competition text,
+  p_member_id text, p_on boolean
+)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_ok boolean;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  if trim(coalesce(p_competition, '')) = '' or p_on is null then
+    raise exception 'Choose an event first' using errcode = '22023';
+  end if;
+  if not p_on then
+    if p_program = 'ftc' then
+      delete from public.ftc_event_coordinators c
+      where c.competition_id = p_competition and c.user_id = p_member_id;
+    else
+      delete from public.event_coordinators c
+      where c.competition_id = p_competition and c.user_id = p_member_id;
+    end if;
+    return false;
+  end if;
+  if p_program = 'ftc' then
+    select u.role = 'Leader' and public.ftc_team_shares_all(u.team_number) into v_ok
+    from public.ftc_users u where u.id = p_member_id;
+  else
+    select u.role = 'Leader' and public.team_shares_all(u.team_number) into v_ok
+    from public.app_users u where u.id = p_member_id;
+  end if;
+  if not coalesce(v_ok, false) then
+    raise exception 'Only a Leader of a team that shares can be a coordinator' using errcode = '42501';
+  end if;
+  if p_program = 'ftc' then
+    insert into public.ftc_event_coordinators(competition_id, user_id, added_by)
+    values (p_competition, p_member_id, v_user.id) on conflict do nothing;
+  else
+    insert into public.event_coordinators(competition_id, user_id, added_by)
+    values (p_competition, p_member_id, v_user.id) on conflict do nothing;
+  end if;
+  return true;
+end;
+$$;
+
+-- The FTC teams that said No, and turning it on again for one of them.
+create or replace function public.admin_ftc_private_teams(p_user_id text, p_password text)
+returns table(team_number integer, team_name text)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  return query
+  select t.team_number, coalesce(
+    (select max(u.team_name) from public.ftc_users u where u.team_number = t.team_number), '')
+  from public.ftc_team_sharing t
+  where not t.shared
+  order by t.team_number;
+end;
+$$;
+
+create or replace function public.admin_ftc_sharing_on(
+  p_user_id text, p_password text, p_team integer
+)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  update public.ftc_team_sharing
+  set shared = true, decided_by = v_user.id, decided_at = now()
+  where team_number = p_team;
+  if not found then
+    raise exception 'This team did not choose yet.' using errcode = 'P0002';
+  end if;
+  return true;
+end;
+$$;
+
+do $$
+declare
+  f record;
+begin
+  for f in
+    select p.oid::regprocedure as fn, p.proname as name from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and p.proname in (
+      'shared_kinds', 'shared_forms_check', 'shared_forms_since', 'shared_forms_changes',
+      'shared_plan_get', 'admin_coordinators', 'admin_coordinator_set',
+      'admin_ftc_private_teams', 'admin_ftc_sharing_on',
+      'ftc_shared_kinds', 'ftc_network_is_admin', 'ftc_network_is_coordinator',
+      'ftc_network_team_forms', 'ftc_team_is_private', 'ftc_team_shares_all',
+      'ftc_team_sharing_left', 'ftc_network_data_open', 'ftc_network_makes_plan',
+      'ftc_team_sharing_answer', 'ftc_network_status', 'ftc_shared_forms_check',
+      'ftc_shared_forms_since', 'ftc_shared_forms_changes', 'ftc_leader_set_event_pool',
+      'ftc_coordinator_save_shared_plan', 'ftc_shared_plan_get')
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated', f.fn);
+    if f.name in (
+      'shared_forms_since', 'shared_forms_changes', 'shared_plan_get',
+      'admin_coordinators', 'admin_coordinator_set',
+      'admin_ftc_private_teams', 'admin_ftc_sharing_on',
+      'ftc_team_sharing_answer', 'ftc_network_status', 'ftc_shared_forms_since',
+      'ftc_shared_forms_changes', 'ftc_leader_set_event_pool',
+      'ftc_coordinator_save_shared_plan', 'ftc_shared_plan_get')
+    then
+      execute format('grant execute on function %s to anon, authenticated', f.fn);
+    end if;
+  end loop;
+end $$;

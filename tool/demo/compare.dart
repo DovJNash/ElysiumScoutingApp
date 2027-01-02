@@ -5,7 +5,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:frc_scouting_app/demo/pretend_data.dart';
 import 'package:frc_scouting_app/demo/pretend_server.dart';
 import 'package:http/http.dart' as http;
 
@@ -32,7 +31,7 @@ Object? sorted(Object? v) => switch (v) {
 Future<void> main() async {
   final now = DateTime.now();
   final ours = PretendServer(
-    jsonDecode(pretendDataJson) as Map<String, dynamic>,
+    pretendData(),
     firstStart: now,
     start: now,
   );
@@ -254,6 +253,34 @@ Future<void> main() async {
         i == 0 ? 'local-test' : 'demo');
     print('claim: ${jsonEncode(b)}');
   }
+  // What is shared (V3.3), before the question and after each answer.
+  Future<void> shared(String who) async {
+    await both('network_status', who, {'p_competition': ev});
+    for (final kind in ['match', 'super', 'pit']) {
+      await both('shared_forms_since', who,
+          {'p_competition': ev, 'p_kind': kind, 'p_since': null});
+    }
+    await both(
+        'shared_forms_changes', who, {'p_competition': ev, 'p_since': since});
+    await both('shared_plan_get', who, {'p_competition': ev});
+  }
+
+  await shared(l);
+  await both('team_sharing_answer', c, {'p_shared': true});
+  await both('team_sharing_set', l, {'p_shared': true}, values: true);
+  await shared(l);
+  await both('team_sharing_answer', l, {'p_shared': true}, values: true);
+  final admin = {
+    'p_competition': ev,
+    'p_program': 'frc',
+    'p_member_id': l,
+    'p_on': true,
+  };
+  await both('admin_coordinator_set', s, admin);
+  await both('admin_coordinator_set', l, admin, values: true);
+  await both(
+      'admin_coordinators', l, {'p_competition': ev, 'p_program': 'frc'});
+  await both('admin_ftc_private_teams', l, {});
   await both(
       'leader_set_event_pool',
       l,
@@ -262,7 +289,6 @@ Future<void> main() async {
         'p_user_ids': [c, 'p-s1']
       },
       values: true);
-  await both('coordinator_event_pool', l, {'p_competition': ev}, values: true);
   await both(
       'coordinator_save_shared_plan',
       l,
@@ -283,6 +309,65 @@ Future<void> main() async {
       values: true);
   await both('team_form_settings_get', c, {}, values: true);
   await both('network_status', c, {'p_competition': ev}, values: true);
+  await shared(l);
+  await shared(s);
+  await both('team_assignment_overview', l, {'p_competition_id': ev});
+  await both('leader_event_assignments', l, {'p_competition_id': ev});
+
+  // FTC, with an event, people and a plan of its own.
+  const ftc = '2627-ILCMP', f = 'f-leader';
+  Future<void> ftcAsks(String fn, Map a, {bool values = false}) =>
+      both('ftc_$fn', f, a, values: values);
+  await ftcAsks('team_scouting_since', {'p_since': null});
+  await ftcAsks('leader_team_members', {'p_requester_id': f});
+  await ftcAsks('network_status', {'p_competition': ftc});
+  await ftcAsks('team_sharing_answer', {'p_shared': true}, values: true);
+  await ftcAsks('network_status', {'p_competition': ftc});
+  await ftcAsks('shared_forms_since',
+      {'p_competition': ftc, 'p_kind': 'match', 'p_since': null});
+  await ftcAsks('shared_forms_since',
+      {'p_competition': ftc, 'p_kind': 'pit', 'p_since': null});
+  await ftcAsks(
+      'shared_forms_changes', {'p_competition': ftc, 'p_since': since});
+  await both(
+      'admin_coordinator_set',
+      l,
+      {
+        'p_competition': ftc,
+        'p_program': 'ftc',
+        'p_member_id': f,
+        'p_on': true,
+      },
+      values: true);
+  await ftcAsks(
+      'leader_set_event_pool',
+      {
+        'p_competition': ftc,
+        'p_user_ids': ['f-scouter']
+      },
+      values: true);
+  await ftcAsks(
+      'coordinator_save_shared_plan',
+      {
+        'p_competition': ftc,
+        'p_clear': ['qm_1_2'],
+        'p_rows': [
+          {
+            'match_level': 'qm',
+            'set_number': 1,
+            'match_number': 2,
+            'assigned_to': 'f-scouter',
+            'team_number': 12016,
+          },
+        ],
+      },
+      values: true);
+  await ftcAsks('shared_plan_get', {'p_competition': ftc});
+  await both('my_match_assignments', c, {});
+
+  // No: everything of the team leaves.
+  await both('team_sharing_answer', l, {'p_shared': false}, values: true);
+  await shared(l);
   print(different == 0 ? 'ALL THE SAME' : '$different DIFFERENT');
   exit(0);
 }

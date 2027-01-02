@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
+import '../models/scouting_entry.dart';
+import '../models/super_scouting_entry.dart';
 import '../services/auth_service.dart';
 import '../services/auto_assign.dart';
 import '../services/data_repository.dart';
@@ -11,19 +13,45 @@ import '../theme/elysium_theme.dart';
 import 'localized_text.dart';
 import 'shift_grid.dart';
 
+/// What the automatic assignment needs for a plan of several teams.
+class SharedAutoAssign {
+  /// The plan so far, and what the scouts have from their own team.
+  final List<EventAssignment> existing;
+
+  /// What the teams scouted so far.
+  final Iterable<ScoutingEntry> scouting;
+  final Iterable<SuperScoutingEntry> superScouting;
+
+  /// Empties these matches and saves the rows. The answer is how many.
+  final Future<int> Function(
+      List<TbaMatch> clear, List<(TeamMember, MatchAssignment)> rows) save;
+
+  const SharedAutoAssign({
+    required this.existing,
+    required this.scouting,
+    required this.superScouting,
+    required this.save,
+  });
+}
+
 /// Automatic assignment for one event: the Leader picks the matches and who
 /// is here, sees what would be assigned, then saves it. Returns true when
 /// assignments were saved.
+///
+/// With [shared] the people are those of several teams (V3.3), and their plan
+/// is saved there and not as the team's own.
 class AutoAssignPage extends StatefulWidget {
   final TbaEvent event;
   final List<TbaMatch> matches;
   final List<TeamMember> members;
+  final SharedAutoAssign? shared;
 
   const AutoAssignPage({
     super.key,
     required this.event,
     required this.matches,
     required this.members,
+    this.shared,
   });
 
   @override
@@ -33,6 +61,9 @@ class AutoAssignPage extends StatefulWidget {
 class _AutoAssignPageState extends State<AutoAssignPage> {
   /// FTC: 4 robots a match.
   bool get _ftc => AuthService.instance.currentUser?.isFtc ?? false;
+
+  /// The teams of FTC share match forms only.
+  bool get _super => widget.shared == null || !_ftc;
 
   late int _from;
   late int _to;
@@ -71,6 +102,10 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
   }
 
   Future<void> _loadExisting() async {
+    if (widget.shared case final shared?) {
+      _existing = shared.existing;
+      return;
+    }
     try {
       final rows = await MatchAssignmentService.instance
           .loadEventAssignments(widget.event.key);
@@ -101,8 +136,8 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
         matches: chosen,
         scouted: AutoAssign.scoutedSoFar(
           competitionId: widget.event.key,
-          scouting: data.scouting,
-          superScouting: data.superScouting,
+          scouting: widget.shared?.scouting ?? data.scouting,
+          superScouting: widget.shared?.superScouting ?? data.superScouting,
           ahead: existing.where((row) => ahead.contains(row.matchKey)),
         ),
         members: widget.members.where((m) => _present.contains(m.id)).toList(),
@@ -120,7 +155,7 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
     final cells = <String, Map<String, String>>{};
     for (final row in _existing ?? const <EventAssignment>[]) {
       final who = row.assignedTo;
-      if (!row.ownTeam || who == null || _replace) continue;
+      if (!row.ownTeam || who == null || (_replace && !row.fixed)) continue;
       (cells[who] ??= {})[row.matchKey] = row.assignment.kind;
     }
     for (final p in plan.added) {
@@ -141,8 +176,10 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
           title: material.Text(
             t('Replace ${plan.replaced} current assignments?'),
           ),
-          content: const Text(
-            "Your team's current assignments in these matches are removed and the new plan is saved instead.",
+          content: Text(
+            widget.shared != null
+                ? 'The plan of all teams in these matches is removed and the new one is saved instead.'
+                : "Your team's current assignments in these matches are removed and the new plan is saved instead.",
           ),
           actions: [
             TextButton(
@@ -163,18 +200,21 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
       _error = null;
     });
     try {
-      if (_replace && plan.replaced > 0) {
-        await MatchAssignmentService.instance
-            .clearMany(widget.event.key, chosen);
+      final rows = [for (final p in plan.added) (p.member, p.assignment)];
+      var saved = rows.length;
+      if (widget.shared case final shared?) {
+        saved = await shared.save(_replace ? chosen : const [], rows);
+      } else {
+        if (_replace && plan.replaced > 0) {
+          await MatchAssignmentService.instance
+              .clearMany(widget.event.key, chosen);
+        }
+        await MatchAssignmentService.instance.saveMany(widget.event.key, rows);
       }
-      await MatchAssignmentService.instance.saveMany(
-        widget.event.key,
-        [for (final p in plan.added) (p.member, p.assignment)],
-      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: material.Text(LocaleService.instance
-            .text('${plan.added.length} assignments saved.')),
+        content: material.Text(
+            LocaleService.instance.text('$saved assignments saved.')),
       ));
       Navigator.of(context).pop(true);
     } catch (e) {
@@ -221,14 +261,17 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'In every match, everyone who is here (and not on a break) is assigned, spread evenly over the robots: first 1 match scout and 1 Super Scout on every robot, then a 2nd and 3rd match scout, then a 2nd Super Scout, then more match scouts. Robots your team scouted least come first. People already assigned by any team count. Existing assignments are kept.',
+          Text(
+            widget.shared != null
+                ? 'In every match, everyone who is here (and not on a break) is assigned, spread evenly over the robots. Robots scouted least come first. Matches that people have from their own team stay.'
+                : 'In every match, everyone who is here (and not on a break) is assigned, spread evenly over the robots: first 1 match scout and 1 Super Scout on every robot, then a 2nd and 3rd match scout, then a 2nd Super Scout, then more match scouts. Robots your team scouted least come first. People already assigned by any team count. Existing assignments are kept.',
           ),
           const SizedBox(height: 6),
-          Text(
-            'Super Scouting goes to Strategy members and Leaders. They can also be match scouts.',
-            style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13),
-          ),
+          if (_super)
+            Text(
+              'Super Scouting goes to Strategy members and Leaders. They can also be match scouts.',
+              style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13),
+            ),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -263,8 +306,10 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
             value: _replace,
             onChanged: (v) => _changed(() => _replace = v),
             title: const Text('Start over in these matches'),
-            subtitle: const Text(
-              "On: your team's current assignments in these matches are replaced by the new plan. Off: they are kept, and only people who are free are added.",
+            subtitle: Text(
+              widget.shared != null
+                  ? 'On: the plan of all teams in these matches is replaced by the new one. Off: it is kept, and only people who are free are added.'
+                  : "On: your team's current assignments in these matches are replaced by the new plan. Off: they are kept, and only people who are free are added.",
             ),
           ),
           SwitchListTile(
@@ -323,7 +368,7 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
                 }
               }),
               title: material.Text(m.name),
-              subtitle: Text(m.role),
+              subtitle: _super ? Text(m.role) : null,
               secondary: plan == null
                   ? null
                   : material.Text(
@@ -366,26 +411,30 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
                     style: TextStyle(fontSize: 13),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'On every robot, at least (match scouts + Super Scouts):',
-                    style: TextStyle(fontSize: 13),
+                  Text(
+                    _super
+                        ? 'On every robot, at least (match scouts + Super Scouts):'
+                        : 'On every robot, at least:',
+                    style: const TextStyle(fontSize: 13),
                   ),
                   for (final level in plan.matchesAtLevel.keys.toList()
                     ..sort((a, b) => a.$1 != b.$1
                         ? b.$1.compareTo(a.$1)
                         : b.$2.compareTo(a.$2)))
                     Text(
-                      '${level.$1} + ${level.$2} per robot: ${plan.matchesAtLevel[level]} matches',
+                      _super
+                          ? '${level.$1} + ${level.$2} per robot: ${plan.matchesAtLevel[level]} matches'
+                          : '${level.$1} per robot: ${plan.matchesAtLevel[level]} matches',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
-                        color: level.$1 < 1 || level.$2 < 1
+                        color: level.$1 < 1 || _super && level.$2 < 1
                             ? Elysium.warning
                             : level.$1 >= AutoAssign.goalScouts
                                 ? Elysium.success
                                 : null,
                       ),
                     ),
-                  if (plan.matchesBelowMinimum > 0)
+                  if (_super && plan.matchesBelowMinimum > 0)
                     Text(
                       _ftc
                           ? 'Not enough people for 1 + 1 on all 4 robots (8 people, 4 of them Strategy or Leaders). Here: $_presentCount people, $_presentSupers of them Strategy or Leaders.'

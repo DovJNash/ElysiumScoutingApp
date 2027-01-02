@@ -71,6 +71,7 @@ Future<void> clean(String? keep) async {
     await _android.invokeMethod<void>('clean', {'version': keep});
   } else if (Platform.isWindows) {
     await WindowsDownload.clean(keep);
+    WindowsSwap.clean(File(Platform.resolvedExecutable).parent);
   }
 }
 
@@ -186,12 +187,82 @@ class WindowsDownload {
   }
 }
 
-/// Unpacks the downloaded zip next to it, and starts a small script that waits
-/// for this app to close, copies the new files over the installed ones and
-/// starts the app again.
+/// Puts the files of a new version in the app's folder while the app runs
+/// (V3.3). Windows does not let a program in use be overwritten, but it can be
+/// moved: the old files go to a folder next to them, which the new version
+/// removes when it starts.
+///
+/// Before V3.3 a script did this after the app closed. Its steps opened black
+/// windows, and waited there until somebody closed them.
+class WindowsSwap {
+  final Directory _old;
+  final List<(File, File)> _moved;
+  final List<File> _added;
+  WindowsSwap._(this._old, this._moved, this._added);
+
+  static const prefix = 'old_version_';
+
+  /// Throws when a file cannot be replaced; then everything is as before.
+  static WindowsSwap run(Directory source, Directory target) {
+    final swap = WindowsSwap._(target.createTempSync(prefix), [], []);
+    try {
+      for (final file
+          in source.listSync(recursive: true).whereType<File>().toList()) {
+        final name = file.path.substring(source.path.length + 1);
+        final place = File('${target.path}${Platform.pathSeparator}$name');
+        if (place.existsSync()) {
+          final aside = File('${swap._old.path}${Platform.pathSeparator}$name');
+          aside.parent.createSync(recursive: true);
+          place.renameSync(aside.path);
+          swap._moved.add((place, aside));
+        }
+        place.parent.createSync(recursive: true);
+        swap._added.add(place);
+        file.copySync(place.path);
+      }
+      return swap;
+    } catch (_) {
+      swap.undo();
+      rethrow;
+    }
+  }
+
+  /// Back to the version before.
+  void undo() {
+    for (final file in _added) {
+      try {
+        if (file.existsSync()) file.deleteSync();
+      } catch (_) {}
+    }
+    for (final (place, aside) in _moved) {
+      try {
+        aside.renameSync(place.path);
+      } catch (_) {}
+    }
+    // Only when nothing is left in it: a file that did not go back stays.
+    if (_old.listSync(recursive: true).whereType<File>().isEmpty) {
+      try {
+        _old.deleteSync(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  /// Removes what earlier updates left in the app's folder.
+  static void clean(Directory target) {
+    for (final entry in target.listSync().whereType<Directory>()) {
+      if (!entry.path.split(RegExp(r'[\\/]')).last.startsWith(prefix)) continue;
+      try {
+        entry.deleteSync(recursive: true);
+      } catch (_) {} // The version before is still closing: next time.
+    }
+  }
+}
+
+/// Unpacks the downloaded zip next to it, puts its files in the app's folder
+/// and starts the new version.
 Future<String?> _installWindows(String version) async {
   final target = File(Platform.resolvedExecutable).parent.path;
-  // The script cannot tell the user that Windows refuses, so ask it now.
+  // Ask first if Windows lets the app change its folder.
   try {
     File('$target${Platform.pathSeparator}update_test.tmp')
       ..writeAsStringSync('')
@@ -218,31 +289,24 @@ Future<String?> _installWindows(String version) async {
       .where((f) => f.path.toLowerCase().endsWith('.exe'))
       .firstOrNull;
   if (exe == null) return 'The update file is not a Windows app.';
-  final source = exe.parent.path;
   final newExe = exe.path.split(RegExp(r'[\\/]')).last;
 
-  final script = File('${work.path}${Platform.pathSeparator}update.cmd');
-  script.writeAsStringSync([
-    '@echo off',
-    // This file is UTF-8: without this, folders with Hebrew names break.
-    'chcp 65001 >nul',
-    'rem Elysium Scouting App update to $version',
-    ':wait',
-    'tasklist /FI "PID eq $pid" 2>nul | find "$pid" >nul',
-    'if not errorlevel 1 (',
-    '  timeout /t 1 /nobreak >nul',
-    '  goto wait',
-    ')',
-    'robocopy "$source" "$target" /E /R:15 /W:1 /NFL /NDL /NJH /NJS >nul',
-    'start "" "$target\\$newExe"',
-    '',
-  ].join('\r\n'));
-
-  await Process.start(
-    'cmd',
-    ['/c', script.path],
-    mode: ProcessStartMode.detached,
-    runInShell: false,
-  );
+  final WindowsSwap swap;
+  try {
+    swap = WindowsSwap.run(exe.parent, Directory(target));
+  } catch (_) {
+    return 'The update could not be installed.';
+  }
+  try {
+    await Process.start(
+      '$target${Platform.pathSeparator}$newExe',
+      const [],
+      workingDirectory: target,
+      mode: ProcessStartMode.detached,
+    );
+  } catch (_) {
+    swap.undo();
+    return 'The update could not be installed.';
+  }
   exit(0);
 }

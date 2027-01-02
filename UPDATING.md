@@ -135,6 +135,9 @@ database or the website.
 
 ### Notes for single versions
 
+- **V3.3:** run the whole `supabase_setup.sql` before anybody gets the app. Windows apps up to V3.2
+  update with their old script, which can stop at black windows: tell people with a PC to download
+  the zip by hand that one time.
 - **V3.1:** functions changed in many places, so run the whole `supabase_setup.sql`. Android has
   a new ID and key, so V3.1 is installed as a new app next to the old one. Everyone first sends
   the waiting forms in the old app, then installs V3.1, signs in, and removes the old app.

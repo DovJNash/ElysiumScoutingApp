@@ -22,7 +22,11 @@ import 'form_viewer.dart';
 /// (which uses the match forms only).
 class SuperFormsView extends StatefulWidget {
   final CompetitionInfo competition;
-  const SuperFormsView({super.key, required this.competition});
+
+  /// These reports in place of the team's own, only to read (V3.3: those of
+  /// the teams that share).
+  final List<SuperScoutingEntry>? forms;
+  const SuperFormsView({super.key, required this.competition, this.forms});
 
   @override
   State<SuperFormsView> createState() => _SuperFormsViewState();
@@ -39,7 +43,8 @@ class _SuperFormsViewState extends State<SuperFormsView> {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: DataRepository.instance,
         builder: (context, _) {
-          final reports = DataRepository.instance.superScouting
+          final reports = (widget.forms ??
+                  DataRepository.instance.superScouting)
               .where((e) =>
                   e.competition == widget.competition.id && !e.isPractice)
               .toList()
@@ -143,7 +148,8 @@ class _SuperFormsViewState extends State<SuperFormsView> {
                   ],
                 ),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => openSubmittedForm(context, superEntry: e),
+                onTap: () => openSubmittedForm(context,
+                    superEntry: e, canEdit: widget.forms == null),
               ),
             ),
         ],
@@ -175,12 +181,12 @@ class _Summary extends StatelessWidget {
             : null;
     return LayoutBuilder(builder: (context, box) {
       // Two next to each other on a laptop.
-      final width =
-          box.maxWidth < 700 ? box.maxWidth : (box.maxWidth - 32) / 2;
+      final width = box.maxWidth < 700 ? box.maxWidth : (box.maxWidth - 32) / 2;
       Widget part(List<Widget> children) => Wrap(
             spacing: 32,
             children: [
-              for (final child in children) SizedBox(width: width, child: child),
+              for (final child in children)
+                SizedBox(width: width, child: child),
             ],
           );
       return Column(
