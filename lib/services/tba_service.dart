@@ -513,10 +513,8 @@ class TbaService {
       final result = await _get('/team/frc$teamNumber/simple');
       return TbaTeam.fromJson(result as Map<String, dynamic>);
     } catch (_) {
-      for (final year in [2027, 2026]) {
-        for (final team in await cachedIsraeliTeams(year: year)) {
-          if (team.number == teamNumber) return team;
-        }
+      for (final team in await cachedIsraeliTeams()) {
+        if (team.number == teamNumber) return team;
       }
       rethrow;
     }

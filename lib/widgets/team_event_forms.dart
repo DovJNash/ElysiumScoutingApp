@@ -6,7 +6,6 @@ import 'package:flutter/material.dart' as material show Text;
 import '../models/match_title.dart';
 import '../models/scouting_entry.dart';
 import '../models/user_model.dart';
-import '../services/all_teams_data_service.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
 import '../services/ftc_data_service.dart';
@@ -18,9 +17,8 @@ import 'filled_by.dart';
 import 'form_viewer.dart';
 import 'localized_text.dart';
 
-/// Every form sent for one robot at an event (V2.2.5): match forms (our
-/// scouts' and, once they are open, those of the other teams), Super
-/// Scouting and pit forms. A tap opens the form.
+/// Every form our scouts sent for one robot at an event (V2.2.5): match
+/// forms, Super Scouting and pit forms. A tap opens the form.
 class TeamEventForms extends StatefulWidget {
   final String eventId;
   final int team;
@@ -34,19 +32,12 @@ class TeamEventForms extends StatefulWidget {
         (role == UserRole.leader || role == UserRole.strategy);
   }
 
-  /// [ours] first, then the forms only [others] has; in match order.
+  /// The match forms of [team], in match order.
   static List<ScoutingEntry> matchForms(
-    Iterable<ScoutingEntry> ours,
-    Iterable<ScoutingEntry> others, {
+    Iterable<ScoutingEntry> ours, {
     required String eventId,
     required int team,
   }) {
-    final byId = <String, ScoutingEntry>{};
-    for (final e in [...ours, ...others]) {
-      if (e.competition == eventId && e.teamNum == team) {
-        byId.putIfAbsent(e.id, () => e);
-      }
-    }
     const levels = ['pm', 'qm', 'ef', 'qf', 'sf', 'f'];
     int order(ScoutingEntry a, ScoutingEntry b) {
       for (final d in [
@@ -59,7 +50,10 @@ class TeamEventForms extends StatefulWidget {
       return a.createdAt.compareTo(b.createdAt);
     }
 
-    return byId.values.toList()..sort(order);
+    return [
+      for (final e in ours)
+        if (e.competition == eventId && e.teamNum == team) e,
+    ]..sort(order);
   }
 
   @override
@@ -67,21 +61,10 @@ class TeamEventForms extends StatefulWidget {
 }
 
 class _TeamEventFormsState extends State<TeamEventForms> {
-  List<ScoutingEntry> _others = const [];
-
   @override
   void initState() {
     super.initState();
     unawaited(DataRepository.instance.pullRemote());
-    unawaited(_loadOthers());
-  }
-
-  /// Not open yet, or no connection and no saved copy: only our forms.
-  Future<void> _loadOthers() async {
-    try {
-      final all = await AllTeamsDataService.instance.load(widget.eventId);
-      if (mounted) setState(() => _others = all.entries);
-    } catch (_) {}
   }
 
   @override
@@ -94,10 +77,8 @@ class _TeamEventFormsState extends State<TeamEventForms> {
 
   Widget _forms(BuildContext context) {
     final muted = Elysium.mutedOf(context);
-    final ours = DataRepository.instance.scouting;
     final matches = TeamEventForms.matchForms(
-      ours,
-      _others,
+      DataRepository.instance.scouting,
       eventId: widget.eventId,
       team: widget.team,
     );
@@ -177,12 +158,7 @@ class _TeamEventFormsState extends State<TeamEventForms> {
               fullMatchTitle(e.matchLevel, e.matchSet, e.matchNum),
               e.scouterName,
               e.createdAt,
-              // Forms of other teams can only be read.
-              () => openSubmittedForm(
-                context,
-                match: e,
-                canEdit: ours.any((o) => o.id == e.id),
-              ),
+              () => openSubmittedForm(context, match: e),
             ),
         ]),
         ...group('Super Scouting', [

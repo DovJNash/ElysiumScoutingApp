@@ -91,7 +91,7 @@ void main() {
       }
     });
 
-    test('asks about Autonomous only when the robot moved', () {
+    test('asks about AUTO only when the robot moved', () {
       final still = FormAnswers()..set('autoMoved', false);
       final moved = FormAnswers()..set('autoMoved', true);
       List<String> auto(FormAnswers a) =>

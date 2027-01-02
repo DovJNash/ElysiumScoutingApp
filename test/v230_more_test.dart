@@ -15,6 +15,7 @@ import 'package:frc_scouting_app/models/scouting_v4.dart';
 import 'package:frc_scouting_app/models/super_scouting_entry.dart';
 import 'package:frc_scouting_app/models/super_scouting_v5.dart';
 import 'package:frc_scouting_app/models/team_model.dart';
+import 'package:frc_scouting_app/services/analytics_service.dart';
 import 'package:frc_scouting_app/services/blob_store.dart';
 import 'package:frc_scouting_app/services/data_repository.dart';
 import 'package:frc_scouting_app/services/event_now.dart';
@@ -388,11 +389,11 @@ void main() {
         'Scouter': 'Dana',
         'Robot showed up': 'Yes',
         'Starting position': 'Left Bump',
-        'Balls shot (Autonomous)': '12',
+        'Balls shot (AUTO)': '12',
         'Balls shot (Teleop)': '30',
         'Balls delivered': '7',
-        'Moved in Autonomous': 'Yes',
-        'Climbed in Autonomous': 'No',
+        'Moved in AUTO': 'Yes',
+        'Climbed in AUTO': 'No',
         'Endgame climb': 'Did not climb',
         'Defense it played': '0',
         'Handling defense': "Didn't see",
@@ -417,7 +418,7 @@ void main() {
       DataRepository.instance.scouting = [filled(), old()];
       final rows = DataExport.rows(ExportKind.match, event.id);
       final last = rows.last;
-      expect(last['Auto: balls shot'], '9');
+      expect(last['AUTO: balls shot'], '9');
       expect(last['Teleop · Hub active · Balls shot'], '21');
       expect(last['Teleop · Hub inactive · Balls delivered'], '6');
       expect(last['Endgame · Climb level'], 'L3');
@@ -431,14 +432,14 @@ void main() {
           rows,
           [
             'Team',
-            'Balls shot (Autonomous)',
+            'Balls shot (AUTO)',
             'Handling defense',
             'Notes',
-            'Auto: balls shot',
+            'AUTO: balls shot',
           ],
           LocaleService.instance.text,
         ),
-        'Team,Balls shot (Autonomous),Handling defense,Notes,Auto: balls shot\r\n'
+        'Team,Balls shot (AUTO),Handling defense,Notes,AUTO: balls shot\r\n'
         '254,12,Didn\'t see,"Fast, but it tips over",\r\n'
         '1690,,,Sent by V2.2.5,9\r\n',
       );
@@ -456,10 +457,11 @@ void main() {
       DataRepository.instance.scouting = [filled(), absent];
       final rows = DataExport.rows(ExportKind.match, event.id);
       final climb = matchFile.question('climb')!;
+      // The files of FRC 2026 keep their words: sent forms need them.
       expect(climb.title, 'טיפוס באנדגיים');
       expect(rows.first[climb.title],
           climb.options.firstWhere((o) => o.none).label.he);
-      expect(rows.first['${matchFile.question('shot')!.title} (טלאופ)'], '30');
+      expect(rows.first['${matchFile.question('shot')!.title} (Teleop)'], '30');
       expect(rows.last['Robot showed up'], 'No');
       expect(rows.last.containsKey(climb.title), isFalse);
     });
@@ -615,17 +617,6 @@ void main() {
       }.length;
     }
 
-    /// What a row says about each team.
-    List<String?> row(WidgetTester tester, String label) => [
-          for (final t in tester.widgetList<Text>(find.descendant(
-            of: find
-                .ancestor(of: find.text(label), matching: find.byType(Row))
-                .first,
-            matching: find.byType(Text),
-          )))
-            if (t.data != label) t.data,
-        ];
-
     setUp(() {
       // The widest there is: numbers of three digits, a team of five.
       DataRepository.instance.scouting = [
@@ -646,6 +637,9 @@ void main() {
         size(tester, 375, 812);
         await signIn('Strategy');
         await LocaleService.instance.setLocale(Locale(language));
+        // Chosen before, on this device (V3.2).
+        await (await SharedPreferences.getInstance())
+            .setStringList('compare_v1_frc_2026_me', ['points', 'climb']);
         await show(
           tester,
           CompareView(
@@ -659,6 +653,8 @@ void main() {
           expect(tester.takeException(), isNull);
           for (final e in find.textContaining(RegExp(r'\d')).evaluate()) {
             final text = (e.widget as Text).data!;
+            // Not the sentences under the table (V3.2).
+            if (' '.allMatches(text).length > 1) continue;
             expect(linesOf(e), 1, reason: text);
             numbers.add(text.replaceAll(RegExp('[\u2066-\u2069]'), ''));
           }
@@ -668,25 +664,25 @@ void main() {
         await tester.drag(find.byType(ListView), const Offset(0, -600));
         await tester.pumpAndSettle();
         check();
-        // They were there: teams, points, a share, and a range.
-        expect(numbers, containsAll(['10935', '346.7', '100%', '341-355']));
+        // They were there: teams, points and a share.
+        expect(numbers, containsAll(['10935', '346.7', '100%']));
       });
     }
 
-    testWidgets('too few matches say nothing about consistency',
-        (tester) async {
-      size(tester, 375, 812);
-      await signIn('Strategy');
-      await show(
-        tester,
-        CompareView(
-          competition: event,
-          teams: const [10935, 1690, 5951, 2230],
-          onChanged: (_) {},
-        ),
-      );
-      expect(row(tester, 'Matches scouted'), ['2', '3', '3', '1']);
-      expect(row(tester, 'Consistency'), ['-', 'Steady', 'Changes a lot', '-']);
+    test('too few matches say nothing about consistency', () {
+      final teams = [
+        for (final robot in [10935, 1690, 5951, 2230])
+          EventNumbers.instance.of(robot)!,
+      ];
+      expect([for (final t in teams) t.matchesScouted], [2, 3, 3, 1]);
+      expect([
+        for (final t in teams) t.consistency
+      ], [
+        Consistency.unknown,
+        Consistency.steady,
+        Consistency.changing,
+        Consistency.unknown,
+      ]);
     });
   });
 

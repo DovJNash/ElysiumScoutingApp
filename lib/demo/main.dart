@@ -13,7 +13,7 @@ import 'pretend_server.dart';
 /// It never reaches the server of the real app. How to build it: README.md.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!SupabaseConfig.url.endsWith('.invalid')) {
+  if (!SupabaseConfig.isTestApp) {
     throw StateError(
         'Build the test app with an address that ends in .invalid');
   }
@@ -35,7 +35,7 @@ Future<void> main() async {
   final data = jsonDecode(pretendDataJson) as Map<String, dynamic>;
   if (opened == null) {
     await prefs.setString('elysium_current_event_id', data['event'] as String);
-    await prefs.setInt('elysium_current_event_year', 2026);
+    await prefs.setInt('elysium_current_event_year', 2027);
   }
 
   final server = PretendServer(

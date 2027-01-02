@@ -237,10 +237,10 @@ void main() {
     await start([]);
     String he(String text) => LocaleService.instance.text(text);
     await LocaleService.instance.setLocale(const Locale('he'));
-    expect(he('Practice 2 • Team 7845'), 'אימון 2 • קבוצה 7845');
-    expect(he('Qualification 2 • Team 254'), 'קוואל 2 • קבוצה 254');
+    expect(he('Practice 2 • Team 7845'), 'Practice 2 • קבוצה 7845');
+    expect(he('Qualification 2 • Team 254'), 'Qualification 2 • קבוצה 254');
     expect(he('Qualification 2 • Team 254 submitted & synced!'),
-        startsWith('קוואל 2 • קבוצה 254'));
+        startsWith('Qualification 2 • קבוצה 254'));
   });
 
   testWidgets('while writing, the form makes room for the text',

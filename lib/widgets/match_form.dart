@@ -36,7 +36,7 @@ String _t(String key, [Map<String, Object> values = const {}]) {
 /// The steps of a match form: one for each period of the game.
 const List<String> matchSteps = [
   'Pre-match',
-  'Autonomous',
+  'AUTO',
   'Teleop',
   'Endgame',
 ];
@@ -67,21 +67,6 @@ List<(FormQuestion, String?)> questionsOfStep(
               : form.isAsked(q, answers)))
         (q, partOf(q)),
   ];
-}
-
-/// A counter that nobody touched is a 0: the robot did not do it.
-void countUntouchedAsZero(TeamForm form, FormAnswers answers) {
-  for (final q in form.questions) {
-    if (q.kind != QuestionKind.counter ||
-        answers.has(q.key) ||
-        answers.isUnseen(q.key)) {
-      continue;
-    }
-    final when = q.when;
-    if (form.isAsked(q, answers) || (when != null && answers.has(when.key))) {
-      answers.setCount(q.key, 0, q.split ? autoPeriod : null);
-    }
-  }
 }
 
 /// Scouting one robot in one match with the questions of a form file (V3):
@@ -611,7 +596,7 @@ class _MissingSheet extends StatelessWidget {
                   child: Text(
                     // The same question can be asked in both periods.
                     missing.any((o) => o.key != q.key && o.title == q.title)
-                        ? '${q.title} (${_t(q.period == autoPeriod ? 'Autonomous' : 'Teleop')})'
+                        ? '${q.title} (${_t(q.period == autoPeriod ? 'AUTO' : 'Teleop')})'
                         : q.title,
                   ),
                 ),

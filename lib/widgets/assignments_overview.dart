@@ -13,6 +13,7 @@ import '../services/current_event.dart';
 import '../services/event_now.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
+import '../services/saved_picture.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'alliance_text.dart';
@@ -61,8 +62,8 @@ class OverviewRow {
 }
 
 /// Who of the team does what in every match of the event (V1.5): by match
-/// (each robot and who scouts it) or by person (shifts and breaks). In FRC
-/// red and blue stand side by side, from the next match on (V2.3).
+/// (each robot and who scouts it) or, as it opens (V3.2), by team member
+/// (shifts and breaks). In FRC red and blue stand side by side, from the next match on (V2.3).
 class AssignmentsOverview extends StatefulWidget {
   final CompetitionInfo competition;
   const AssignmentsOverview({super.key, required this.competition});
@@ -75,7 +76,7 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
     with WhileShown {
   /// FTC keeps the list of V2.2.5.
   final _folds = MatchFolds();
-  bool _byPerson = false;
+  bool _byPerson = true;
   bool _loading = true;
   String? _error;
   List<TbaMatch> _matches = const [];
@@ -83,7 +84,6 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
 
   /// Which scouts' team to show (0: every team). Only offered when the
   /// overview has scouts of more than one team.
-  int _teamFilter = 0;
 
   /// Shown from the copy saved on this device (no internet).
   bool _saved = false;
@@ -92,27 +92,9 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
 
   int get _ownTeam => AuthService.instance.currentUser?.teamNumber ?? 0;
 
-  /// The scouts' teams in the overview, the user's own team first.
-  List<int> get _scoutTeams {
-    final teams = {for (final r in _rows) r.scoutTeam}.toList()
-      ..sort((a, b) => a == _ownTeam
-          ? -1
-          : b == _ownTeam
-              ? 1
-              : a.compareTo(b));
-    return teams;
-  }
-
-  bool get _manyTeams => _scoutTeams.length > 1;
-
-  /// A scout's name, with their team when the overview shows several teams.
-  String _name(OverviewRow r) => _manyTeams && r.scoutTeam != _ownTeam
-      ? '${r.personName} · \u2066${r.scoutTeam}\u2069'
-      : r.personName;
-
   String _nameAndKind(OverviewRow r) => r.isSuper
-      ? '${_name(r)} (${LocaleService.instance.text('Super')})'
-      : _name(r);
+      ? '${r.personName} (${LocaleService.instance.text('Super')})'
+      : r.personName;
 
   bool get _isLeader =>
       AuthService.instance.currentUser?.role == UserRole.leader;
@@ -173,12 +155,12 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
               Map<String, dynamic>.from(row),
               ownTeam: _ownTeam,
             ),
-      ];
+        // An admin also gets the rows of other teams.
+      ].where((r) => r.scoutTeam == _ownTeam).toList();
       if (!mounted) return;
       setState(() {
         _matches = matches;
         _rows = rows;
-        if (!rows.any((r) => r.scoutTeam == _teamFilter)) _teamFilter = 0;
         _saved = saved;
         _loading = false;
       });
@@ -275,7 +257,7 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
         ),
       );
     }
-    final rows = _shown;
+    final rows = _rows;
     final keys = {for (final r in rows) r.matchKey};
     // Only matches somebody works.
     final matches = _matches.where((m) => keys.contains(_key(m))).toList();
@@ -283,48 +265,17 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
       SegmentedButton<bool>(
         showSelectedIcon: false,
         segments: const [
+          ButtonSegment(value: true, label: Text('By team member')),
           ButtonSegment(value: false, label: Text('By match')),
-          ButtonSegment(value: true, label: Text('By person')),
         ],
         selected: {_byPerson},
         onSelectionChanged: (v) => setState(() => _byPerson = v.first),
       ),
-      if (_manyTeams) ...[
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            for (final team in [0, ..._scoutTeams])
-              ChoiceChip(
-                label: team == 0
-                    ? const Text('All teams')
-                    : material.Text('$team'),
-                selected: _teamFilter == team,
-                onSelected: (_) => setState(() => _teamFilter = team),
-              ),
-          ],
-        ),
-      ],
       if (!_byPerson && matches.isNotEmpty && _isLeader)
         Align(
           alignment: AlignmentDirectional.centerEnd,
           child: SavePictureButton(
-            name: 'Elysium shifts ${widget.competition.id}',
-            picture: () => assignmentsPicture(
-              competition: widget.competition,
-              // Also the matches in between that nobody scouts.
-              matches: _matches.sublist(
-                _matches.indexOf(matches.first),
-                _matches.indexOf(matches.last) + 1,
-              ),
-              members: _people(rows),
-              shifts: (match) => [
-                for (final r in _rowsOf(match))
-                  (personId: r.personId, team: r.team, isSuper: r.isSuper),
-              ],
-              teamName: CurrentEvent.instance.teamName,
-            ),
+            picture: () => _picture(matches, rows),
           ),
         )
       else
@@ -385,31 +336,52 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
     );
   }
 
-  /// The rows of the chosen team (all of them: every team).
-  List<OverviewRow> get _shown => _teamFilter == 0
-      ? _rows
-      : [
-          for (final r in _rows)
-            if (r.scoutTeam == _teamFilter) r
-        ];
-
-  /// Everybody in [rows]: the user's own team first, then each other team, by
-  /// name.
+  /// Everybody in [rows], by name.
   List<TeamMember> _people(List<OverviewRow> rows) {
     final people = {for (final r in rows) r.personId: r};
-    final order = _scoutTeams;
     final sorted = people.values.toList()
-      ..sort((a, b) {
-        final team =
-            order.indexOf(a.scoutTeam).compareTo(order.indexOf(b.scoutTeam));
-        return team != 0
-            ? team
-            : a.personName.toLowerCase().compareTo(b.personName.toLowerCase());
-      });
+      ..sort((a, b) =>
+          a.personName.toLowerCase().compareTo(b.personName.toLowerCase()));
     return [
       for (final r in sorted)
-        TeamMember(id: r.personId, name: _name(r), role: ''),
+        TeamMember(id: r.personId, name: r.personName, role: ''),
     ];
+  }
+
+  /// Asks what the picture shows. Null: the question was closed.
+  Future<({String name, SavedPicture picture})?> _picture(
+      List<TbaMatch> matches, List<OverviewRow> rows) async {
+    List<TbaMatch> of(bool isSuper) => [
+          for (final match in matches)
+            if (_rowsOf(match).any((r) => r.isSuper == isSuper)) match,
+        ];
+    final choice = await askPicture(
+      context,
+      regular: of(false).isNotEmpty,
+      special: of(true).isNotEmpty,
+    );
+    if (choice == null) return null;
+    final work = of(choice.isSuper);
+    return (
+      name: 'Elysium ${choice.isSuper ? 'super ' : ''}shifts '
+          '${widget.competition.id}',
+      picture: assignmentsPicture(
+        competition: widget.competition,
+        // Also the matches in between that nobody scouts.
+        matches: _matches.sublist(
+          _matches.indexOf(work.first),
+          _matches.indexOf(work.last) + 1,
+        ),
+        members: _people(rows),
+        shifts: (match) => [
+          for (final r in _rowsOf(match))
+            (personId: r.personId, team: r.team, isSuper: r.isSuper),
+        ],
+        teamName: CurrentEvent.instance.teamName,
+        isSuper: choice.isSuper,
+        hebrew: choice.hebrew,
+      ),
+    );
   }
 
   Widget _personView(List<TbaMatch> matches, List<OverviewRow> rows) {
@@ -427,12 +399,14 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
         cells: cells,
         breaksAction: _isLeader
             ? SavePictureButton(
-                name: 'Elysium breaks ${widget.competition.id}',
-                picture: () => breaksPicture(
-                  competition: widget.competition,
-                  matches: matches,
-                  members: members,
-                  cells: cells,
+                picture: () => (
+                  name: 'Elysium breaks ${widget.competition.id}',
+                  picture: breaksPicture(
+                    competition: widget.competition,
+                    matches: matches,
+                    members: members,
+                    cells: cells,
+                  ),
                 ),
               )
             : null,
@@ -443,7 +417,7 @@ class _AssignmentsOverviewState extends State<AssignmentsOverview>
   List<OverviewRow> _rowsOf(TbaMatch match) {
     final key = _key(match);
     return [
-      for (final r in _shown)
+      for (final r in _rows)
         if (r.matchKey == key) r,
     ];
   }

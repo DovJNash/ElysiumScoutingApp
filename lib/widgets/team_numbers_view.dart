@@ -7,9 +7,12 @@ import '../models/old_forms.dart';
 import '../models/robot_spot.dart';
 import '../models/scouting_entry.dart';
 import '../models/team_model.dart';
+import '../services/english_only.dart';
 import '../services/analytics_service.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
+import '../services/event_averages.dart';
+import '../services/event_now.dart';
 import '../services/form_library.dart';
 import '../services/locale_service.dart';
 import '../services/schedule_service.dart';
@@ -20,7 +23,9 @@ import 'entry_detail_dialog.dart';
 import 'filled_by.dart';
 import 'form_viewer.dart';
 import 'localized_text.dart';
+import 'robot_photo.dart';
 import 'robot_spot_picker.dart';
+import 'simple_charts.dart';
 import 'sort_table.dart';
 import 'team_picker.dart';
 
@@ -43,8 +48,8 @@ class TeamMetric {
   );
   static const autoFuel = TeamMetric._(
     'shot.auto',
-    'Auto fuel',
-    'Average fuel scored in Autonomous, per match.',
+    'AUTO fuel',
+    'Average fuel scored in AUTO, per match.',
     NumberStyle.amount,
   );
   static const teleopFuel = TeamMetric._(
@@ -107,11 +112,11 @@ class TeamMetric {
                   'points',
                   'Points',
                   'Our estimate of the points the robot scores in a match, from '
-                  'the answers in the forms. Not an official score.'
-                  // [FormFile.pointParts] says why (V3.1.2).
-                  '${form.question('tips') == null ? '' : ' A Hive tip belongs '
-                      'to the whole alliance, so a robot gets the part that '
-                      'its own balls can do: about one tip for 8 balls.'}',
+                      'the answers in the forms. Not an official score.'
+                      // [FormFile.pointParts] says why (V3.1.2).
+                      '${form.question('tips') == null ? '' : ' A Hive tip belongs '
+                          'to the whole alliance, so a robot gets the part that '
+                          'its own balls can do: about one tip for 8 balls.'}',
                   NumberStyle.amount,
                 ),
         for (final n in form.numbers)
@@ -134,6 +139,10 @@ class TeamMetric {
       ? (t.matches.any((m) => m.points != null) ? t.compositeRating : null)
       : t.averages[id];
 
+  /// The same in one match (V3.2).
+  double? inMatch(TeamMatchNumbers m) =>
+      id == 'points' ? m.points : m.values[id];
+
   /// The question the number comes from.
   FormQuestion? questionOf(FormFile form) => form.question(id.split('.').first);
 
@@ -144,6 +153,12 @@ class TeamMetric {
           NumberStyle.rating => '${shortNumber(v)}/5',
           NumberStyle.amount => shortNumber(v),
         };
+
+  /// In one match a robot did it or not: that is no share.
+  String formatMatch(double? v) =>
+      style == NumberStyle.share && !id.endsWith('.rate') && (v == 0 || v == 1)
+          ? _t(v == 1 ? 'Yes' : 'No')
+          : format(v);
 
   @override
   bool operator ==(Object other) => other is TeamMetric && other.id == id;
@@ -208,7 +223,7 @@ Color warningOf(BuildContext context) =>
         : Elysium.warning;
 
 /// What the user chose on the teams list. Kept by the Data screen, so it
-/// stays when switching between our forms and all forms.
+/// stays when switching between the tabs.
 class TeamListChoice {
   TeamMetric metric = TeamMetric.points;
 
@@ -312,6 +327,7 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
           builder: (_, standings, __) => TeamNumbersPage(
             standings.where((t) => t.teamNum == team.teamNum).firstOrNull ??
                 team,
+            event: standings,
           ),
         ),
       ));
@@ -350,6 +366,9 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
     final match = choice.match;
     if (match != null) {
       final byTeam = {for (final r in ranked) r.$2.teamNum: r};
+      final own = _formsOf(match);
+      final best = own.values
+          .fold<double>(0, (top, n) => max(top, metric.inMatch(n) ?? 0));
       List<Widget> alliance(String title, Color color, List<int> teams) => [
             Padding(
               padding: const EdgeInsets.only(top: 16, bottom: 4),
@@ -357,10 +376,18 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
                   style: TextStyle(fontWeight: FontWeight.w700, color: color)),
             ),
             for (final team in teams)
-              if (byTeam[team] case final r?)
+              if (byTeam[team] case final r? when own.isEmpty)
                 row(r)
+              else if (own[team] case final numbers?)
+                _TeamRow(
+                  team: byTeam[team]!.$2,
+                  match: numbers,
+                  metric: metric,
+                  peak: best,
+                  onTap: () => _open(null, byTeam[team]!.$2),
+                )
               else
-                _NotScoutedRow(_info(team)),
+                _NotScoutedRow(_info(team), inMatch: own.isNotEmpty),
           ];
       final dark = Theme.of(context).brightness == Brightness.dark;
       rows = [
@@ -396,6 +423,80 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
     });
   }
 
+  /// What the forms of [match] say about its robots (V3.2). Empty: nobody
+  /// sent a form for it.
+  Map<int, TeamMatchNumbers> _formsOf(TbaMatch match) => {
+        for (final t in widget.standings)
+          if (match.allTeams.contains(t.teamNum))
+            for (final n in t.matches)
+              if (n.level == match.matchLevel &&
+                  n.set == match.setNumber &&
+                  n.number == match.matchNumber)
+                t.teamNum: n,
+      };
+
+  /// What the teams are sorted by. The graph shows the same number.
+  List<Widget> _sortPicker(List<TeamMetric> metrics, TeamMetric metric,
+          {required bool anyClimb}) =>
+      [
+        Text('Sort by', style: TextStyle(color: Elysium.mutedOf(context))),
+        const SizedBox(width: 10),
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 240),
+            child: DropdownButton<TeamMetric>(
+              isExpanded: true,
+              value: metric,
+              onChanged: (v) {
+                if (v == null) return;
+                setState(() {
+                  widget.choice
+                    ..metric = v
+                    ..reversed = false;
+                });
+              },
+              items: [
+                for (final m in metrics)
+                  // No robot climbs in some events: nothing to sort then.
+                  if (m != TeamMetric.climb || anyClimb || metric == m)
+                    DropdownMenuItem(value: m, child: Text(m.label)),
+              ],
+            ),
+          ),
+        ),
+      ];
+
+  /// Every team at once, the best first, with the average of the event. On a
+  /// laptop the choice of the number stands right above it.
+  Widget _graph(List<(int?, TeamStandingSummary)> ranked,
+          List<TeamMetric> metrics, TeamMetric metric,
+          {required bool anyClimb, required bool table}) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (table) ...[
+              Row(children: _sortPicker(metrics, metric, anyClimb: anyClimb)),
+              const SizedBox(height: 8),
+            ],
+            BarsChart(
+              title: 'Tap a bar to see its number',
+              bars: [
+                for (final (_, t) in ranked)
+                  ('${t.teamNum}', metric.valueOf(t)),
+              ],
+              line: eventAverage(widget.standings, metric),
+              lineLabel: 'Event average',
+              note: (i) => ranked[i].$2.matchesScouted == 1
+                  ? 'Only 1 match scouted'
+                  : null,
+              format: metric.format,
+            ),
+          ],
+        ),
+      );
+
   /// The table of a laptop: every number at once.
   Widget _table(List<(int?, TeamStandingSummary)> ranked,
       List<TeamMetric> metrics, TeamMetric metric) {
@@ -412,12 +513,12 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
       rows = sortRows(rows, (r) => metric.valueOf(r.$2), highFirst: false);
     }
     return SortTable<(int?, TeamStandingSummary)>(
-      sortedBy: metrics.indexOf(metric) + 2,
+      sortedBy: metrics.indexOf(metric) + _fixed,
       highFirst: !choice.reversed,
       onSort: (i) {
-        if (i < 2) return;
+        if (i < _fixed) return;
         setState(() {
-          final next = metrics[i - 2];
+          final next = metrics[i - _fixed];
           choice.reversed = next == choice.metric && !choice.reversed;
           choice.metric = next;
         });
@@ -452,10 +553,16 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
           ]),
         ),
         SortColumn.number(
-          label: 'Matches',
+          label: 'Forms',
           width: 72,
-          value: (r) => r.$2.matchesScouted,
+          value: (r) => r.$2.matches.fold<int>(0, (sum, m) => sum + m.forms),
           text: (v) => '$v',
+        ),
+        SortColumn(
+          label: 'Matches',
+          width: 78,
+          value: (r) => r.$2.matchesScouted,
+          cell: (r) => _MatchesCell(r.$2.matchesScouted),
         ),
         for (final m in metrics)
           SortColumn.number(
@@ -469,6 +576,9 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
     );
   }
 
+  /// The team, its forms and its matches come first and always stay there.
+  static const _fixed = 3;
+
   Widget _list(
     BuildContext context,
     List<(int?, TeamStandingSummary)> ranked,
@@ -481,53 +591,65 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
     final muted = TextStyle(color: Elysium.mutedOf(context));
     final choice = widget.choice;
     final match = choice.match;
+    final scouted = match != null && _formsOf(match).isNotEmpty;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        Text(widget.source, style: muted),
-        const SizedBox(height: 12),
+        if (match == null) ...[
+          Text(widget.source, style: muted),
+          const SizedBox(height: 12),
+        ] else
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => setState(() => choice.match = null),
+              icon: const Icon(Icons.arrow_back_rounded),
+              label: const Text('Back to all matches'),
+            ),
+          ),
         Row(
           children: [
-            if (!table) Text('Sort by', style: muted),
-            if (!table) const SizedBox(width: 10),
-            if (!table)
-              Flexible(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 240),
-                  child: DropdownButton<TeamMetric>(
-                    isExpanded: true,
-                    value: metric,
-                    onChanged: (v) {
-                      if (v != null) setState(() => choice.metric = v);
-                    },
-                    items: [
-                      for (final m in metrics)
-                        // No robot climbs in some events: nothing to sort then.
-                        if (m != TeamMetric.climb || anyClimb || metric == m)
-                          DropdownMenuItem(value: m, child: Text(m.label)),
-                    ],
-                  ),
-                ),
-              ),
+            if (!table) ..._sortPicker(metrics, metric, anyClimb: anyClimb),
             if (_matches.isNotEmpty || match != null) ...[
               if (!table) const SizedBox(width: 10),
               Flexible(
                 child: OutlinedButton(
                   onPressed: _chooseMatch,
-                  child: Text(match?.title ?? 'By match',
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  child: Text(
+                      match == null
+                          ? 'By match'
+                          : table
+                              ? match.title
+                              : shortMatchTitle(match.matchLevel,
+                                  match.setNumber, match.matchNumber),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
                 ),
               ),
             ],
           ],
         ),
+        if (match != null && !scouted) ...[
+          const SizedBox(height: 12),
+          Text(
+            match.matchLevel == 'pm'
+                // Its forms are not in any number.
+                ? 'Practice matches do not count, so these are averages'
+                : match.redScore == null
+                    ? 'Not played yet, averages so far'
+                    : 'No forms for this match',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ],
         if (!table) ...[
           const SizedBox(height: 8),
-          Text(metric.meaning, style: muted),
+          Text(scouted ? 'From the forms of this match.' : metric.meaning,
+              style: muted),
         ],
         if (match == null) ...[
           const SizedBox(height: 12),
           TextField(
+            inputFormatters: const [EnglishOnly()],
             controller: _search,
             onChanged: (v) => setState(() => choice.search = v),
             decoration: InputDecoration(
@@ -536,15 +658,10 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
               hintText: _t('Team number or name'),
             ),
           ),
+          if (ranked.length > 1 && choice.search.trim().isEmpty)
+            _graph(ranked, metrics, metric, anyClimb: anyClimb, table: table),
           const SizedBox(height: 4),
-        ] else
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              onPressed: () => setState(() => choice.match = null),
-              child: const Text('Show all teams'),
-            ),
-          ),
+        ],
         if (table) _table(ranked, metrics, metric) else ...rows,
       ],
     );
@@ -555,37 +672,71 @@ class _TeamNumbersViewState extends State<TeamNumbersView> {
       TeamInfo.unlisted(team);
 }
 
+/// In how many matches the numbers of a team were seen.
+class _MatchesCell extends StatelessWidget {
+  final int matches;
+  const _MatchesCell(this.matches);
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(
+      '$matches',
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: matches == 1 ? warningOf(context) : null,
+        fontWeight: matches == 1 ? FontWeight.w600 : null,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    return matches == 1
+        ? Tooltip(message: _t('Only 1 match scouted'), child: text)
+        : text;
+  }
+}
+
 class _TeamRow extends StatelessWidget {
   final int? place;
   final TeamStandingSummary team;
+
+  /// Only the numbers of this match, not the averages.
+  final TeamMatchNumbers? match;
   final TeamMetric metric;
   final double peak;
   final VoidCallback onTap;
 
   const _TeamRow({
-    required this.place,
+    this.place,
     required this.team,
+    this.match,
     required this.metric,
     required this.peak,
     required this.onTap,
   });
 
+  double? get _value => switch (match) {
+        null => metric.valueOf(team),
+        final m => metric.inMatch(m),
+      };
+
   /// Why the number is 0 or missing, so it isn't read as a bad robot.
   String? get _why {
-    final value = metric.valueOf(team);
+    final value = _value;
+    final did = match?.done ?? team.rates;
     if (value == null) {
       final question = metric.questionOf(team.form);
       if (question != null &&
           !question.zero.isEmpty &&
-          team.rates[question.key] == 0) {
+          did[question.key] == 0) {
         return question.zero.shown;
       }
       return metric.style == NumberStyle.rating
           ? 'Not rated in the forms'
-          : 'Nobody saw it yet';
+          : match == null
+              ? 'Nobody saw it yet'
+              : 'Nobody saw it';
     }
     if (metric != TeamMetric.points || value > 0) return null;
-    return team.defenseRate > 0
+    return (did[team.form.about(QuestionTopic.defense)?.key] ?? 0) > 0
         ? 'Did not score, played defense'
         : 'Did not score in the forms';
   }
@@ -593,8 +744,9 @@ class _TeamRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final muted = TextStyle(color: Elysium.mutedOf(context), fontSize: 13);
-    final value = metric.valueOf(team);
+    final value = _value;
     final why = _why;
+    final forms = match?.forms ?? 0;
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -605,13 +757,14 @@ class _TeamRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            SizedBox(
-              width: 30,
-              child: Text(place == null ? '-' : '$place',
-                  style: muted.copyWith(
-                      fontSize: 14,
-                      fontFeatures: const [FontFeature.tabularFigures()])),
-            ),
+            if (match == null)
+              SizedBox(
+                width: 30,
+                child: Text(place == null ? '-' : '$place',
+                    style: muted.copyWith(
+                        fontSize: 14,
+                        fontFeatures: const [FontFeature.tabularFigures()])),
+              ),
             TeamLogo(
               team: TeamInfo(
                   number: team.teamNum,
@@ -634,7 +787,10 @@ class _TeamRow extends StatelessWidget {
                                 const TextStyle(fontWeight: FontWeight.w600)),
                       ),
                       const SizedBox(width: 10),
-                      Text(metric.format(value),
+                      Text(
+                          match == null
+                              ? metric.format(value)
+                              : metric.formatMatch(value),
                           style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
@@ -645,14 +801,17 @@ class _TeamRow extends StatelessWidget {
                   ShareBar(share: peak <= 0 ? 0 : (value ?? 0) / peak),
                   const SizedBox(height: 4),
                   Wrap(spacing: 10, children: [
-                    Text(
-                      _matchCount(team.matchesScouted),
-                      style: team.matchesScouted == 1
-                          ? muted.copyWith(
-                              color: warningOf(context),
-                              fontWeight: FontWeight.w600)
-                          : muted,
-                    ),
+                    if (match == null)
+                      Text(
+                        _matchCount(team.matchesScouted),
+                        style: team.matchesScouted == 1
+                            ? muted.copyWith(
+                                color: warningOf(context),
+                                fontWeight: FontWeight.w600)
+                            : muted,
+                      ),
+                    if (forms > 1)
+                      Text(_t('{n} scouts', {'n': forms}), style: muted),
                     if (why != null) Text(why, style: muted),
                   ]),
                 ],
@@ -668,7 +827,10 @@ class _TeamRow extends StatelessWidget {
 /// A team of the chosen match that nobody scouted yet.
 class _NotScoutedRow extends StatelessWidget {
   final TeamInfo team;
-  const _NotScoutedRow(this.team);
+
+  /// Somebody else was scouted in this match, and this robot was not.
+  final bool inMatch;
+  const _NotScoutedRow(this.team, {this.inMatch = false});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -678,18 +840,24 @@ class _NotScoutedRow extends StatelessWidget {
               Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
         ),
         child: Row(children: [
-          const SizedBox(width: 30),
+          if (!inMatch) const SizedBox(width: 30),
           TeamLogo(team: team, size: 28),
           const SizedBox(width: 10),
           Expanded(
-            child: Text('${team.number} — ${team.name}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${team.number} — ${team.name}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text(inMatch ? 'Not scouted in this match' : 'Not scouted yet',
+                    style: TextStyle(
+                        color: Elysium.mutedOf(context), fontSize: 13)),
+              ],
+            ),
           ),
-          const SizedBox(width: 10),
-          Text('Not scouted yet',
-              style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13)),
         ]),
       );
 }
@@ -760,11 +928,24 @@ class _MatchSheet extends StatelessWidget {
 /// One team: its averages in words, then every scouted match.
 class TeamNumbersPage extends StatelessWidget {
   final TeamStandingSummary team;
-  const TeamNumbersPage(this.team, {super.key});
+
+  /// Every team at the event, for the average of the event (null: the numbers
+  /// of the Strategy section, when the team comes from there).
+  final List<TeamStandingSummary>? event;
+  const TeamNumbersPage(this.team, {super.key, this.event});
+
+  List<TeamStandingSummary> get _event {
+    if (event case final teams?) return teams;
+    final teams = EventNumbers.instance.standings;
+    return teams.any((t) => identical(t, team)) ? teams : const [];
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = team;
+    final event = _event;
+    final entry = t.matches.firstOrNull?.entries.firstOrNull;
+    final metrics = {for (final m in TeamMetric.of(t.form)) m.id: m};
     final n = t.matchesScouted;
     final muted = TextStyle(color: Elysium.mutedOf(context));
     final peak = t.matches.fold<double>(0, (m, x) => max(m, x.points ?? 0));
@@ -780,61 +961,144 @@ class TeamNumbersPage extends StatelessWidget {
         if (rating != null)
           _t('rating {rating}/5', {'rating': shortNumber(rating)}),
         if (answer.isNotEmpty) q.option(answer)?.shown ?? _t(answer),
-      ].join(' • ');
+      ].inLine(' • ');
     }
 
-    Widget line(String label, String value) => Container(
+    Widget line(String label, String value, [String? id]) => Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
             border: Border(
                 bottom: BorderSide(color: Theme.of(context).dividerColor)),
           ),
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: Text(label)),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(value,
-                    textAlign: TextAlign.end,
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: Text(label)),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Text(value,
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ],
               ),
+              if (metrics[id] case final metric?)
+                ..._besideEvent(context, event, metric),
             ],
           ),
         );
 
     return Scaffold(
-      appBar: AppBar(title: Text('${t.teamNum} — ${t.teamName}')),
+      appBar: TopBar(title: Text('${t.teamNum} — ${t.teamName}')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (n == 1)
-            Text(
-              'Only 1 match scouted, so these numbers can change a lot.',
-              style: TextStyle(
-                  color: warningOf(context), fontWeight: FontWeight.w600),
-            )
-          else
-            Text(_t('Averages of {n} scouted matches.', {'n': n}),
-                style: muted),
+          Row(children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (n == 1)
+                    Text(
+                      'Only 1 match scouted, so these numbers can change a '
+                      'lot.',
+                      style: TextStyle(
+                          color: warningOf(context),
+                          fontWeight: FontWeight.w600),
+                    )
+                  else
+                    Text(_t('Averages of {n} scouted matches.', {'n': n}),
+                        style: muted),
+                  if (event.length > 1)
+                    Text('The mark on a bar is the average of the event.',
+                        style: muted),
+                ],
+              ),
+            ),
+            if (entry != null)
+              RobotPhotoThumb(
+                event: entry.competition,
+                team: TeamInfo(
+                    number: t.teamNum, name: t.teamName, logoUrl: t.logoUrl),
+                size: 56,
+              ),
+          ]),
           const SizedBox(height: 8),
-          line('Points per match (our estimate)',
-              t.pointsRange == null ? '-' : shortNumber(t.compositeRating)),
+          line(
+              'Points per match (our estimate)',
+              t.pointsRange == null ? '-' : shortNumber(t.compositeRating),
+              'points'),
           for (final q in t.form.questions)
             if (q.kind == QuestionKind.robot)
               ..._starts(context, q)
             else
-              for (final (label, value) in _answers(q, times))
-                line(label, value),
+              for (final (label, value, id) in _answers(q, times))
+                line(label, value, id),
           const SizedBox(height: 24),
           const SectionTitle('Every scouted match',
               subtitle:
                   'Estimated points in each match. Tap a match to see its form.'),
+          if (t.matches.where((m) => m.points != null).length > 1)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: BarsChart(
+                title: 'Points in each match',
+                bars: [
+                  for (final m in t.matches)
+                    (shortMatchTitle(m.level, m.set, m.number), m.points),
+                ],
+                line: t.compositeRating,
+                lineLabel: 'Team average',
+                values: true,
+                format: shortNumber,
+              ),
+            ),
           const SizedBox(height: 4),
           for (final m in t.matches) _matchRow(context, m, peak),
         ],
       ),
     );
+  }
+
+  /// The number of the team next to the average of the event, and its best
+  /// and worst match (V3.2).
+  List<Widget> _besideEvent(BuildContext context,
+      List<TeamStandingSummary> event, TeamMetric metric) {
+    final own = metric.valueOf(team);
+    final known = [
+      for (final t in event)
+        if (metric.valueOf(t) case final v?) v,
+    ];
+    final average = known.length < 2 ? null : eventAverage(event, metric);
+    final seen = team.matches.where((m) => metric.inMatch(m) != null).length;
+    final range = seen < 2 || metric.style == NumberStyle.share
+        ? null
+        : matchRange(team, metric);
+    final facts = [
+      if (average != null) '${_t('Event average')} ${metric.format(average)}',
+      if (range case (final low, final high))
+        _t('Best match {high}, worst match {low}',
+            {'high': metric.format(high), 'low': metric.format(low)}),
+      if (seen == 1 && team.matchesScouted > 1) _t('From 1 match'),
+    ];
+    if (facts.isEmpty) return const [];
+    final top = switch (metric.style) {
+      NumberStyle.share => 1.0,
+      NumberStyle.rating => 5.0,
+      NumberStyle.amount => known.fold<double>(own ?? 0, max),
+    };
+    return [
+      if (own != null && average != null && top > 0) ...[
+        const SizedBox(height: 4),
+        BarWithAverage(share: own / top, average: average / top),
+      ],
+      const SizedBox(height: 4),
+      Text(facts.inLine(' • '),
+          style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13)),
+    ];
   }
 
   /// Where the robot started (V3, FTC).
@@ -863,7 +1127,7 @@ class TeamNumbersPage extends StatelessWidget {
 
   /// The names the 2026 questions have on this page.
   static const _names = {
-    'autoClimb': 'Auto climb',
+    'autoClimb': 'AUTO climb',
     'climb': 'Endgame climb',
     'defense': 'Played defense',
     'handling': 'Faced defense',
@@ -872,13 +1136,14 @@ class TeamNumbersPage extends StatelessWidget {
   };
 
   /// The same question can be asked in Autonomous and in Teleop.
-  String _titleOf(FormQuestion q) => team.form.questions
-          .any((o) => o.key != q.key && o.title == q.title)
-      ? '${q.title} (${_t(q.period == autoPeriod ? 'Autonomous' : 'Teleop')})'
-      : q.title;
+  String _titleOf(FormQuestion q) =>
+      team.form.questions.any((o) => o.key != q.key && o.title == q.title)
+          ? '${q.title} (${_t(q.period == autoPeriod ? 'AUTO' : 'Teleop')})'
+          : q.title;
 
-  /// What the page says about one question: a name and a value.
-  List<(String, String)> _answers(
+  /// What the page says about one question: a name, a value, and the id of its
+  /// [TeamMetric].
+  List<(String, String, String)> _answers(
     FormQuestion q,
     String Function(FormQuestion q, {double? rating, String answer}) times,
   ) {
@@ -889,10 +1154,10 @@ class TeamNumbersPage extends StatelessWidget {
         return [
           for (final m in TeamMetric.of(team.form))
             if (m != TeamMetric.points && m.id.split('.').first == q.key)
-              (m.label, m.format(m.valueOf(team))),
+              (m.label, m.format(m.valueOf(team)), m.id),
         ];
       case QuestionKind.yesNo:
-        return [(name, times(q))];
+        return [(name, times(q), q.key)];
       case QuestionKind.rating:
         final rating = team.averages[q.key];
         return [
@@ -903,10 +1168,11 @@ class TeamNumbersPage extends StatelessWidget {
                 : rating == null
                     ? _t('Not rated in the forms')
                     : '${shortNumber(rating)}/5',
+            q.key,
           ),
         ];
       case QuestionKind.choice when q.options.any((o) => o.none):
-        return [(name, times(q, answer: team.common[q.key] ?? ''))];
+        return [(name, times(q, answer: team.common[q.key] ?? ''), q.key)];
       case QuestionKind.choice:
       case QuestionKind.field:
         final answer = team.common[q.key] ?? '';
@@ -920,6 +1186,7 @@ class TeamNumbersPage extends StatelessWidget {
             name,
             '${q.option(answer)?.shown ?? _t(answer)} • '
                 '${_t('{count} of {n} matches', {'count': same, 'n': seen})}',
+            q.key,
           ),
         ];
       case QuestionKind.multi:
@@ -927,7 +1194,7 @@ class TeamNumbersPage extends StatelessWidget {
           for (final e in (team.shares[q.key] ?? const {}).entries)
             if (e.value > 0) q.option(e.key)?.shown ?? _t(e.key),
         ];
-        return seen.isEmpty ? const [] : [(name, seen.join(', '))];
+        return seen.isEmpty ? const [] : [(name, seen.join(', '), q.key)];
       case QuestionKind.robot: // the picture above
       case QuestionKind.text:
         return const [];
@@ -935,8 +1202,7 @@ class TeamNumbersPage extends StatelessWidget {
   }
 
   /// The form of the match; with several scouts, first choose whose.
-  static Future<void> _openMatch(
-      BuildContext context, TeamMatchNumbers m) async {
+  Future<void> _openMatch(BuildContext context, TeamMatchNumbers m) async {
     var form = m.entries.first;
     if (m.entries.length > 1) {
       final picked = await showModalBottomSheet<ScoutingEntry>(
@@ -953,7 +1219,8 @@ class TeamNumbersPage extends StatelessWidget {
     final own = DataRepository.instance.scouting
         .where((e) => e.id == form.id)
         .firstOrNull;
-    await openSubmittedForm(context, match: own ?? form, canEdit: own != null);
+    await openSubmittedForm(context,
+        match: own ?? form, canEdit: own != null, numbers: team);
   }
 
   /// The short line under a match: what was counted and what it did.
@@ -963,7 +1230,7 @@ class TeamNumbersPage extends StatelessWidget {
     return switch (q.kind) {
       QuestionKind.counter when q.split && q.topic == QuestionTopic.scoring => [
           for (final (period, name) in [
-            (autoPeriod, 'Autonomous'),
+            (autoPeriod, 'AUTO'),
             (teleopPeriod, 'Teleop'),
           ])
             if (m.values['${q.key}.$period'] case final v?)
@@ -984,7 +1251,7 @@ class TeamNumbersPage extends StatelessWidget {
       QuestionKind.yesNo => [
           if (m.did(q.key) && (q.scores || q.data))
             old && q.key == 'autoClimb'
-                ? _t('Auto climb')
+                ? _t('AUTO climb')
                 : q.title.endsWith('?')
                     ? '${q.title} ${_t('Yes')}'
                     : q.title,
@@ -1034,7 +1301,7 @@ class TeamNumbersPage extends StatelessWidget {
                 const SizedBox(height: 5),
                 ShareBar(share: peak <= 0 ? 0 : (m.points ?? 0) / peak),
                 const SizedBox(height: 4),
-                Text(details.join(' • '),
+                Text(details.inLine(' • '),
                     style: TextStyle(
                         color: Elysium.mutedOf(context), fontSize: 13)),
               ],

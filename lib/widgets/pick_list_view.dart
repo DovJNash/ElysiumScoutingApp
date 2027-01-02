@@ -45,27 +45,17 @@ class EventTeams {
 
 /// The numbers the scouts collected for this event's game.
 List<TeamMetric> metricsOf(String competition) =>
-    TeamMetric.of(FormLibrary.instance
-        .dataForm(competition, own: !EventNumbers.instance.fromEveryTeam));
+    TeamMetric.of(FormLibrary.instance.dataForm(competition, own: true));
 
 /// The numbers next to each team on a phone: the points and the climb.
 List<TeamMetric> _mainMetrics(String competition) {
-  final form = FormLibrary.instance
-      .dataForm(competition, own: !EventNumbers.instance.fromEveryTeam);
+  final form = FormLibrary.instance.dataForm(competition, own: true);
   final climb = form.about(QuestionTopic.climb)?.key;
   return [
     for (final (i, metric) in TeamMetric.of(form).indexed)
       if (i == 0 || metric.id == climb) metric,
   ];
 }
-
-/// Which forms the numbers of the Strategy section come from. The Data page
-/// can show them from our forms alone, and then they are a little different.
-String? numbersFrom() => EventNumbers.instance.standings.isEmpty
-    ? null
-    : EventNumbers.instance.fromEveryTeam
-        ? 'Numbers from all forms.'
-        : 'Numbers from our forms.';
 
 /// The teams we want in our alliance, best first (V2.3). Strategy members
 /// and Leaders of the team drag them into order together; during alliance
@@ -135,25 +125,20 @@ class _PickListViewState extends State<PickListView> with WhileShown {
 
   // ---------------------------------------------------------------- changes
 
-  /// Every team at the event in the order of our data; the ones nobody
-  /// scouted last. Notes and "do not pick" stay.
-  void _createFromData() {
-    final metrics = metricsOf(widget.competition.id);
-    final teams = EventTeams(widget.competition).byNumber.keys.toSet()
-      ..remove(_ourTeam);
+  /// The numbers of [teams] in the order of our data; the ones nobody
+  /// scouted last.
+  List<int> _byOurData(Set<int> teams) {
+    final metric = metricsOf(widget.competition.id).firstOrNull;
     final order = [
-      for (final (_, t)
-          in rankTeams(EventNumbers.instance.standings, metrics.first))
-        if (teams.contains(t.teamNum)) t.teamNum,
+      if (metric != null)
+        for (final (_, t) in rankTeams(EventNumbers.instance.standings, metric))
+          if (teams.contains(t.teamNum)) t.teamNum,
     ];
-    final rest = teams.difference(order.toSet()).toList()..sort();
-    _list.change({
-      for (final (i, robot) in [...order, ...rest].indexed)
-        robot: {'position': i + 1.0, 'removed': false},
-    });
+    return [...order, ...teams.difference(order.toSet()).toList()..sort()];
   }
 
-  Future<void> _createAgain() async {
+  /// Sorts the teams of our order. It adds none.
+  Future<void> _sortAgain() async {
     final yes = await confirmDialog(
       context,
       title: 'Sort by our data again?',
@@ -161,7 +146,28 @@ class _PickListViewState extends State<PickListView> with WhileShown {
           'not pick" stay.',
       confirmLabel: 'Sort again',
     );
-    if (yes && mounted) _createFromData();
+    if (!yes || !mounted) return;
+    final ours = {
+      for (final r in _list.rows)
+        if (!r.doNotPick) r.robot,
+    };
+    _list.change({
+      for (final (i, robot) in _byOurData(ours).indexed)
+        robot: {'position': i + 1.0},
+    });
+  }
+
+  Future<void> _startEmpty() async {
+    final yes = await confirmDialog(
+      context,
+      title: 'Start an empty list?',
+      message: 'Every team leaves our order, for everyone. Notes and "do not '
+          'pick" stay.',
+      confirmLabel: 'Start over',
+    );
+    if (!yes || !mounted) return;
+    setState(_takenHere.clear);
+    _list.startEmpty();
   }
 
   void _take(int robot, bool taken) {
@@ -203,12 +209,24 @@ class _PickListViewState extends State<PickListView> with WhileShown {
     if (_held != null && mounted) setState(() => _held = null);
   }
 
-  void _addMissing(List<TeamInfo> missing) {
-    final last = _list.rows.lastOrNull?.position ?? 0;
-    _list.change({
-      for (final (i, t) in missing.indexed)
-        t.number: {'position': last + 1 + i, 'removed': false},
-    });
+  /// Adds teams at the end of our order; "Undo" takes them back out.
+  void _add(List<int> robots) {
+    final event = widget.competition.id;
+    _list.add(robots);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        persist: false,
+        content: m.Text(robots.length == 1
+            ? _t('{team} was added', {'team': '\u2066${robots.first}\u2069'})
+            : _t('{n} teams were added', {'n': robots.length})),
+        action: SnackBarAction(
+          label: _t('Undo'),
+          // The color of the text beside it: the usual one is dark on dark.
+          textColor: Theme.of(context).snackBarTheme.contentTextStyle?.color,
+          onPressed: () => _list.takeOut(event, robots),
+        ),
+      ));
   }
 
   void _openTeam(int robot) => showModalBottomSheet<void>(
@@ -239,8 +257,8 @@ class _PickListViewState extends State<PickListView> with WhileShown {
     }
     final teams = EventTeams(widget.competition);
     final rows = _list.rows;
-    if (rows.isEmpty && _list.syncedAt == null) {
-      // The team may have a list already, and a new one would replace it.
+    if (rows.isEmpty && !_list.known) {
+      // The team may have a list already.
       return _list.offline
           ? ListView(children: const [
               SizedBox(height: 40),
@@ -253,22 +271,6 @@ class _PickListViewState extends State<PickListView> with WhileShown {
             ])
           : const Center(child: CircularProgressIndicator());
     }
-    if (rows.isEmpty) {
-      return ListView(children: [
-        const SizedBox(height: 40),
-        EmptyState(
-          icon: Icons.format_list_numbered_rounded,
-          title: 'No pick list yet',
-          message: 'Start with every team in the order of our data, then drag '
-              'them into the order you want.',
-          action: FilledButton(
-            onPressed: teams.byNumber.isEmpty ? null : _createFromData,
-            child: const Text('Create from our data'),
-          ),
-        ),
-      ]);
-    }
-
     final wide = width >= tableWidth;
     // On a phone the rows reach the edges, and what is between them does not.
     final margin = wide ? max(24.0, (width - _listWidth) / 2) : 0.0;
@@ -304,10 +306,10 @@ class _PickListViewState extends State<PickListView> with WhileShown {
         if (r.doNotPick && !(_selecting && r.taken)) r,
     ];
     final listed = {for (final r in rows) r.robot};
-    final missing = [
-      for (final t in teams.byNumber.values)
-        if (!listed.contains(t.number) && t.number != _ourTeam) t,
-    ]..sort((a, b) => a.number.compareTo(b.number));
+    final others = _byOurData({
+      for (final number in teams.byNumber.keys)
+        if (!listed.contains(number) && number != _ourTeam) number,
+    });
 
     Widget tile(PickRow r, {Widget? trailing, bool faded = false}) => _PickTile(
           key: ValueKey(r.robot),
@@ -339,7 +341,6 @@ class _PickListViewState extends State<PickListView> with WhileShown {
         );
     final about = line([
       'Shared live with the Strategy members and Leaders of your team.',
-      if (numbersFrom() case final from?) from,
     ]);
     // What to know now; on a phone the rest stands under the list.
     final now = _list.offline
@@ -357,8 +358,12 @@ class _PickListViewState extends State<PickListView> with WhileShown {
       onSelected: (action) => action(),
       itemBuilder: (_) => [
         PopupMenuItem(
-          value: _createAgain,
+          value: _sortAgain,
           child: const Text('Sort by our data again'),
+        ),
+        PopupMenuItem(
+          value: _startEmpty,
+          child: const Text('Start an empty list'),
         ),
       ],
       child: SizedBox(
@@ -367,6 +372,13 @@ class _PickListViewState extends State<PickListView> with WhileShown {
         child: Icon(Icons.more_vert_rounded, size: wide ? 24 : 20),
       ),
     );
+
+    // With no team in our order there is nothing to sort or to empty.
+    final end = _selecting || wanted.isEmpty ? null : menu;
+    Widget hint(String text) => inset(Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: line([text]),
+        ));
 
     final list = CustomScrollView(slivers: [
       part([
@@ -390,7 +402,7 @@ class _PickListViewState extends State<PickListView> with WhileShown {
         if (wide)
           Row(children: [
             Expanded(child: now!),
-            if (_selecting) const SizedBox(height: 48) else menu,
+            end ?? const SizedBox(height: 48),
           ])
         else if (now != null)
           Padding(
@@ -404,14 +416,15 @@ class _PickListViewState extends State<PickListView> with WhileShown {
             columns,
             title: _selecting
                 ? '${_t('Best teams left')} (${left.length})'
-                : _t('Team'),
+                : '${_t('Our selected order')} (${wanted.length})',
             wide: false,
-            end: _selecting ? null : menu,
+            end: end,
           ),
       ]),
       if (_selecting) ...[
         part([
           if (wide) _Heading('Best teams left', count: left.length),
+          if (wanted.isEmpty) hint('No pick list yet'),
           for (final r in left) tile(r),
           if (unwanted.isNotEmpty) ...[
             inset(const _Heading('Do not pick')),
@@ -430,6 +443,13 @@ class _PickListViewState extends State<PickListView> with WhileShown {
           const SizedBox(height: 24),
         ]),
       ] else ...[
+        part([
+          if (wide) _Heading('Our selected order', count: wanted.length),
+          if (wanted.isEmpty)
+            hint(others.isEmpty
+                ? 'No pick list yet'
+                : 'Tap a team below to add it.'),
+        ]),
         SliverPadding(
           padding: side,
           sliver: SliverReorderableList(
@@ -480,26 +500,26 @@ class _PickListViewState extends State<PickListView> with WhileShown {
             inset(const _Heading('Do not pick')),
             for (final r in unwanted) tile(r, faded: true),
           ],
-          if (missing.isNotEmpty) ...[
+          if (others.isNotEmpty) ...[
             inset(Row(children: [
               Expanded(
-                child: _Heading('Not on the list', count: missing.length),
+                child: _Heading('Not on the list', count: others.length),
               ),
               TextButton(
-                onPressed: () => _addMissing(missing),
+                onPressed: () => _add(others),
                 child: const Text('Add all'),
               ),
             ])),
-            for (final t in missing)
+            for (final number in others)
               _PickTile(
                 place: null,
-                team: t,
+                team: teams.of(number),
                 row: null,
-                numbers: EventNumbers.instance.of(t.number),
+                numbers: EventNumbers.instance.of(number),
                 columns: columns,
                 wide: wide,
                 faded: true,
-                onTap: () => _addMissing([t]),
+                onTap: () => _add([number]),
                 trailing: Icon(Icons.add_rounded,
                     color: Theme.of(context).colorScheme.primary),
               ),
@@ -706,6 +726,10 @@ class _PickTile extends StatelessWidget {
                     Text('Not scouted yet', style: muted),
                   if (notes.isNotEmpty)
                     m.Text(notes,
+                        textDirection:
+                            isEnglishSentence(notes) ? TextDirection.ltr : null,
+                        textAlign:
+                            isEnglishSentence(notes) ? TextAlign.right : null,
                         maxLines: wide ? 1 : 2,
                         overflow: TextOverflow.ellipsis,
                         style: muted),
@@ -898,16 +922,6 @@ class _PickTeamSheetState extends State<PickTeamSheet> {
                 },
                 child: const Text('Compare'),
               ),
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: Elysium.danger),
-              onPressed: () {
-                _list.change({
-                  widget.robot: {'removed': true},
-                });
-                navigator.pop();
-              },
-              child: const Text('Remove from the list'),
-            ),
           ]),
         ],
       ),

@@ -16,7 +16,8 @@ import 'package:frc_scouting_app/widgets/shift_pictures.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// V3: the assignments and the breaks as pictures. An example of each is
-/// written to build/v3/.
+/// written to build/v3/. V3.2: matches go down and scouts across, only Match or
+/// only Super.
 const event = CompetitionInfo(
   id: '2027isde1',
   name: 'ISR District Event #1',
@@ -87,12 +88,15 @@ List<PlannedAssignment> planOf(List<TbaMatch> matches) => AutoAssign.plan(
     ).added;
 
 /// Two people do Super Scouting, and one robot of match 3 has no scout.
-PeopleGridPicture shifts(List<TbaMatch> matches) {
+PeopleGridPicture shifts(List<TbaMatch> matches,
+    {bool isSuper = false, bool hebrew = true}) {
   final plan = planOf(matches);
   return assignmentsPicture(
     competition: event,
     matches: matches,
     members: [...people, ...supers],
+    isSuper: isSuper,
+    hebrew: hebrew,
     shifts: (match) => [
       for (final a in plan)
         if (a.assignment.matchNumber == match.matchNumber &&
@@ -189,13 +193,17 @@ void main() {
     await tester.runAsync(() async {
       final a = await shifts(quals(60)).draw();
       await check(a);
+      expect(a, hasLength(10));
       write('Elysium shifts 2027isde1', a);
+      final s = await shifts(quals(60), isSuper: true).draw();
+      await check(s);
+      write('Elysium super shifts 2027isde1', s);
       final b = await breaks(quals(60)).draw();
       expect(b, hasLength(1));
       await check(b);
       write('Elysium breaks 2027isde1', b);
 
-      // Right to left: the match titles are at the right edge.
+      // Right to left: the matches are at the right edge.
       final image = await decode(a.first);
       expect(await ink(image, const Rect.fromLTRB(.9, .2, .98, .9)),
           greaterThan(.01));
@@ -205,15 +213,15 @@ void main() {
   testWidgets('80 matches, in English and for FTC', (tester) async {
     await LocaleService.instance.setLocale(const Locale('en'));
     await tester.runAsync(() async {
-      final a = await shifts(quals(80)).draw();
+      final a = await shifts(quals(80), hebrew: false).draw();
       await check(a);
       write('english shifts', a);
-      await check(await shifts(quals(24, perSide: 2)).draw());
+      await check(await shifts(quals(24, perSide: 2), hebrew: false).draw());
       await check(await breaks(quals(80)).draw());
     });
   });
 
-  test('every match and every person is in the table', () {
+  test('a row for every match and a column for every scout', () {
     final matches = quals(60);
     final a = shifts(matches), b = breaks(matches);
     expect([
@@ -222,24 +230,73 @@ void main() {
     ], [
       for (var n = 1; n <= 60; n++) '$n',
     ]);
-    expect(a.people.take(24), names);
-    expect(a.parts.every((part) => part.cells.length == 26), isTrue);
+    // The first six are Strategy: they do only Super Scouting here.
+    expect(a.people, names.skip(6));
+    expect(shifts(matches, isSuper: true).people, [
+      ...names.take(6),
+      for (final s in supers) s.name,
+    ]);
+    for (final part in a.parts) {
+      expect(part.matches.length, inInclusiveRange(2, 6));
+      expect(part.cells, hasLength(part.matches.length));
+      expect(part.nobody, hasLength(part.matches.length));
+      expect([for (final row in part.cells) row.length], everyElement(18));
+    }
     expect([for (final row in b.rows) row.name], names);
   });
 
-  test('Super Scouting and the robots without a scout are shown', () {
-    final match = quals(6)[2];
-    final part = shifts(quals(6)).parts.single;
-    // The first six are Strategy, who do Super Scouting too.
-    final (normal, special) = (part.cells[6], part.cells[24]);
-    expect([for (final c in normal) ...c].any((r) => r.isSuper), isFalse);
-    expect([for (final c in special) c.single.isSuper], everyElement(isTrue));
-    expect(special[2].single.team, match.redTeams.last);
-    expect(special[2].single.red, isTrue);
+  test('only Match or only Super, and the robots without a scout', () {
+    final matches = quals(6);
+    final plan = planOf(matches);
+    final match = matches[2];
+    final part = shifts(matches).parts.single;
+    // Everybody of the plan has their robot in the cell, and nothing else.
+    for (final (i, person) in people.skip(6).indexed) {
+      for (final (row, m) in matches.indexed) {
+        expect([
+          for (final r in part.cells[row][i]) r.team
+        ], [
+          for (final a in plan)
+            if (!a.assignment.isSuper &&
+                a.member.id == person.id &&
+                a.assignment.matchNumber == m.matchNumber &&
+                !(row == 2 && a.assignment.teamNumber == match.blueTeams.first))
+              a.assignment.teamNumber,
+        ]);
+      }
+    }
     // Match 3: exactly the robot that was left out.
     expect([for (final r in part.nobody[2]) r.team], [match.blueTeams.first]);
     expect(part.nobody[2].single.red, isFalse);
     expect(part.nobody[1], isEmpty);
+
+    final special = shifts(matches, isSuper: true);
+    final column = special.people.indexOf(supers.first.name);
+    final cell = special.parts.single.cells[2][column].single;
+    expect(cell.team, match.redTeams.last);
+    expect(cell.red, isTrue);
+    // Super Scouting is not on every robot: nothing is missing.
+    expect(special.parts.single.nobody, everyElement(isEmpty));
+  });
+
+  test('is in the chosen language, whatever the language of the app is',
+      () async {
+    final hebrew = RegExp('[\u0590-\u05FF]');
+    for (final app in ['en', 'he']) {
+      await LocaleService.instance.setLocale(Locale(app));
+      final he = shifts(quals(6)), en = shifts(quals(6), hebrew: false);
+      expect(he.rtl, isTrue);
+      expect(he.parts.single.title, contains(hebrew));
+      expect(he.nobodyLabel, contains(hebrew));
+      expect(en.rtl, isFalse);
+      expect(en.parts.single.title,
+          'Match scouting, Qualification \u20661\u20136\u2069');
+      expect(en.nobodyLabel, 'Not scouted');
+      expect(shifts(quals(6), isSuper: true, hebrew: false).parts.single.title,
+          startsWith('Super Scouting, '));
+      // The app keeps its own.
+      expect(LocaleService.instance.locale, Locale(app));
+    }
   });
 
   test('a picture has matches of one phase, and never one lonely match', () {

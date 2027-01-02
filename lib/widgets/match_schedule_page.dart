@@ -14,14 +14,12 @@ import '../services/saved_first.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../services/match_assignment_service.dart';
-import '../services/match13_service.dart';
 import '../services/nexus_service.dart';
 import '../services/ftc_data_service.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'localized_text.dart';
 import 'event_bar.dart';
-import 'alliance_text.dart';
 import 'match_list.dart';
 import 'sort_table.dart' show tableWidth;
 import '../services/current_event.dart';
@@ -61,20 +59,15 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
 
   final _folds = MatchFolds();
 
-  /// match13 predictions by match key (empty without match13).
-  Map<String, Match13Prediction> _predictions = {};
-
   Future<void> _loadNexus() async {
     final event = _selectedEvent;
     // The minutes until the next match go on.
     if (mounted) setState(() {});
     if (event == null || CompetitionRepository.isCustom(event.key)) return;
     final live = await NexusService.instance.matchesFor(event.key);
-    final predictions = await Match13Service.instance.predictions(event.key);
     if (!mounted || _selectedEvent?.key != event.key) return;
     setState(() {
       _nexus = live ?? const [];
-      _predictions = predictions;
       // Matches Nexus just published (e.g. the practice schedule) appear
       // without reloading.
       if (live != null && !_loading) {
@@ -116,10 +109,6 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
         ? _nexusFor(match)?.status ?? ''
         : '';
   }
-
-  /// match13's prediction, for matches not played yet.
-  Match13Prediction? _predictionOf(TbaMatch match) =>
-      match.redScore == null ? _predictions[match.key] : null;
 
   bool get _isLeader =>
       AuthService.instance.currentUser?.role == UserRole.leader;
@@ -415,23 +404,25 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                DropdownButton<int>(
-                  value: _year,
-                  items: CompetitionRepository.seasons
-                      .map(
-                        (year) =>
-                            DropdownMenuItem(value: year, child: Text('$year')),
-                      )
-                      .toList(),
-                  onChanged: busy
-                      ? null
-                      : (year) {
-                          if (year == null) return;
-                          setState(() => _year = year);
-                          _loadEvents();
-                        },
-                ),
-                const SizedBox(width: 8),
+                if (CompetitionRepository.seasons.length > 1) ...[
+                  DropdownButton<int>(
+                    value: _year,
+                    items: CompetitionRepository.seasons
+                        .map(
+                          (year) => DropdownMenuItem(
+                              value: year, child: Text('$year')),
+                        )
+                        .toList(),
+                    onChanged: busy
+                        ? null
+                        : (year) {
+                            if (year == null) return;
+                            setState(() => _year = year);
+                            _loadEvents();
+                          },
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: DropdownButtonFormField<TbaEvent>(
                     value: _selectedEvent,
@@ -594,8 +585,6 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
           : MatchScore(red: match.redScore!, blue: match.blueScore ?? 0),
       under: [
         if (status.isNotEmpty) _Status(status),
-        if (_predictionOf(match) case final prediction?)
-          _PredictionLine(prediction),
         if (mine != null && mine.hasTeam) _YourRobot(mine),
       ],
     );
@@ -634,11 +623,7 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
                     red: match.redScore!, blue: match.blueScore ?? 0);
               }
               final status = _statusOf(match);
-              if (status.isNotEmpty) return _Status(status);
-              final prediction = _predictionOf(match);
-              return prediction == null
-                  ? null
-                  : _PredictionLine(prediction, short: true);
+              return status.isEmpty ? null : _Status(status);
             },
           ),
         ],
@@ -652,54 +637,6 @@ class _MatchSchedulePageState extends State<MatchSchedulePage> {
     } else {
       await _loadEvents();
     }
-  }
-}
-
-/// "Prediction: Red 68% · 158–117" (match13), in the favourite's colour.
-class _PredictionLine extends StatelessWidget {
-  final Match13Prediction prediction;
-
-  /// Without the score, for a table.
-  final bool short;
-  const _PredictionLine(this.prediction, {this.short = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = LocaleService.instance.text;
-    final red = prediction.redWinProb >= 0.5;
-    final percent =
-        ((red ? prediction.redWinProb : 1 - prediction.redWinProb) * 100)
-            .round();
-    final color = allianceColor(context, red);
-    return Row(
-      mainAxisSize: short ? MainAxisSize.min : MainAxisSize.max,
-      children: [
-        if (!short) ...[
-          Icon(Icons.insights_rounded,
-              size: 15, color: Elysium.mutedOf(context)),
-          const SizedBox(width: 4),
-        ],
-        Flexible(
-          child: material.Text.rich(
-            TextSpan(
-              style: TextStyle(fontSize: 13, color: Elysium.mutedOf(context)),
-              children: [
-                TextSpan(text: '${t('Prediction')}: '),
-                TextSpan(
-                  text: '${t(red ? 'Red' : 'Blue')} \u2066$percent%\u2069',
-                  style: TextStyle(color: color, fontWeight: FontWeight.w700),
-                ),
-                if (!short)
-                  TextSpan(
-                    text: ' · \u2066${prediction.redScore.round()}–'
-                        '${prediction.blueScore.round()}\u2069',
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }
 

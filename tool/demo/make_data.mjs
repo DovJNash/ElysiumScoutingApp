@@ -5,7 +5,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 
 const from = process.argv[2];
-const EVENT = "2026iscmp";
+// The matches are those of a real event, played last season.
+const EVENT = "2027iscmp", REAL = "2026iscmp";
 const NEXT = 37;
 const SCOUTER = { id: "p-scouter", name: "Demo Scouter" };
 
@@ -37,17 +38,24 @@ const tba = (path) =>
   });
 const pages = {};
 for (const path of ["matches/simple", "matches/practice/simple", "rankings", "alliances"]) {
-  pages[`/event/${EVENT}/${path}`] = await tba(`/event/${EVENT}/${path}`);
+  pages[`/event/${EVENT}/${path}`] = JSON.parse(
+    JSON.stringify(await tba(`/event/${REAL}/${path}`)).replaceAll(REAL, EVENT),
+  );
 }
-for (const year of [2026, 2027]) {
-  const events = (await tba(`/events/${year}/simple`))
+const real = (await tba("/events/2026/simple")).find((e) => e.key === REAL);
+const dates = (events) =>
+  events.map((e) =>
+    e.key === EVENT ? { ...e, start_date: real.start_date, end_date: real.end_date } : e
+  );
+for (const year of [2027]) {
+  const events = dates(await tba(`/events/${year}/simple`))
     .filter((e) => e.country === "Israel");
   pages[`/events/${year}/simple`] = events;
   for (const path of [`/district/${year}isr/events/simple`, `/district/${year}isr/teams/simple`]) {
-    pages[path] = await tba(path).catch(() => []);
+    pages[path] = dates(await tba(path).catch(() => []));
   }
   for (const e of events) {
-    pages[`/event/${e.key}/teams/simple`] = await tba(`/event/${e.key}/teams/simple`)
+    pages[`/event/${e.key}/teams/simple`] = await tba(`/event/${e.key === EVENT ? REAL : e.key}/teams/simple`)
       .catch(() => []);
   }
 }

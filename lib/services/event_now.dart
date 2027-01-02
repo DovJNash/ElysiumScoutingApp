@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 
 import '../models/scouting_entry.dart';
 import '../models/team_model.dart';
-import 'all_teams_data_service.dart';
 import 'analytics_service.dart';
 import 'auth_service.dart';
 import 'data_repository.dart';
@@ -171,8 +170,7 @@ class EventMatches extends ChangeNotifier {
 }
 
 /// The numbers of every team at the current event (V2.3), for the pick list,
-/// the match plan and the home screens: from the forms of every team as soon
-/// as they are open to us, otherwise from the forms of our scouts.
+/// the match plan and the home screens, from the forms of our scouts.
 class EventNumbers extends ChangeNotifier {
   EventNumbers._() {
     DataRepository.instance.addListener(_changed);
@@ -182,11 +180,7 @@ class EventNumbers extends ChangeNotifier {
 
   CompetitionInfo? _event;
   int _team = 0;
-  List<ScoutingEntry>? _everyone;
   List<TeamStandingSummary>? _standings;
-
-  /// The numbers come from the forms of every team.
-  bool get fromEveryTeam => _everyone != null;
 
   void _changed() {
     _standings = null;
@@ -197,36 +191,18 @@ class EventNumbers extends ChangeNotifier {
     final user = AuthService.instance.currentUser;
     if (user == null || !user.plansMatches) return;
     final team = user.teamNumber;
-    if (_event?.id != event.id || _team != team) _everyone = null;
-    if (!identical(_event, event) || _team != team) _standings = null;
+    if (identical(_event, event) && _team == team) return;
     _event = event;
     _team = team;
-    try {
-      final data = await AllTeamsDataService.instance.load(event.id);
-      if (_event?.id != event.id || _team != team) return;
-      if (data.entries.isEmpty) return;
-      _everyone = data.entries;
-      _changed();
-    } catch (_) {
-      // Not open to us yet, or offline: our own forms.
-    }
+    _changed();
   }
 
-  /// The forms the numbers come from. Ours count at once, also those that
-  /// were not uploaded yet.
+  /// The forms the numbers come from.
   List<ScoutingEntry> get forms {
     final event = _event?.id;
-    final ours = [
+    return [
       for (final e in DataRepository.instance.scouting)
         if (e.competition == event) e,
-    ];
-    final everyone = _everyone;
-    if (everyone == null) return ours;
-    final keys = {for (final e in ours) e.uniqueKey};
-    return [
-      ...ours,
-      for (final e in everyone)
-        if (!keys.contains(e.uniqueKey)) e,
     ];
   }
 
@@ -237,7 +213,7 @@ class EventNumbers extends ChangeNotifier {
       competition: event,
       scoutingEntries: forms,
       superEntries: DataRepository.instance.superScouting,
-      form: FormLibrary.instance.dataForm(event.id, own: !fromEveryTeam),
+      form: FormLibrary.instance.dataForm(event.id, own: true),
     );
   }
 
@@ -247,7 +223,6 @@ class EventNumbers extends ChangeNotifier {
   @visibleForTesting
   void debugOpen(CompetitionInfo event) {
     _event = event;
-    _everyone = null;
     _changed();
   }
 }

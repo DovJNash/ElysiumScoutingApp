@@ -14,7 +14,8 @@
 //
 // The FRC event is a real one, moved in time so that it is being played now.
 // The FTC event is a pretend one, made from the FTC data that comes with the
-// app (assets/offline/ftc_snapshot.json): nothing is asked for it outside.
+// app (assets/offline/ftc_snapshot.json) and the matches of last season in
+// ftc_matches.json: nothing is asked for it outside.
 // Everything starts again from the beginning when this program is restarted.
 import http from "node:http";
 import { readFile } from "node:fs/promises";
@@ -22,7 +23,8 @@ import path from "node:path";
 import { openDatabase, rpc } from "./db.mjs";
 import { pretendData, pretendFtc } from "./pretend.mjs";
 
-const EVENT = "2026iscmp";
+// The matches are those of a real event, played last season.
+const EVENT = "2027iscmp", REAL = "2026iscmp";
 const TEAM = 1937;
 // Our match that starts soon after the program starts.
 const NEXT = 37;
@@ -30,7 +32,7 @@ const NEXT_IN_MINUTES = 12;
 
 // The championship of 2026/27, which has not been played yet, with the teams
 // and matches of a division of last season's.
-const FTC = { season: 2026, code: "ILCMP", key: "2627-ILCMP", from: "2526-ILCMPMSDA" };
+const FTC = { season: 2026, code: "ILCMP", key: "2627-ILCMP" };
 const FTC_TEAM = 9662;
 const FTC_NEXT = 11;
 
@@ -72,10 +74,10 @@ async function tba(where) {
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ path: where }),
+      body: JSON.stringify({ path: where.replace(EVENT, REAL) }),
       signal: AbortSignal.timeout(25000),
     });
-    const text = await r.text();
+    const text = (await r.text()).replaceAll(REAL, EVENT);
     if (!r.ok) return { status: r.status, body: text };
     answers.set(where, text);
   }
@@ -131,10 +133,16 @@ async function publicData(where) {
     if (quals.some((m) => !m.actual_time)) return { status: 200, body: "[]" };
   }
   const answer = await tba(where);
-  if (answer.status === 200 && where === "/events/2026/simple") {
+  if (
+    answer.status === 200 &&
+    (where === "/events/2027/simple" || where === "/district/2027isr/events/simple")
+  ) {
+    // The dates of the real event, moved to now.
+    const real = JSON.parse((await tba("/events/2026/simple")).body)
+      .find((e) => e.key === EVENT);
     const events = JSON.parse(answer.body).map((e) =>
       e.key === EVENT
-        ? { ...e, start_date: day(e.start_date), end_date: day(e.end_date) }
+        ? { ...e, start_date: day(real.start_date), end_date: day(real.end_date) }
         : e
     );
     return { status: 200, body: JSON.stringify(events) };
@@ -156,7 +164,10 @@ async function publicData(where) {
 
 // --- The pretend FTC event --------------------------------------------------
 const ftcData = JSON.parse(await readFile("assets/offline/ftc_snapshot.json", "utf8"));
-const ftcAll = ftcData.event_matches[FTC.from];
+const ftcOld = JSON.parse(
+  await readFile(new URL("ftc_matches.json", import.meta.url), "utf8"),
+);
+const ftcAll = ftcOld.matches;
 const ftcTeamName = ftcData.teams.find((t) => t.number === FTC_TEAM).name;
 const ftcNext = ftcAll.find((m) => m.level === "Quals" && m.id === FTC_NEXT);
 const ftcShift = started * 1000 + NEXT_IN_MINUTES * 60000 - Date.parse(ftcNext.scheduled);
@@ -191,7 +202,9 @@ function ftcPublicData({ kind, season, code, team }) {
   }
   const two = (year) => String(year % 100).padStart(2, "0");
   const key = `${two(season)}${two(season + 1)}-${code}`;
-  if (kind === "event_teams") return ftcData.event_teams[key === FTC.key ? FTC.from : key] ?? [];
+  if (kind === "event_teams") {
+    return key === FTC.key ? ftcOld.teams : ftcData.event_teams[key] ?? [];
+  }
   if (kind === "event_matches") {
     return key === FTC.key ? ftcMatchesNow() : ftcData.event_matches[key] ?? [];
   }
@@ -251,7 +264,7 @@ function signedIn(html, port) {
       [p.name.toLowerCase()]: password,
     }),
     elysium_current_event_id: p.ftc ? FTC.key : EVENT,
-    elysium_current_event_year: p.ftc ? FTC.season + 1 : 2026,
+    elysium_current_event_year: 2027,
   };
   const lines = Object.entries(saved).map(([k, v]) =>
     `if (!localStorage.getItem("flutter.${k}"))` +

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart' hide Text;
 import '../models/scouting_entry.dart';
 import '../models/team_model.dart';
 import '../models/user_model.dart';
-import '../services/all_teams_data_service.dart';
 import '../services/analytics_service.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
@@ -17,10 +16,8 @@ import 'event_bar.dart';
 import 'form_blocks.dart';
 import 'team_numbers_view.dart';
 import 'localized_text.dart';
-import 'match13_data_view.dart';
 import 'pit_data_view.dart';
 import 'super_forms_view.dart';
-import 'what_is_shared_page.dart';
 import '../models/form_file.dart' show FormKind;
 import 'scout_hub.dart' show FormComingSoon;
 
@@ -44,27 +41,12 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
   int _year = CompetitionRepository.seasons.last;
   bool _loadingCompetitions = true;
 
-  /// 0 = match forms, 3 = Super Scouting, 1 = pit forms, 4 = match13. The
+  /// 0 = match forms, 3 = Super Scouting, 1 = pit forms. The
   /// official ranking is in the Event section (V2.2.5).
   int _view = 0;
 
-  /// Match forms of: false = this team, true = every team at the event.
-  bool _allTeams = false;
-
   /// Sorting, match and search of the teams list.
   final _choice = TeamListChoice();
-  Future<AllTeamsData>? _allTeamsLoad;
-  String? _allTeamsEvent;
-
-  Future<AllTeamsData> _loadAllTeams(String competitionId,
-      {bool refresh = false}) {
-    if (refresh || _allTeamsLoad == null || _allTeamsEvent != competitionId) {
-      _allTeamsEvent = competitionId;
-      _allTeamsLoad =
-          AllTeamsDataService.instance.load(competitionId, refresh: refresh);
-    }
-    return _allTeamsLoad!;
-  }
 
   @override
   void initState() {
@@ -113,26 +95,28 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
           children: [
             Icon(Icons.filter_list_rounded, color: Elysium.primaryNow),
             const SizedBox(width: 10),
-            DropdownButton<int>(
-              value: _year,
-              underline: const SizedBox.shrink(),
-              dropdownColor: theme.colorScheme.surface,
-              items: CompetitionRepository.seasons
-                  .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
-                  .toList(),
-              onChanged: _loadingCompetitions
-                  ? null
-                  : (year) {
-                      if (year == null || year == _year) return;
-                      setState(() {
-                        _year = year;
-                        _selected = null;
-                        _competitions = [];
-                      });
-                      _loadCompetitions();
-                    },
-            ),
-            const SizedBox(width: 12),
+            if (CompetitionRepository.seasons.length > 1) ...[
+              DropdownButton<int>(
+                value: _year,
+                underline: const SizedBox.shrink(),
+                dropdownColor: theme.colorScheme.surface,
+                items: CompetitionRepository.seasons
+                    .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                    .toList(),
+                onChanged: _loadingCompetitions
+                    ? null
+                    : (year) {
+                        if (year == null || year == _year) return;
+                        setState(() {
+                          _year = year;
+                          _selected = null;
+                          _competitions = [];
+                        });
+                        _loadCompetitions();
+                      },
+              ),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: _competitions.isEmpty
                   ? Text(
@@ -201,7 +185,6 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             (0, 'Scouting'),
             (3, 'Super'),
             (1, 'Pit'),
-            if (!isFtcAccount) (4, 'match13'),
           ],
           selected: _view,
           onSelected: (v) => setState(() => _view = v),
@@ -212,7 +195,6 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
             3 when isFtcAccount => const FormComingSoon(FormKind.superScouting),
             1 => PitDataView(key: ValueKey(comp.id), competition: comp),
             3 => SuperFormsView(key: ValueKey(comp.id), competition: comp),
-            4 => Match13DataView(key: ValueKey(comp.id), competition: comp),
             _ => _scoutingView(comp),
           },
         ),
@@ -220,138 +202,59 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
     );
   }
 
-  /// The data analysis, from the match forms only: this team's forms, or
-  /// the forms of every team at the event.
+  /// The data analysis, from the match forms of this team.
   Widget _scoutingView(CompetitionInfo comp) {
     final isLeader = AuthService.instance.currentUser?.role == UserRole.leader;
-    final header = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 8, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              // FTC teams keep their forms to themselves (V3).
-              child: isFtcAccount
-                  ? const SizedBox.shrink()
-                  : ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 340),
-                      // The full width: a width measured before the Hebrew font
-                      // loads is too small and cuts the labels.
-                      child: SegmentedButton<bool>(
-                        expandedInsets: EdgeInsets.zero,
-                        // One line on a small phone, next to the text button.
-                        style: const ButtonStyle(
-                          padding: WidgetStatePropertyAll(
-                              EdgeInsets.symmetric(horizontal: 4)),
-                        ),
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(value: false, label: Text('Our forms')),
-                          ButtonSegment(value: true, label: Text('All forms')),
-                        ],
-                        selected: {_allTeams},
-                        onSelectionChanged: (v) =>
-                            setState(() => _allTeams = v.first),
-                      ),
-                    ),
+    return Column(
+      children: [
+        if (isLeader)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(top: 6, end: 8),
+              child: IconButton(
+                tooltip: LocaleService.instance.text('Download data'),
+                onPressed: () => showDataExportSheet(context, comp),
+                icon: const Icon(Icons.download_rounded),
+              ),
             ),
           ),
-          if (!isFtcAccount)
-            TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                    builder: (_) => const WhatIsSharedPage()),
-              ),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: const Size(0, 44),
-                textStyle: const TextStyle(
-                  fontFamily: Elysium.font,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              child: const Text('What is shared'),
-            ),
-          if (isLeader)
-            IconButton(
-              tooltip: LocaleService.instance.text('Download data'),
-              onPressed: () => showDataExportSheet(context, comp),
-              icon: const Icon(Icons.download_rounded),
-            ),
-        ],
-      ),
-    );
-    final body = _allTeams
-        ? FutureBuilder<AllTeamsData>(
-            future: _loadAllTeams(comp.id),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final error = snapshot.error;
-              if (error is AllTeamsNotOpen) {
-                return RefreshIndicator(
-                  onRefresh: () async {
-                    final load = _loadAllTeams(comp.id, refresh: true);
-                    setState(() {});
-                    await load.then((_) {}, onError: (_) {});
-                  },
-                  child: ListView(
-                    children: [
-                      const SizedBox(height: 40),
-                      EmptyState(
-                        icon: Icons.lock_outline_rounded,
-                        title: 'All teams\' data opens after your team '
-                            'sends match forms here.',
-                        message: LocaleService.instance
-                            .text('Your team sent {sent} of {needed} match '
-                                'forms at this event.')
-                            .replaceAll('{sent}', '${error.teamForms}')
-                            .replaceAll('{needed}', '${error.needed}'),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              if (snapshot.hasError) {
-                return EmptyState(
-                  icon: Icons.cloud_off_rounded,
-                  title: 'Could not load the forms of all teams.',
-                  message: error is StateError ? error.message : null,
-                  action: FilledButton.icon(
-                    onPressed: () =>
-                        setState(() => _loadAllTeams(comp.id, refresh: true)),
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Try again'),
-                  ),
-                );
-              }
-              return RefreshIndicator(
-                onRefresh: () async {
-                  final load = _loadAllTeams(comp.id, refresh: true);
-                  setState(() {});
-                  await load.then((_) {}, onError: (_) {});
-                },
-                child: _analysis(
-                  comp,
-                  snapshot.data?.entries ?? const [],
-                  savedAt: snapshot.data?.savedCopy == true
-                      ? snapshot.data?.updatedAt
-                      : null,
-                ),
-              );
-            },
-          )
-        : ListenableBuilder(
+        Expanded(
+          child: ListenableBuilder(
             listenable: Listenable.merge(
                 [DataRepository.instance, FormLibrary.instance]),
-            builder: (context, _) =>
-                _analysis(comp, DataRepository.instance.scouting),
-          );
-    return Column(children: [header, Expanded(child: body)]);
+            builder: (context, _) => MatchFormNumbers(
+              competition: comp,
+              forms: DataRepository.instance.scouting,
+              choice: _choice,
+            ),
+          ),
+        ),
+      ],
+    );
   }
+}
+
+/// The numbers of the teams at [competition], from [forms].
+class MatchFormNumbers extends StatelessWidget {
+  final CompetitionInfo competition;
+  final List<ScoutingEntry> forms;
+  final TeamListChoice choice;
+
+  /// The forms are those of the teams that share, not only ours.
+  final bool shared;
+
+  /// The forms are the copy saved on the device at that time (no connection).
+  final DateTime? savedAt;
+
+  const MatchFormNumbers({
+    super.key,
+    required this.competition,
+    required this.forms,
+    required this.choice,
+    this.shared = false,
+    this.savedAt,
+  });
 
   static String _savedTime(DateTime at) {
     final local = at.toLocal();
@@ -365,19 +268,14 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
         : '${local.day}/${local.month} $time';
   }
 
-  /// [savedAt]: the forms are the copy saved on the device at that time
-  /// (no connection).
-  Widget _analysis(
-    CompetitionInfo comp,
-    List<ScoutingEntry> forms, {
-    DateTime? savedAt,
-  }) {
+  @override
+  Widget build(BuildContext context) {
     final standings = AnalyticsService.computeTeamStandings(
-      competition: comp,
+      competition: competition,
       scoutingEntries: forms,
       superEntries: DataRepository.instance.superScouting,
       // The questions only our team asks are in our own forms.
-      form: FormLibrary.instance.dataForm(comp.id, own: !_allTeams),
+      form: FormLibrary.instance.dataForm(competition.id, own: !shared),
     );
     // Nothing scouted yet: one message instead of an empty list.
     if (standings.isEmpty) {
@@ -393,22 +291,23 @@ class _AnalyticsDashboardState extends State<AnalyticsDashboard> {
         ],
       );
     }
-    final formCount =
-        forms.where((e) => e.competition == comp.id && !e.isPractice).length;
-    final source = LocaleService.instance
-        .text(_allTeams
+    final t = LocaleService.instance.text;
+    final formCount = forms
+        .where((e) => e.competition == competition.id && !e.isPractice)
+        .length;
+    final source = t(shared
             ? '{teams} teams, from {forms} match forms by the scouts of every team.'
-            : '{teams} teams, from {forms} match forms by our scouts.')
+            : '{teams} teams, from {forms} match forms.')
         .replaceAll('{teams}', '${standings.length}')
         .replaceAll('{forms}', '$formCount');
     return TeamNumbersView(
-      key: ValueKey('${comp.id}-$_allTeams'),
-      competition: comp,
+      key: ValueKey('${competition.id}-$shared'),
+      competition: competition,
       standings: standings,
-      choice: _choice,
+      choice: choice,
       source: savedAt == null
           ? source
-          : '$source ${LocaleService.instance.text('No connection. Saved copy from {time}.').replaceAll('{time}', _savedTime(savedAt))}',
+          : '$source ${t('No connection. Saved copy from {time}.').replaceAll('{time}', _savedTime(savedAt!))}',
     );
   }
 }

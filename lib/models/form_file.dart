@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../services/game_words.dart';
 import '../services/locale_service.dart';
 import 'robot_spot.dart';
 
@@ -61,7 +62,7 @@ enum FormStage {
 enum QuestionTopic {
   scoring('Scoring'),
   delivery('Delivery'),
-  autoClimb('Climb in Autonomous'),
+  autoClimb('Climb in AUTO'),
   climb('Climb'),
   defense('Playing defense'),
   handling('Handling defense'),
@@ -93,8 +94,10 @@ class FormText {
 
   String get shown {
     final locale = LocaleService.instance;
-    if (locale.isHebrew) return he.trim().isNotEmpty ? he : locale.text(en);
-    return en.trim().isNotEmpty ? en : he;
+    if (locale.isHebrew) {
+      return withAuto(he.trim().isNotEmpty ? he : locale.text(en));
+    }
+    return withAuto(en.trim().isNotEmpty ? en : he);
   }
 
   Map<String, dynamic> toJson() => {
@@ -520,7 +523,7 @@ class FormNumber {
       ? question.rate.shown
       : period == null
           ? question.title
-          : '${question.title} · ${LocaleService.instance.text(period == autoPeriod ? 'Autonomous' : 'Teleop')}';
+          : '${question.title} · ${LocaleService.instance.text(period == autoPeriod ? 'AUTO' : 'Teleop')}';
 
   /// null: the scout did not see it, or it says nothing about the robot
   /// (how well it defended, when it did not play defense).
@@ -771,9 +774,14 @@ class FormAnswers {
   final Map<String, Object> values;
   final Set<String> unseen;
 
-  FormAnswers([Map<String, Object>? values, Set<String>? unseen])
+  /// V3.2: questions of the form that this team did not ask when it was sent.
+  final Set<String> leftOut;
+
+  FormAnswers(
+      [Map<String, Object>? values, Set<String>? unseen, Set<String>? leftOut])
       : values = values ?? {},
-        unseen = unseen ?? {};
+        unseen = unseen ?? {},
+        leftOut = leftOut ?? {};
 
   FormAnswers copy() => FormAnswers(
         {
@@ -785,6 +793,7 @@ class FormAnswers {
             },
         },
         {...unseen},
+        {...leftOut},
       );
 
   /// A real answer (not empty and not "Didn't see").
@@ -870,7 +879,7 @@ class FormAnswers {
     switch (q.kind) {
       case QuestionKind.counter:
         return q.split && values[q.key] is Map
-            ? '${t('Autonomous')} ${count(q.key, autoPeriod)} · '
+            ? '${t('AUTO')} ${count(q.key, autoPeriod)} · '
                 '${t('Teleop')} ${count(q.key, teleopPeriod)}'
             : '${count(q.key)}';
       case QuestionKind.number:
@@ -902,6 +911,7 @@ class FormAnswers {
   String encode() => json.encode({
         'answers': values,
         if (unseen.isNotEmpty) 'unseen': unseen.toList()..sort(),
+        if (leftOut.isNotEmpty) 'leftOut': leftOut.toList()..sort(),
       });
 
   static FormAnswers? tryDecode(String raw) {
@@ -916,6 +926,11 @@ class FormAnswers {
         },
         {
           for (final k in m['unseen'] is List ? m['unseen'] as List : const [])
+            '$k',
+        },
+        {
+          for (final k
+              in m['leftOut'] is List ? m['leftOut'] as List : const [])
             '$k',
         },
       );

@@ -295,14 +295,10 @@ void main() {
   });
 
   group('The pick list screen', () {
-    testWidgets('starts from our data, without our own team', (tester) async {
+    testWidgets('shows the teams by our data, without our own', (tester) async {
       size(tester, 375, 812);
       await signIn('Strategy');
       await show(tester, const PickListView(competition: event));
-      expect(find.text('No pick list yet'), findsOneWidget);
-      await tester.tap(find.text('Create from our data'));
-      await tester.pumpAndSettle();
-      expect(server.order, [1690, 5951, 254, 2230, 3075, 4590]);
       expect(shown(tester), [1690, 5951, 254, 2230, 3075, 4590]);
       // Two teams nobody scouted: no points and no climb.
       expect(find.text('–'), findsNWidgets(4));
@@ -415,6 +411,9 @@ void main() {
     testWidgets('four teams fit on a phone, the best in bold', (tester) async {
       size(tester, 375, 812);
       await signIn('Strategy');
+      // Chosen before, on this device (V3.2).
+      await (await SharedPreferences.getInstance())
+          .setStringList('compare_v1_frc_2026_me', ['points', 'climb']);
       await show(
         tester,
         CompareView(
@@ -428,8 +427,8 @@ void main() {
           if (t.style?.fontWeight == FontWeight.w800) t.data,
       ];
       expect(best, isNotEmpty);
-      expect(find.text('Consistency'), findsOneWidget);
-      expect(find.text('L3'), findsOneWidget);
+      expect(find.text('Climb'), findsOneWidget);
+      expect(find.text('1st'), findsOneWidget);
       // There is no room for a fifth.
       expect(find.byIcon(Icons.add_rounded), findsNothing);
     });

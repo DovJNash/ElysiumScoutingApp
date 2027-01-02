@@ -178,30 +178,57 @@ class _EventPicker extends StatelessWidget {
       builder: (context, _) {
         final events = CurrentEvent.instance;
         final current = events.competition;
+        // The copies a Leader made are for practice (V3.2).
+        final (copies, official) = (
+          <CompetitionInfo>[],
+          <CompetitionInfo>[],
+        );
+        for (final competition in events.competitions) {
+          (CompetitionRepository.isCustom(competition.id) ? copies : official)
+              .add(competition);
+        }
         return ListView(
           controller: controller,
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           children: [
-            const Text(
-              'Choose your event',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 14),
-            SegmentedButton<int>(
-              segments: [
-                for (final year in CompetitionRepository.seasons)
-                  ButtonSegment(
-                    value: year,
-                    // FTC seasons span two years: 2027 is "2026/27".
-                    label: Text(ftc ? '${year - 1}/${year % 100}' : '$year'),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Choose your event',
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                // FTC events come from FTCScout only.
+                if (isLeader && !ftc)
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      CompetitionActions.create(outerContext);
+                    },
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Create competition'),
                   ),
               ],
-              selected: {events.year},
-              showSelectedIcon: false,
-              onSelectionChanged: (selection) =>
-                  CurrentEvent.instance.setYear(selection.first),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
+            if (CompetitionRepository.seasons.length > 1) ...[
+              SegmentedButton<int>(
+                segments: [
+                  for (final year in CompetitionRepository.seasons)
+                    ButtonSegment(
+                      value: year,
+                      // FTC seasons span two years: 2027 is "2026/27".
+                      label: Text(ftc ? '${year - 1}/${year % 100}' : '$year'),
+                    ),
+                ],
+                selected: {events.year},
+                showSelectedIcon: false,
+                onSelectionChanged: (selection) =>
+                    CurrentEvent.instance.setYear(selection.first),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (events.loading && !events.listed)
               const Padding(
                 padding: EdgeInsets.all(24),
@@ -217,95 +244,96 @@ class _EventPicker extends StatelessWidget {
                 ),
               )
             else
-              for (final competition in events.competitions)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: ElysiumCard(
-                    borderColor: competition.id == current?.id
-                        ? theme.colorScheme.primary
-                        : null,
-                    child: ListTile(
-                      contentPadding:
-                          const EdgeInsetsDirectional.only(start: 16, end: 6),
-                      leading: competition.id == current?.id
-                          ? Icon(
-                              Icons.check_rounded,
-                              color: theme.colorScheme.primary,
-                            )
-                          : const SizedBox(width: 24),
-                      minLeadingWidth: 24,
-                      title: Text(
-                        competition.name,
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                      subtitle: Text(
-                        competition.teams.isEmpty
-                            ? LocaleService.instance
-                                .text('Teams not published yet')
-                            : '${competition.teams.length} '
-                                '${LocaleService.instance.text('teams')}'
-                                '${CompetitionRepository.isCustom(competition.id) ? ' · ${LocaleService.instance.text('Practice')}' : ''}',
-                      ),
-                      trailing: isLeader &&
-                              user != null &&
-                              competition.createdBy == user.id
-                          ? PopupMenuButton<String>(
-                              tooltip: LocaleService.instance
-                                  .text('Edit or delete this competition'),
-                              onSelected: (action) {
-                                Navigator.of(context).pop();
-                                if (action == 'edit') {
-                                  CompetitionActions.edit(
-                                    outerContext,
-                                    competition,
-                                  );
-                                } else {
-                                  CompetitionActions.delete(
-                                    outerContext,
-                                    competition,
-                                  );
-                                }
-                              },
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'edit',
-                                  child: ListTile(
-                                    leading: Icon(Icons.edit_rounded),
-                                    title: Text('Edit competition'),
-                                  ),
-                                ),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: ListTile(
-                                    leading: Icon(
-                                      Icons.delete_outline_rounded,
-                                      color: Elysium.danger,
-                                    ),
-                                    title: Text('Delete competition'),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : null,
-                      onTap: () {
-                        CurrentEvent.instance.select(competition);
-                        Navigator.of(context).pop();
-                      },
+              for (final (title, part) in [
+                ('Competitions', official),
+                ('Practice', copies),
+              ]) ...[
+                if (part.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 8),
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w700),
                     ),
                   ),
-                ),
-            // Leader-made competitions are FRC's (FTC events come from FTCScout).
-            if (isLeader && !ftc) ...[
-              const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  CompetitionActions.addPractice(outerContext);
-                },
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Add practice competition'),
-              ),
-            ],
+                for (final competition in part)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: ElysiumCard(
+                      borderColor: competition.id == current?.id
+                          ? theme.colorScheme.primary
+                          : null,
+                      child: ListTile(
+                        contentPadding:
+                            const EdgeInsetsDirectional.only(start: 16, end: 6),
+                        leading: competition.id == current?.id
+                            ? Icon(
+                                Icons.check_rounded,
+                                color: theme.colorScheme.primary,
+                              )
+                            : const SizedBox(width: 24),
+                        minLeadingWidth: 24,
+                        title: Text(
+                          competition.name,
+                          style: const TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                        subtitle: Text(
+                          competition.teams.isEmpty
+                              ? LocaleService.instance
+                                  .text('Teams not published yet')
+                              : '${competition.teams.length} '
+                                  '${LocaleService.instance.text('teams')}',
+                        ),
+                        trailing: isLeader &&
+                                user != null &&
+                                competition.createdBy == user.id
+                            ? PopupMenuButton<String>(
+                                tooltip: LocaleService.instance
+                                    .text('Edit or delete this competition'),
+                                onSelected: (action) {
+                                  Navigator.of(context).pop();
+                                  if (action == 'edit') {
+                                    CompetitionActions.edit(
+                                      outerContext,
+                                      competition,
+                                    );
+                                  } else {
+                                    CompetitionActions.delete(
+                                      outerContext,
+                                      competition,
+                                    );
+                                  }
+                                },
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 'edit',
+                                    child: ListTile(
+                                      leading: Icon(Icons.edit_rounded),
+                                      title: Text('Edit competition'),
+                                    ),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    child: ListTile(
+                                      leading: Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: Elysium.danger,
+                                      ),
+                                      title: Text('Delete competition'),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : null,
+                        onTap: () {
+                          CurrentEvent.instance.select(competition);
+                          Navigator.of(context).pop();
+                        },
+                      ),
+                    ),
+                  ),
+              ],
           ],
         );
       },

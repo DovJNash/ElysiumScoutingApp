@@ -5,6 +5,7 @@ import 'package:archive/archive_io.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import '../config/supabase_config.dart';
 import 'update_service.dart';
 
 UpdatePlatform currentPlatform() => Platform.isAndroid
@@ -51,8 +52,8 @@ Future<void> startDownload(String url, String version, int size) async {
 Future<String?> install(String version) async {
   try {
     if (Platform.isAndroid) {
-      final answer = await _android
-          .invokeMethod<String>('install', {'version': version});
+      final answer =
+          await _android.invokeMethod<String>('install', {'version': version});
       return answer == 'permission'
           ? 'Allow this app to install updates (Android settings), then try again.'
           : null;
@@ -84,7 +85,9 @@ Future<bool> hasOldApp() async =>
 class WindowsDownload {
   WindowsDownload._();
 
-  static const _prefix = 'elysium_update_';
+  // The test app stands next to the real one: each has its own downloads.
+  static final _prefix =
+      SupabaseConfig.isTestApp ? 'elysium_test_update_' : 'elysium_update_';
   static String? _running;
   static double? _progress;
   static bool _failed = false;
@@ -201,8 +204,8 @@ Future<String?> _installWindows(String version) async {
   final unpacked = Directory('${work.path}${Platform.pathSeparator}app');
   if (unpacked.existsSync()) unpacked.deleteSync(recursive: true);
   try {
-    final archive =
-        ZipDecoder().decodeBytes(WindowsDownload.zip(version).readAsBytesSync());
+    final archive = ZipDecoder()
+        .decodeBytes(WindowsDownload.zip(version).readAsBytesSync());
     await extractArchiveToDisk(archive, unpacked.path);
   } catch (_) {
     // A broken file: download it again next time.

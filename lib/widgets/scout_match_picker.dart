@@ -549,7 +549,7 @@ class _ScoutMatchPickerState extends State<ScoutMatchPicker> with WhileShown {
           '${team.number}  ${team.name}',
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        subtitle: notes.isEmpty ? null : Text(notes.join(' • ')),
+        subtitle: notes.isEmpty ? null : Text(notes.inLine(' • ')),
         trailing: scouted
             ? const Icon(Icons.check_rounded, color: Elysium.success)
             : null,

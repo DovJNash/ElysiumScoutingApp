@@ -193,6 +193,8 @@ void main() {
   for (final width in [311.0, 390.0, 1000.0]) {
     testWidgets('the assignments, $width wide', (tester) async {
       await show(tester, AssignmentsOverview(competition: event), width);
+      await tester.tap(find.text('By match'));
+      await tester.pump();
       expect(tester.takeException(), isNull);
       expectUnder(tester, find.text('Elysium'), find.text('\u20661937\u2069'));
       await tester.pumpWidget(const SizedBox());

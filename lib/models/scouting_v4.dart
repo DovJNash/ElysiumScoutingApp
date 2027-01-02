@@ -455,19 +455,19 @@ class ScoutingV4Data {
     String list(List<String> v) => v.map(tr).join(', ');
     final rows = <String, String>{
       'Start position': startZone,
-      'Auto: robot moved': yn(auto.moved),
+      'AUTO: robot moved': yn(auto.moved),
     };
     if (auto.moved) {
-      rows['Auto: cycles'] = '${auto.cycles}';
-      rows['Auto: balls shot'] = '${auto.ballsShot}';
-      rows['Auto: collected balls'] = yn(auto.collected);
+      rows['AUTO: cycles'] = '${auto.cycles}';
+      rows['AUTO: balls shot'] = '${auto.ballsShot}';
+      rows['AUTO: collected balls'] = yn(auto.collected);
       if (auto.collected) {
-        rows['Auto: collected from'] = list(auto.collectSources);
+        rows['AUTO: collected from'] = list(auto.collectSources);
       }
-      rows['Auto: climbed'] = yn(auto.climbed);
-      if (auto.climbed) rows['Auto: climb level'] = auto.climbLevel;
+      rows['AUTO: climbed'] = yn(auto.climbed);
+      if (auto.climbed) rows['AUTO: climb level'] = auto.climbLevel;
     }
-    rows['Alliance won autonomous'] = yn(allianceWonAuto);
+    rows['Alliance won AUTO'] = yn(allianceWonAuto);
     if (!combinedTeleop) rows['Teleop order'] = sequenceLabel;
 
     void activeRows(String head, TeleopPhaseV4 p) {

@@ -86,7 +86,7 @@ class FilledForm {
     for (final q in form.asked(answers)) {
       final number = table && answers.has(q.key) && !answers.isUnseen(q.key);
       if (number && q.kind == QuestionKind.counter && q.split) {
-        add('${q.title} (${t('Autonomous')})',
+        add('${q.title} (${t('AUTO')})',
             '${answers.count(q.key, autoPeriod) ?? ''}');
         add('${q.title} (${t('Teleop')})',
             '${answers.count(q.key, teleopPeriod) ?? ''}');

@@ -727,7 +727,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
         ? '${LocaleService.instance.text(_form.matchTitle)} • ${team.number}'
         : '${LocaleService.instance.text('Team')} ${team.number}';
     return Scaffold(
-      appBar: AppBar(
+      appBar: TopBar(
         title: Text(_editing ? 'Edit form' : 'Super Scouting report'),
         actions: [
           if (widget.canEdit && !_editing)
@@ -886,7 +886,7 @@ class _SuperScoutingPageState extends State<SuperScoutingPage>
             '${team.number}  ${team.name}',
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          subtitle: notes.isEmpty ? null : Text(notes.join(' • ')),
+          subtitle: notes.isEmpty ? null : Text(notes.inLine(' • ')),
           trailing: done.contains(number)
               ? const Icon(Icons.check_circle_rounded, color: Elysium.success)
               : const Icon(Icons.chevron_right_rounded),

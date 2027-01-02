@@ -4,7 +4,7 @@ import 'match_clock.dart';
 /// Where a match is now.
 enum MatchPeriod {
   before('Before the match'),
-  auto('Autonomous'),
+  auto('AUTO'),
   teleop('Teleop'),
   endgame('Endgame'),
   over('Match over');

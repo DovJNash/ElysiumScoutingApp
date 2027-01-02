@@ -177,7 +177,7 @@ void main() {
       expect(AuthService.instance.isAuthenticated, isFalse);
     });
 
-    testWidgets('a Leader makes a code for a member, not for a Leader',
+    testWidgets('a Leader creates a code for a member, not for a Leader',
         (tester) async {
       answers['app_login_any'] = (_) => [account('Leader')];
       await tester.runAsync(
@@ -196,7 +196,7 @@ void main() {
       await tester.pumpAndSettle();
       // Nothing is made before the Leader says so.
       expect(asked.any((a) => a.$1 == 'leader_password_code'), isFalse);
-      await tester.tap(find.text('Make a code'));
+      await tester.tap(find.text('Create a code'));
       await tester.pumpAndSettle();
       expect(find.text('1234 5678'), findsOneWidget);
       expect(
@@ -205,17 +205,18 @@ void main() {
       );
     });
 
-    testWidgets('an admin sees the Leaders of FRC and FTC', (tester) async {
+    testWidgets('an admin sees the accounts of FRC and FTC', (tester) async {
       answers['app_login_any'] = (_) => [account('Leader')];
       await tester.runAsync(
           () => AuthService.instance.login(name: 'Noa', password: 'pretend'));
       addTearDown(AuthService.instance.logout);
-      answers['admin_leaders'] = (_) => [
+      answers['admin_accounts'] = (_) => [
             {
               'program': 'ftc',
               'user_id': 'f1',
               'user_name': 'Gil',
-              'team_number': 9662
+              'team_number': 9662,
+              'user_role': 'Scouter',
             },
           ];
       answers['admin_password_code'] = (_) => '00000042';
@@ -224,7 +225,7 @@ void main() {
       expect(find.textContaining('FTC'), findsOneWidget);
       await tester.tap(find.text('Gil'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Make a code'));
+      await tester.tap(find.text('Create a code'));
       await tester.pumpAndSettle();
       expect(find.text('0000 0042'), findsOneWidget);
       expect(asked.last.$2, containsPair('p_program', Program.ftc));
@@ -232,10 +233,9 @@ void main() {
   });
 
   group('texts', () {
-    test('fuel is פיול everywhere', () {
+    test('fuel is never דלק', () {
       final text = File('lib/services/locale_service.dart').readAsStringSync();
       expect(text.contains('דלק'), isFalse);
-      expect(text.contains("'Teleop fuel': 'פיול בטלאופ'"), isTrue);
     });
 
     test('every new text has Hebrew', () async {
@@ -245,7 +245,7 @@ void main() {
         'Forgot your password?',
         'Save and log in',
         'Somebody forgot their password',
-        'Make a password code for a Leader',
+        'Create a Password Recovery Code',
         'Works once, for one hour. On the login screen: "Forgot your password?"',
         'The name or the code is not right, or the code is too old. Ask for a new code.',
         '3 of your forms could not be sent and will be lost. Delete the account anyway?',

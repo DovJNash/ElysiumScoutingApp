@@ -222,8 +222,7 @@ class MatchAssignmentService {
     return (user.id, password);
   }
 
-  /// The assignments overview rows of [competitionId] (with names). A
-  /// coordinator of the event gets every team's, with `shared` (V2.2.1).
+  /// The assignments overview rows of [competitionId], with names.
   Future<List<Map<String, dynamic>>> overview(String competitionId) async {
     final account = await AuthService.instance.teamCredentials();
     if (account == null) throw StateError('Log in again.');
@@ -240,7 +239,8 @@ class MatchAssignmentService {
     );
   }
 
-  /// Every assignment at [competitionId], from all teams (V1.4.1).
+  /// The team's assignments at [competitionId] (V1.4.1). The server also
+  /// sends rows of other teams, without names; they are left out (V3.2).
   Future<List<EventAssignment>> loadEventAssignments(
       String competitionId) async {
     final (id, password) = await _leaderCredentials();
@@ -254,6 +254,7 @@ class MatchAssignmentService {
     ).timeout(const Duration(seconds: 20));
     return List<Map<String, dynamic>>.from(result as List)
         .map((row) => EventAssignment.fromMap(competitionId, row))
+        .where((row) => row.ownTeam)
         .toList();
   }
 
@@ -314,8 +315,8 @@ class MatchAssignmentService {
     return (result as num?)?.toInt() ?? 0;
   }
 
+  /// With the sign-in saved on this device: no password to type (V3.2).
   Future<void> updateTeamCodes({
-    required String password,
     required String strategyCode,
     required String leaderCode,
     String scouterCode = '',
@@ -324,11 +325,15 @@ class MatchAssignmentService {
     if (user == null || user.role != UserRole.leader) {
       throw StateError('Only a Leader can change team access codes.');
     }
+    final account = await AuthService.instance.teamCredentials();
+    if (account == null) {
+      throw StateError('Your sign-in has expired. Log out and log in again.');
+    }
     await _client.rpc(
       _fn('leader_update_team_role_codes'),
       params: {
-        'p_requester_id': user.id,
-        'p_password': password,
+        'p_requester_id': account.userId,
+        'p_password': account.password,
         'p_strategy_code': strategyCode,
         'p_leader_code': leaderCode,
         'p_scouter_code': scouterCode,

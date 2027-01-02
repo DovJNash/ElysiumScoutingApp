@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 
 import '../models/team_model.dart';
+import '../services/english_only.dart';
 import '../services/auth_service.dart';
 import '../services/tba_service.dart';
 import '../services/locale_service.dart';
@@ -207,6 +208,7 @@ class _TeamPickerState extends State<TeamPicker> {
               Padding(
                 padding: const EdgeInsets.only(left: 8),
                 child: TextField(
+                  inputFormatters: const [EnglishOnly()],
                   onChanged: (v) => setState(() => _query = v),
                   decoration: InputDecoration(
                     isDense: true,

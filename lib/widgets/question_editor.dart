@@ -36,7 +36,32 @@ String newQuestionKey({int team = 0}) {
   return team == 0 ? 'q_$tail' : 't${team}_$tail';
 }
 
-/// The text of a question or an answer, in both languages.
+/// V3.2: the language the questions are typed in now (null: the one of the
+/// app). One box at the top of the page changes all its fields.
+final ValueNotifier<bool?> typesHebrew = ValueNotifier(null);
+
+bool get _hebrewNow => typesHebrew.value ?? LocaleService.instance.isHebrew;
+
+class TypingLanguage extends StatelessWidget {
+  const TypingLanguage({super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: typesHebrew,
+        builder: (_, __, ___) => SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: true, label: Text('Hebrew')),
+            ButtonSegment(value: false, label: Text('English')),
+          ],
+          selected: {_hebrewNow},
+          onSelectionChanged: (v) => typesHebrew.value = v.first,
+        ),
+      );
+}
+
+/// The text of a question or an answer in the language that is typed now.
+/// While it is empty, the text of the other language is under it.
 class TextPair extends StatelessWidget {
   final TextEditingController he;
   final TextEditingController en;
@@ -50,32 +75,29 @@ class TextPair extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final t = LocaleService.instance.text;
-    Widget field(TextEditingController controller, String label) =>
-        AutoDirectionTextField(
-          controller: controller,
-          minLines: 1,
-          maxLines: maxLines,
-          decoration: InputDecoration(labelText: t(label), isDense: true),
-        );
-    final hebrew = field(he, 'Hebrew'), english = field(en, 'English');
-    final fields =
-        LocaleService.instance.isHebrew ? [hebrew, english] : [english, hebrew];
-    return LayoutBuilder(
-      builder: (_, box) => box.maxWidth > 520
-          ? Row(children: [
-              Expanded(child: fields[0]),
-              const SizedBox(width: 10),
-              Expanded(child: fields[1]),
-            ])
-          : Column(children: [
-              fields[0],
-              const SizedBox(height: 8),
-              fields[1],
-            ]),
-    );
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([typesHebrew, he, en]),
+        builder: (_, __) {
+          final hebrew = _hebrewNow;
+          final now = hebrew ? he : en, other = hebrew ? en : he;
+          return AutoDirectionTextField(
+            key: ValueKey(hebrew),
+            controller: now,
+            englishOnly: !hebrew,
+            minLines: 1,
+            maxLines: maxLines,
+            decoration: InputDecoration(
+              labelText:
+                  LocaleService.instance.text(hebrew ? 'Hebrew' : 'English'),
+              helperText:
+                  now.text.trim().isEmpty && other.text.trim().isNotEmpty
+                      ? other.text.trim()
+                      : null,
+              isDense: true,
+            ),
+          );
+        },
+      );
 }
 
 /// A [FormText] while it is typed.
@@ -243,6 +265,10 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
       case QuestionKind.field:
         if (q.image.isEmpty) return 'Choose a picture of the field first.';
         if (q.options.isEmpty) return 'Mark at least one place on the picture.';
+        // The places of a loaded form have names first.
+        if (q.options.any((o) => o.area == null)) {
+          return 'Mark every place on the picture.';
+        }
       case QuestionKind.counter:
         if (q.steps.isEmpty) return 'Choose at least one button.';
       default:
@@ -375,7 +401,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
           if (_isMatch)
             _section('Counting', [
               _switch(
-                'Count Autonomous and Teleop apart',
+                'Count AUTO and Teleop apart',
                 _q.split,
                 (v) => setState(() => _q = _q.copyWith(split: v)),
                 help: 'The timer decides which one a tap belongs to.',
@@ -383,7 +409,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
               if (scores) ...[
                 const SizedBox(height: 10),
                 Wrap(spacing: 10, runSpacing: 10, children: [
-                  if (_q.split) _number(_autoPoints, 'Points in Autonomous'),
+                  if (_q.split) _number(_autoPoints, 'Points in AUTO'),
                   _number(
                       _points, _q.split ? 'Points in Teleop' : 'Points each'),
                 ]),
@@ -404,7 +430,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
                     _q.period,
                     const [
                       (null, 'The whole match'),
-                      (autoPeriod, 'Autonomous'),
+                      (autoPeriod, 'AUTO'),
                       (teleopPeriod, 'Teleop'),
                     ],
                     (v) => setState(() => _q = _q.copyWith(period: () => v)),
@@ -577,13 +603,13 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
           .uploadPicture(picture.bytes, ownTeam: widget.ownTeam);
       if (!mounted) return;
       setState(() {
+        // The places of another picture are somewhere else.
+        if (_q.image.isNotEmpty) _options.clear();
         _q = _q.copyWith(
           image: id,
           imageWidth: picture.width.toDouble(),
           imageHeight: picture.height.toDouble(),
         );
-        // The places of another picture are somewhere else.
-        _options.clear();
       });
       await _markPlaces();
     } catch (e) {
@@ -715,7 +741,7 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: TopBar(
         title: Text(widget.isNew ? 'New question' : 'Edit question'),
         actions: [
           if (!widget.isNew)
@@ -732,6 +758,11 @@ class _QuestionEditorPageState extends State<QuestionEditorPage> {
             builder: (context, box) => ListView(
               padding: formPadding(box.maxWidth, top: 18),
               children: [
+                const Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TypingLanguage(),
+                ),
+                const SizedBox(height: 22),
                 _section(
                     'Question',
                     [

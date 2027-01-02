@@ -4,65 +4,11 @@ import 'package:frc_scouting_app/models/super_scouting_entry.dart';
 import 'package:frc_scouting_app/models/super_scouting_v5.dart';
 import 'package:frc_scouting_app/models/team_model.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
-import 'package:frc_scouting_app/services/match13_service.dart';
 import 'package:frc_scouting_app/widgets/entry_detail_dialog.dart';
 import 'package:frc_scouting_app/widgets/scout_match_picker.dart';
 import 'package:frc_scouting_app/widgets/super_scouting_page.dart';
 
 void main() {
-  group('match13', () {
-    test('reads match predictions by match key', () {
-      final predictions = Match13Service.parsePredictions({
-        'matches': [
-          {
-            'key': '2026isde1_qm12',
-            'pred': {'winProb': 0.68, 'redScore': 158.4, 'blueScore': 117.2},
-          },
-          {'key': '2026isde1_qm13', 'pred': null},
-          'junk',
-        ],
-      });
-      expect(predictions.keys, ['2026isde1_qm12']);
-      final p = predictions['2026isde1_qm12']!;
-      expect(p.summary, 'Red 68% · 158–117');
-      expect(
-        const Match13Prediction(redWinProb: 0.2, redScore: 90, blueScore: 120)
-            .summary,
-        'Blue 80% · 90–120',
-      );
-      expect(Match13Service.parsePredictions(null), isEmpty);
-    });
-
-    test('reads team ratings with the event simulation, best first', () {
-      final teams = Match13Service.parseTeams(
-        {
-          'teams': [
-            {'teamNumber': 1937, 'xpEnd': 40.5, 'xAuto': 10, 'xTele': 25, 'xEnd': 5.5, 'xpStart': 38},
-            {'teamNumber': 5990, 'xpEnd': 52.0, 'xAuto': 12, 'xTele': 30, 'xEnd': 10},
-          ],
-        },
-        {
-          'teams': [
-            {'teamNumber': 1937, 'meanRank': 4.2, 'p5': 1, 'p95': 9},
-          ],
-        },
-      );
-      expect(teams.map((t) => t.team), [5990, 1937]);
-      expect(teams.last.simRank, 4.2);
-      expect(teams.last.simRankWorst, 9);
-      expect(teams.last.xpStart, 38);
-      expect(teams.first.simRank, isNull);
-      expect(Match13Service.parseTeams(null, null), isEmpty);
-    });
-
-    test('only Israeli events are sent to match13', () {
-      expect(Match13Service.supports('2026isde1'), isTrue);
-      expect(Match13Service.supports('2026iscmp'), isTrue);
-      expect(Match13Service.supports('2026casj'), isFalse);
-      expect(Match13Service.supports('custom_123'), isFalse);
-    });
-  });
-
   group('Super Scouting V1.4', () {
     test('fouls and the new notes survive a round trip', () {
       final data = SuperV5Data()
@@ -113,7 +59,8 @@ void main() {
     expect(picked, ScoutPickMode.byTeam);
   });
 
-  testWidgets('a Leader sees a Super report as it was filled in', (tester) async {
+  testWidgets('a Leader sees a Super report as it was filled in',
+      (tester) async {
     tester.view.physicalSize = const Size(800, 4000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -147,7 +94,8 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(
       home: SuperScoutingPage(
-        competition: const CompetitionInfo(id: '2026isde1', name: 'ISR 1', teams: []),
+        competition:
+            const CompetitionInfo(id: '2026isde1', name: 'ISR 1', teams: []),
         review: entry,
         canEdit: true,
       ),

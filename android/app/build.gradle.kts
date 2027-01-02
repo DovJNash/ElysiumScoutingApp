@@ -46,6 +46,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["appLabel"] = "Elysium 1937 Scouting App"
+        manifestPlaceholders["loginScheme"] = "elysium1937"
 
         // A test build with an id and a name of its own: Android installs it
         // next to the released app instead of over it.
@@ -54,6 +55,8 @@ android {
         providers.environmentVariable("ELYSIUM_TEST_APP").orNull?.let { name ->
             applicationIdSuffix = ".test"
             manifestPlaceholders["appLabel"] = "Elysium $name TEST"
+            // The Google sign-in of the released app stays its own.
+            manifestPlaceholders["loginScheme"] = "elysium1937test"
         }
     }
 

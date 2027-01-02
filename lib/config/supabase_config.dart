@@ -36,4 +36,7 @@ class SupabaseConfig {
   /// If an avatar does not exist the app shows the team number instead.
   static String avatarUrl(int teamNumber, [int? year]) =>
       'https://www.thebluealliance.com/avatar/${year ?? season}/frc$teamNumber.png';
+
+  /// The test app (lib/demo) has an address that leads nowhere.
+  static bool get isTestApp => url.endsWith('.invalid');
 }

@@ -73,7 +73,7 @@ class ScoutingFormConfig {
 
   static const List<String> stepTitles = [
     '1. Pre-Match',
-    '2. Autonomous',
+    '2. AUTO',
     '3. Teleop + Endgame',
   ];
 
@@ -405,9 +405,9 @@ class PitScoutingV5Config {
     ),
     PitScoutingFieldSchema(
       'autonomous',
-      'Autonomous type',
+      'AUTO type',
       PitFieldKind.paragraph,
-      hint: 'Describe the autonomous routines, paths and reliability...',
+      hint: 'Describe the AUTO routines, paths and reliability...',
     ),
   ];
 
@@ -431,13 +431,13 @@ class SuperScoutingFormConfig {
   static const List<SuperScoutingFieldSchema> fields = [
     SuperScoutingFieldSchema(
       key: 'auto',
-      label: 'Autonomous Operation & Routine',
+      label: 'AUTO Operation & Routine',
       hint: 'Paths, game pieces scored, reliability, disruption...',
       maxLines: 3,
     ),
     SuperScoutingFieldSchema(
       key: 'autoExitPath',
-      label: 'Autonomous Exit Path',
+      label: 'AUTO Exit Path',
       hint: 'Left trench, left bump, hub, right bump, right trench, or none',
       maxLines: 1,
     ),

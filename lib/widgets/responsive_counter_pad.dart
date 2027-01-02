@@ -28,7 +28,7 @@ class ResponsiveCounterPad extends StatelessWidget {
   }
 
   /// The typed number, or null when [text] is not a whole number of 0 or
-  /// more (it is kept at 9999 at most).
+  /// more (it is kept at 9999 at most). Null changes nothing.
   static int? parseTyped(String text) {
     final n = int.tryParse(text.trim());
     if (n == null || n < 0) return null;
@@ -47,7 +47,8 @@ class ResponsiveCounterPad extends StatelessWidget {
           autofocus: true,
           keyboardType: TextInputType.number,
           inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
+            // With the minus: "-3" must not turn into 3.
+            FilteringTextInputFormatter.allow(RegExp(r'[\d-]')),
             LengthLimitingTextInputFormatter(4),
           ],
           textDirection: TextDirection.ltr,
@@ -68,7 +69,8 @@ class ResponsiveCounterPad extends StatelessWidget {
         ],
       ),
     );
-    controller.dispose();
+    // The controller is not disposed here: the dialog still uses it while it
+    // closes.
     if (typed != null && typed != value) {
       HapticFeedback.lightImpact();
       onChanged(typed);

@@ -1682,7 +1682,10 @@ begin
          a.match_level, a.set_number, a.match_number, a.team_number, a.kind
   from public.match_assignments a
   join public.app_users u on u.id = a.assigned_to
-  where a.competition_id = p_competition_id;
+  where a.competition_id = p_competition_id
+    and (u.team_number = v_leader.team_number
+         or not (public.team_is_private(v_leader.team_number)
+                 or public.team_is_private(u.team_number)));
 end;
 $$;
 
@@ -3225,14 +3228,63 @@ as $$
     and coalesce(s."matchLevel", 'qm') <> 'pm'
 $$;
 
+-- V3.2: a Leader chooses if the team takes part in shared scouting. No row:
+-- nobody was asked yet, and the team's data stays as it was before V3.2.
+create table if not exists public.team_sharing (
+  team_number integer primary key,
+  shared boolean not null,
+  decided_by text,
+  decided_at timestamptz not null default now()
+);
+alter table public.team_sharing enable row level security;
+revoke all on public.team_sharing from anon, authenticated;
+
+-- The team said No: it gives nothing to other teams and gets nothing.
+create or replace function public.team_is_private(p_team integer)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.team_sharing where team_number = p_team and not shared)
+$$;
+
 create or replace function public.network_data_open(p_user public.app_users, p_competition text)
 returns boolean
 language sql stable security definer set search_path = public
 as $$
-  select public.network_is_coordinator(p_user.id, p_competition)
+  select not public.team_is_private(p_user.team_number)
+     and (public.network_is_coordinator(p_user.id, p_competition)
       or public.network_team_forms(p_user.team_number, p_competition)
-         >= public.network_forms_needed()
+         >= public.network_forms_needed())
 $$;
+
+-- A Leader's answer for the team (V3.2).
+create or replace function public.team_sharing_set(
+  p_user_id text, p_password text, p_shared boolean
+)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if v_user.role <> 'Leader' then
+    raise exception 'Only a Leader can do this.' using errcode = '42501';
+  end if;
+  if p_shared is null then
+    raise exception 'Choose Yes or No' using errcode = '22023';
+  end if;
+  insert into public.team_sharing (team_number, shared, decided_by)
+  values (v_user.team_number, p_shared, v_user.id)
+  on conflict (team_number) do update set
+    shared = excluded.shared, decided_by = excluded.decided_by, decided_at = now();
+  return p_shared;
+end;
+$$;
+revoke all on function public.team_is_private(integer) from public, anon, authenticated;
+revoke all on function public.team_sharing_set(text, text, boolean) from public;
+grant execute on function public.team_sharing_set(text, text, boolean) to anon, authenticated;
 
 revoke all on function public.network_is_admin(text) from public, anon, authenticated;
 revoke all on function public.network_is_coordinator(text, text) from public, anon, authenticated;
@@ -3259,6 +3311,9 @@ begin
                   else public.network_team_forms(v_user.team_number, v_comp) end,
     'forms_needed', public.network_forms_needed(),
     'data_open', v_comp <> '' and public.network_data_open(v_user, v_comp),
+    -- V3.2: the team's choice (null: no Leader answered yet).
+    'sharing', (select t.shared from public.team_sharing t
+                where t.team_number = v_user.team_number),
     'scouts_per_team', coalesce(
       (select scouts_per_team from public.event_settings where competition_id = v_comp), 2),
     'pool', coalesce((
@@ -3292,6 +3347,9 @@ declare
   v_user public.app_users;
 begin
   v_user := public.app_verified_user(p_user_id, p_password);
+  if public.team_is_private(v_user.team_number) then
+    raise exception 'Your team does not take part in shared scouting' using errcode = '42501';
+  end if;
   if not public.network_data_open(v_user, p_competition) then
     raise exception 'Your team needs to send % match forms at this event first',
       public.network_forms_needed() using errcode = '42501';
@@ -3315,6 +3373,7 @@ begin
     ) as team_number
   ) u
   where u.team_number is not null
+    and not public.team_is_private(u.team_number)
     and s.competition = p_competition
     and (p_since is null or s.updated_at > p_since)
     and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
@@ -3334,6 +3393,9 @@ declare
   v_user public.app_users;
 begin
   v_user := public.app_verified_user(p_user_id, p_password);
+  if public.team_is_private(v_user.team_number) then
+    raise exception 'Your team does not take part in shared scouting' using errcode = '42501';
+  end if;
   if not public.network_data_open(v_user, p_competition) then
     raise exception 'Your team needs to send % match forms at this event first',
       public.network_forms_needed() using errcode = '42501';
@@ -3371,14 +3433,16 @@ declare
   v_all boolean;
 begin
   v_user := public.app_verified_user(p_user_id, p_password);
-  v_all := public.network_is_coordinator(v_user.id, p_competition_id);
+  v_all := public.network_is_coordinator(v_user.id, p_competition_id)
+    and not public.team_is_private(v_user.team_number);
   return query
   select a.assigned_to, u.name, u.team_number, a.match_level, a.set_number,
          a.match_number, a.team_number, a.kind, a.shared
   from public.match_assignments a
   join public.app_users u on u.id = a.assigned_to
   where a.competition_id = p_competition_id
-    and (v_all or u.team_number = v_user.team_number)
+    and (u.team_number = v_user.team_number
+         or (v_all and not public.team_is_private(u.team_number)))
   order by a.match_level, a.set_number, a.match_number, u.team_number, u.name;
 end;
 $$;
@@ -3639,6 +3703,57 @@ begin
 end;
 $$;
 
+-- V3.2: the teams that said No to shared scouting, for an admin. The app of
+-- such a team has nothing about it anymore, so an admin turns it on again.
+create or replace function public.admin_private_teams(p_user_id text, p_password text)
+returns table(team_number integer, team_name text)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  return query
+  select t.team_number, coalesce(c.team_name,
+    (select max(u.team_name) from public.app_users u where u.team_number = t.team_number), '')
+  from public.team_sharing t
+  left join public.team_catalog c on c.team_number = t.team_number
+  where not t.shared
+  order by t.team_number;
+end;
+$$;
+
+-- Only for a team that answered: the others are asked by the app.
+create or replace function public.admin_team_sharing_on(
+  p_user_id text, p_password text, p_team integer
+)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  update public.team_sharing
+  set shared = true, decided_by = v_user.id, decided_at = now()
+  where team_number = p_team;
+  if not found then
+    raise exception 'This team did not choose yet.' using errcode = 'P0002';
+  end if;
+  return true;
+end;
+$$;
+revoke all on function public.admin_private_teams(text, text) from public;
+revoke all on function public.admin_team_sharing_on(text, text, integer) from public;
+grant execute on function public.admin_private_teams(text, text) to anon, authenticated;
+grant execute on function public.admin_team_sharing_on(text, text, integer) to anon, authenticated;
+
 create or replace function public.admin_event_coordinators(
   p_user_id text, p_password text, p_competition text
 )
@@ -3742,6 +3857,9 @@ declare
   v_user public.app_users;
 begin
   v_user := public.app_verified_user(p_user_id, p_password);
+  if public.team_is_private(v_user.team_number) then
+    raise exception 'Your team does not take part in shared scouting' using errcode = '42501';
+  end if;
   if not public.network_data_open(v_user, p_competition) then
     raise exception 'Your team needs to send % match forms at this event first',
       public.network_forms_needed() using errcode = '42501';
@@ -3915,8 +4033,10 @@ begin
   select max(version) into v_latest from public.scouting_forms
   where program = v_program and season = v_season and kind = v_kind
     and team_number = v_team;
-  -- Nothing published yet: made from the version 1 of the app, or new.
-  if coalesce(p_base, 0) <> coalesce(v_latest, least(greatest(coalesce(p_base, 0), 0), 1)) then
+  -- Nothing published yet: made from the version 1 of the app, or new. The
+  -- shared form in the app can also be newer than the published one (V3.2).
+  if coalesce(p_base, 0) < coalesce(v_latest, 0)
+     or (v_team <> 0 and coalesce(p_base, 0) > coalesce(v_latest, 1)) then
     -- Not 40001: the API server would run the request again and again.
     raise exception 'A newer version was published' using errcode = 'PT409';
   end if;
@@ -4213,6 +4333,9 @@ declare
   v_user public.app_users;
 begin
   v_user := public.app_verified_user(p_user_id, p_password);
+  if public.team_is_private(v_user.team_number) then
+    raise exception 'Your team does not take part in shared scouting' using errcode = '42501';
+  end if;
   if not public.network_data_open(v_user, p_competition) then
     raise exception 'Your team needs to send % match forms at this event first',
       public.network_forms_needed() using errcode = '42501';
@@ -4236,6 +4359,7 @@ begin
     ) as team_number
   ) u
   where u.team_number is not null
+    and not public.team_is_private(u.team_number)
     and s.competition = p_competition;
 end;
 $$;
@@ -4256,6 +4380,9 @@ declare
   v_user public.app_users;
 begin
   v_user := public.app_verified_user(p_user_id, p_password);
+  if public.team_is_private(v_user.team_number) then
+    raise exception 'Your team does not take part in shared scouting' using errcode = '42501';
+  end if;
   if not public.network_data_open(v_user, p_competition) then
     raise exception 'Your team needs to send % match forms at this event first',
       public.network_forms_needed() using errcode = '42501';
@@ -4279,6 +4406,7 @@ begin
     ) as team_number
   ) u
   where u.team_number is not null
+    and not public.team_is_private(u.team_number)
     and s.competition = p_competition
     and (p_since is null or s.updated_at > p_since)
     and (p_after_at is null or (s.updated_at, s."ID") > (p_after_at, coalesce(p_after_id, '')))
@@ -5230,8 +5358,8 @@ end;
 $$;
 
 -- --- Pictures of the robots (FRC) -------------------------------------------
--- One picture of each robot at an event, for every team. Anybody who is
--- signed in can add or replace one.
+-- One picture of each robot at an event, for every team that shares (V3.2).
+-- Anybody who is signed in can add or replace one.
 create table if not exists public.robot_photos (
   competition text not null,
   team_number integer not null check (team_number between 1 and 99999),
@@ -5246,6 +5374,19 @@ create index if not exists robot_photos_time_idx
   on public.robot_photos(competition, updated_at);
 alter table public.robot_photos enable row level security;
 revoke all on public.robot_photos from anon, authenticated;
+
+-- V3.2: the pictures of a team that does not share, only for that team.
+create table if not exists public.team_robot_photos (
+  owner_team integer not null,
+  competition text not null,
+  team_number integer not null check (team_number between 1 and 99999),
+  image text not null,
+  mime text not null check (mime in ('image/jpeg', 'image/png', 'image/webp')),
+  updated_at timestamptz not null default clock_timestamp(),
+  primary key (owner_team, competition, team_number)
+);
+alter table public.team_robot_photos enable row level security;
+revoke all on public.team_robot_photos from anon, authenticated;
 
 create or replace function public.robot_photo_put(
   p_user_id text,
@@ -5276,6 +5417,17 @@ begin
   if coalesce(p_image, '') !~ '^[A-Za-z0-9+/]+={0,2}$' then
     raise exception 'Invalid picture' using errcode = '22023';
   end if;
+  if public.team_is_private(v_user.team_number) then
+    insert into public.team_robot_photos as t (
+      owner_team, competition, team_number, image, mime, updated_at
+    ) values (
+      v_user.team_number, p_competition, p_team, p_image, p_mime, clock_timestamp()
+    )
+    on conflict (owner_team, competition, team_number) do update set
+      image = excluded.image, mime = excluded.mime, updated_at = excluded.updated_at
+    returning t.updated_at into v_at;
+    return v_at;
+  end if;
   insert into public.robot_photos (
     competition, team_number, image, mime, uploaded_by_team, uploaded_by_name, updated_at
   ) values (
@@ -5303,14 +5455,26 @@ create or replace function public.robot_photos_since(
 returns table(team_number integer, image text, mime text, updated_at timestamptz)
 language plpgsql security definer set search_path = public
 as $$
+declare
+  v_user public.app_users;
 begin
-  perform public.app_verified_user(p_user_id, p_password);
+  v_user := public.app_verified_user(p_user_id, p_password);
   return query
-  select r.team_number, r.image, r.mime, r.updated_at
-  from public.robot_photos r
-  where r.competition = p_competition
-    and (p_since is null or r.updated_at > p_since)
-  order by r.updated_at, r.team_number;
+  select x.team_number, x.image, x.mime, x.updated_at
+  from (
+    select r.team_number, r.image, r.mime, r.updated_at
+    from public.robot_photos r
+    where r.competition = p_competition
+      and (r.uploaded_by_team = v_user.team_number
+           or not (public.team_is_private(v_user.team_number)
+                   or public.team_is_private(r.uploaded_by_team)))
+    union all
+    select t.team_number, t.image, t.mime, t.updated_at
+    from public.team_robot_photos t
+    where t.competition = p_competition and t.owner_team = v_user.team_number
+  ) x
+  where p_since is null or x.updated_at > p_since
+  order by x.updated_at, x.team_number;
 end;
 $$;
 
@@ -5451,8 +5615,8 @@ grant execute on function public.ftc_google_signup(text, text, integer, text, te
 -- ===================================================================
 -- V3.1: a forgotten password.
 --
--- A Leader makes a code for a member of the team, an admin makes one for a
--- Leader. The code works once, for one hour and five tries, and only its hash
+-- A Leader creates a code for a member of the team, an admin creates one for
+-- anybody (V3.2). It works once, for one hour and five tries, and only its hash
 -- is kept. With it the person picks a new password on the sign-in screen.
 -- ===================================================================
 create table if not exists public.password_codes (
@@ -5513,7 +5677,7 @@ begin
     raise exception 'This person is not in your team.' using errcode = 'P0002';
   end if;
   if v_member.role = 'Leader' or public.network_is_admin(v_member.id) then
-    raise exception 'Only an admin can make a code for a Leader.' using errcode = '42501';
+    raise exception 'Only an admin can create a code for a Leader.' using errcode = '42501';
   end if;
   return public.password_code_new('frc', v_member.id);
 end;
@@ -5539,13 +5703,14 @@ begin
     raise exception 'This person is not in your team.' using errcode = 'P0002';
   end if;
   if v_member.role = 'Leader' then
-    raise exception 'Only an admin can make a code for a Leader.' using errcode = '42501';
+    raise exception 'Only an admin can create a code for a Leader.' using errcode = '42501';
   end if;
   return public.password_code_new('ftc', v_member.id);
 end;
 $$;
 
--- The accounts an admin makes codes for: every Leader, and the other admins.
+-- Every Leader, and the other admins: the list of V3.1. Newer apps use
+-- admin_accounts.
 create or replace function public.admin_leaders(p_user_id text, p_password text)
 returns table(program text, user_id text, user_name text, team_number integer)
 language plpgsql security definer set search_path = public
@@ -5569,6 +5734,17 @@ begin
 end;
 $$;
 
+create or replace function public.account_exists(p_program text, p_id text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select case p_program
+    when 'frc' then exists (select 1 from public.app_users where id = p_id)
+    when 'ftc' then exists (select 1 from public.ftc_users where id = p_id)
+    else false end
+$$;
+revoke all on function public.account_exists(text, text) from public, anon, authenticated;
+
 create or replace function public.admin_password_code(
   p_user_id text, p_password text, p_program text, p_member_id text
 )
@@ -5582,11 +5758,8 @@ begin
   if not public.network_is_admin(v_user.id) then
     raise exception 'Only an admin can do this' using errcode = '42501';
   end if;
-  if not exists (
-    select 1 from public.admin_leaders(p_user_id, p_password) l
-    where l.program = p_program and l.user_id = p_member_id
-  ) then
-    raise exception 'This Leader was not found.' using errcode = 'P0002';
+  if not public.account_exists(p_program, p_member_id) then
+    raise exception 'This account was not found.' using errcode = 'P0002';
   end if;
   return public.password_code_new(p_program, p_member_id);
 end;
@@ -5649,3 +5822,181 @@ grant execute on function public.ftc_leader_password_code(text, text, text) to a
 grant execute on function public.admin_leaders(text, text) to anon, authenticated;
 grant execute on function public.admin_password_code(text, text, text, text) to anon, authenticated;
 grant execute on function public.password_code_use(text, text, text) to anon, authenticated;
+
+-- ===================================================================
+-- V3.2: names in English letters.
+--
+-- Hebrew names keep working until an admin turns "English names only" on,
+-- and that is refused while an account still has one. From then on no account
+-- can get such a name. Passwords and access codes may have any letters.
+-- ===================================================================
+create table if not exists public.app_settings (
+  id boolean primary key default true check (id),
+  english_names boolean not null default false
+);
+alter table public.app_settings enable row level security;
+revoke all on public.app_settings from anon, authenticated;
+insert into public.app_settings(id) values (true) on conflict (id) do nothing;
+
+-- Only printable ASCII (one byte a letter), and not empty.
+create or replace function public.is_english_name(p_name text)
+returns boolean
+language sql immutable
+as $$
+  select trim(coalesce(p_name, '')) <> ''
+    and octet_length(convert_to(p_name, 'UTF8')) = length(p_name)
+    and p_name !~ '[[:cntrl:]]'
+$$;
+
+-- What the app has to know before anybody signs in.
+create or replace function public.app_options()
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object('english_names',
+    coalesce((select s.english_names from public.app_settings s), false))
+$$;
+
+create or replace function public.account_name_english()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not public.is_english_name(new.name)
+     and exists (select 1 from public.app_settings s where s.english_names) then
+    raise exception 'Write the name in English letters.' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists app_users_name_english on public.app_users;
+create trigger app_users_name_english
+  before insert or update of name on public.app_users
+  for each row execute function public.account_name_english();
+drop trigger if exists ftc_users_name_english on public.ftc_users;
+create trigger ftc_users_name_english
+  before insert or update of name on public.ftc_users
+  for each row execute function public.account_name_english();
+
+-- The account's own name: an admin may have changed it.
+create or replace function public.account_name(p_user_id text, p_password text)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  return v_user.name;
+end;
+$$;
+
+create or replace function public.ftc_account_name(p_user_id text, p_password text)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.ftc_users;
+begin
+  v_user := public.ftc_verified_user(p_user_id, p_password);
+  return v_user.name;
+end;
+$$;
+
+-- Every account of FRC and FTC, for an admin.
+create or replace function public.admin_accounts(p_user_id text, p_password text)
+returns table(program text, user_id text, user_name text, team_number integer, user_role text)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  return query
+  select l.program, l.id, l.name, l.team_number, l.role from (
+    select 'frc'::text as program, u.id, u.name, u.team_number, u.role from public.app_users u
+    union all
+    select 'ftc'::text, f.id, f.name, f.team_number, f.role from public.ftc_users f
+  ) l
+  order by l.team_number, l.name;
+end;
+$$;
+
+-- An admin gives an account a name in English letters, and gets it back. The
+-- password and the open sign-ins stay, and so does the name on sent forms.
+create or replace function public.admin_rename(
+  p_user_id text, p_password text, p_program text, p_member_id text, p_name text
+)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+  v_name text := trim(coalesce(p_name, ''));
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  if not public.is_english_name(v_name) then
+    raise exception 'Write the name in English letters.' using errcode = '22023';
+  end if;
+  if not public.account_exists(p_program, p_member_id) then
+    raise exception 'This account was not found.' using errcode = 'P0002';
+  end if;
+  if p_program = 'ftc' then
+    update public.ftc_users set name = v_name where id = p_member_id;
+  else
+    update public.app_users set name = v_name where id = p_member_id;
+  end if;
+  return v_name;
+exception
+  when unique_violation then
+    raise exception 'This name is already taken. Choose another name.';
+end;
+$$;
+
+-- Turns "English names only" on or off, and answers what it is now.
+create or replace function public.admin_english_names(
+  p_user_id text, p_password text, p_on boolean
+)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_user public.app_users;
+begin
+  v_user := public.app_verified_user(p_user_id, p_password);
+  if not public.network_is_admin(v_user.id) then
+    raise exception 'Only an admin can do this' using errcode = '42501';
+  end if;
+  if coalesce(p_on, false) then
+    -- Nobody signs up with a Hebrew name between the check and the switch.
+    lock table public.app_users, public.ftc_users in share row exclusive mode;
+    if exists (select 1 from public.app_users u where not public.is_english_name(u.name))
+       or exists (select 1 from public.ftc_users f where not public.is_english_name(f.name)) then
+      raise exception 'Some accounts still have a name that is not in English letters.';
+    end if;
+  end if;
+  update public.app_settings set english_names = coalesce(p_on, false) where id;
+  return coalesce(p_on, false);
+end;
+$$;
+
+revoke all on function public.account_name_english() from public, anon, authenticated;
+revoke all on function public.is_english_name(text) from public, anon, authenticated;
+revoke all on function public.app_options() from public;
+revoke all on function public.account_name(text, text) from public;
+revoke all on function public.ftc_account_name(text, text) from public;
+revoke all on function public.admin_accounts(text, text) from public;
+revoke all on function public.admin_rename(text, text, text, text, text) from public;
+revoke all on function public.admin_english_names(text, text, boolean) from public;
+grant execute on function public.app_options() to anon, authenticated;
+grant execute on function public.account_name(text, text) to anon, authenticated;
+grant execute on function public.ftc_account_name(text, text) to anon, authenticated;
+grant execute on function public.admin_accounts(text, text) to anon, authenticated;
+grant execute on function public.admin_rename(text, text, text, text, text) to anon, authenticated;
+grant execute on function public.admin_english_names(text, text, boolean) to anon, authenticated;

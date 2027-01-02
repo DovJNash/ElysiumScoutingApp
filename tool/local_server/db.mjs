@@ -130,7 +130,7 @@ async function call(db, name, args, google) {
 /** Like POST /rest/v1/rpc/<name>: { status, body } (no body for void).
  *  [google]: the id (a uuid) of a pretend Google sign-in on the device. */
 export function rpc(db, name, args = {}, google = null) {
-  const result = queue.then(() => call(db, name, args, google));
+  const result = queue.then(() => call(db, name, args ?? {}, google));
   queue = result.catch(() => {});
   return result;
 }

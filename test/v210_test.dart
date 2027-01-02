@@ -424,17 +424,19 @@ void main() {
       expect(await ftc.cachedRankings('2627-ILSOM1'), isNull);
     });
 
-    test('the bundled snapshot has both seasons, with playoff teams', () {
+    test('the bundled snapshot has this season, and playoffs have teams', () {
       final data = json.decode(
         File('assets/offline/ftc_snapshot.json').readAsStringSync(),
       ) as Map<String, dynamic>;
       expect((data['teams'] as List).length, greaterThanOrEqualTo(100));
       final events = data['events'] as Map<String, dynamic>;
-      expect((events['2026'] as List).length, greaterThanOrEqualTo(9));
       expect((events['2027'] as List).length, greaterThanOrEqualTo(21));
+      // The matches of the local copy: a real event of last season.
+      final played = json.decode(
+        File('tool/local_server/ftc_matches.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
       final matches = FtcDataService.matchesFromScout([
-        for (final row in (data['event_matches']
-            as Map<String, dynamic>)['2526-ILCMPMSDA'] as List)
+        for (final row in played['matches'] as List)
           Map<String, dynamic>.from(row as Map),
       ], '2526-ILCMPMSDA');
       final playoffs = matches.where((m) => m.matchLevel != 'qm').toList();

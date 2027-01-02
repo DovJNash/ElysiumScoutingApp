@@ -179,7 +179,6 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await LocaleService.instance.setLocale(const Locale('he'));
     final t = LocaleService.instance.text;
-    expect(t('Scout Ratings'), 'דירוג סקאוטרים');
     expect(t('Collection technique'), 'טכניקת איסוף');
     expect(t('All teams'), 'כל הקבוצות');
     expect(t('Matches 3 • Driver 7.5/10'), 'משחקים 3 • נהג 7.5/10');

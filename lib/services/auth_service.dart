@@ -12,6 +12,7 @@ import 'network_service.dart';
 import '../config/supabase_config.dart';
 import '../models/user_model.dart';
 import 'data_repository.dart';
+import 'english_only.dart';
 import 'local_db_service.dart';
 import 'network_gate.dart';
 import 'locale_service.dart';
@@ -127,6 +128,37 @@ class AuthService extends ChangeNotifier {
     await prefs.setString(_profilesKey, json.encode(profiles));
   }
 
+  /// The account got another name (V3.2): what is saved here under the old
+  /// one (sign-in, Google, fingerprint / face) goes to the new one.
+  Future<void> _moveSignIn({
+    required String from,
+    required UserModel user,
+    required String password,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final old = from.trim().toLowerCase();
+    final id = user.name.trim().toLowerCase();
+    final credentials = _readMap(prefs, _credentialsKey);
+    final profiles = _readMap(prefs, _profilesKey);
+    // Somebody else may have this name by now.
+    final owner = profiles[old];
+    if (owner is! Map || owner['id'] == user.id) {
+      credentials.remove(old);
+      profiles.remove(old);
+      if (prefs.getString(_biometricKey) == old) {
+        await prefs.setString(_biometricKey, id);
+      }
+      if (_googleNames.remove(old)) {
+        _googleNames.add(id);
+        await prefs.setStringList(_googleAccountsKey, _googleNames.toList());
+      }
+    }
+    credentials[id] = password;
+    profiles[id] = user.toMap();
+    await prefs.setString(_credentialsKey, json.encode(credentials));
+    await prefs.setString(_profilesKey, json.encode(profiles));
+  }
+
   /// The signed-in account's id and password, for the database functions
   /// that only show or accept data of that account's team. Null when signed
   /// out (or the password is not saved on this device).
@@ -174,6 +206,91 @@ class AuthService extends ChangeNotifier {
     return null;
   }
 
+  /// Why [name] can't be a new name (null = fine): names are in English
+  /// letters since V3.2.
+  static String? nameProblem(String name) {
+    if (name.trim().isEmpty) return 'Name cannot be empty.';
+    return isEnglish(name) ? null : 'Write the name in English letters.';
+  }
+
+  /// Changes only the name, with the sign-in saved on this device.
+  Future<void> renameMe(String name) async {
+    final password = await currentPassword();
+    if (password == null) {
+      throw StateError('Your sign-in has expired. Log out and log in again.');
+    }
+    final problem = nameProblem(name);
+    if (problem != null) throw StateError(problem);
+    await updateProfile(currentPassword: password, name: name);
+  }
+
+  /// The name an admin gave this account, until the person was told.
+  final ValueNotifier<String?> newName = ValueNotifier(null);
+
+  Future<String> _nameOnServer(UserModel user, String password) async {
+    final name = await _supabase.rpc(
+      user.isFtc ? 'ftc_account_name' : 'account_name',
+      params: {'p_user_id': user.id, 'p_password': password},
+    ).timeout(const Duration(seconds: 15));
+    if (name is! String || name.trim().isEmpty) {
+      throw const FormatException('No name');
+    }
+    return name;
+  }
+
+  static UserModel _named(UserModel user, String name) =>
+      UserModel.fromMap({...user.toMap(), 'name': name});
+
+  /// Asks for the name of the signed-in account: an admin may have changed
+  /// it. The sign-in goes on under the new one.
+  Future<void> refreshName() async {
+    final user = _currentUser;
+    final password = await currentPassword();
+    if (user == null || password == null) return;
+    final String name;
+    try {
+      name = await _nameOnServer(user, password);
+    } catch (_) {
+      return; // No internet, or an older server: asked again next time.
+    }
+    final now = _currentUser;
+    if (name == user.name || now?.id != user.id || now?.name != user.name) {
+      return;
+    }
+    final renamed = _named(user, name);
+    await _moveSignIn(from: user.name, user: renamed, password: password);
+    _currentUser = renamed;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsKey, json.encode(renamed.toMap()));
+    newName.value = name;
+    notifyListeners();
+  }
+
+  /// The new name of an account that was signed in on this device as [name],
+  /// or null.
+  Future<String?> _renamedSince(String name, String password) async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = name.trim().toLowerCase();
+    final profile = _readMap(prefs, _profilesKey)[id];
+    if (profile is! Map || _readMap(prefs, _credentialsKey)[id] != password) {
+      return null;
+    }
+    try {
+      final now = await _nameOnServer(
+          UserModel.fromMap(Map<String, dynamic>.from(profile)), password);
+      return now.trim().toLowerCase() == id ? null : now;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Whether an admin turned "English names only" on.
+  Future<bool> englishNamesOnly() async {
+    final options =
+        await _supabase.rpc('app_options').timeout(const Duration(seconds: 15));
+    return options is Map && options['english_names'] == true;
+  }
+
   Future<UserModel> updateProfile({
     required String currentPassword,
     required String name,
@@ -184,6 +301,10 @@ class AuthService extends ChangeNotifier {
       throw StateError('Your sign-in has expired. Log out and log in again.');
     }
     if (name.trim().isEmpty) throw ArgumentError('Name cannot be empty.');
+    // A Hebrew name from before stays as long as it is not changed.
+    if (name.trim() != user.name.trim() && !isEnglish(name)) {
+      throw Exception('Write the name in English letters.');
+    }
     if (newPassword?.isNotEmpty == true) {
       final problem = passwordProblem(newPassword!);
       if (problem != null) throw ArgumentError(problem);
@@ -201,12 +322,11 @@ class AuthService extends ChangeNotifier {
     final rows = List<Map<String, dynamic>>.from(result as List);
     if (rows.isEmpty) throw StateError('The profile update returned no user.');
     final updated = UserModel.fromRpc(rows.first, program: user.program);
-    await _removeCredential(user.name);
-    await _saveCredential(
-      name: updated.name,
+    await _moveSignIn(
+      from: user.name,
+      user: updated,
       password:
           newPassword?.isNotEmpty == true ? newPassword! : currentPassword,
-      user: updated,
     );
     await _saveSession(updated);
     return updated;
@@ -329,10 +449,20 @@ class AuthService extends ChangeNotifier {
       // Tried even if a request failed a moment ago; without a network it
       // falls back to the login saved on this device at once.
       final res = await NetworkGate.tryNow(() => _loginRows(name, password));
-      final rows = List<Map<String, dynamic>>.from(res as List);
-      if (rows.isEmpty) throw Exception('Invalid name or password.');
+      var rows = List<Map<String, dynamic>>.from(res as List);
+      final renamed = rows.isEmpty ? await _renamedSince(name, password) : null;
+      if (renamed != null) {
+        rows = List<Map<String, dynamic>>.from(
+            await _loginRows(renamed, password) as List);
+      }
+      if (rows.isEmpty) throw Exception(await _loginProblem(name));
       final user = UserModel.fromRpc(rows.first);
-      await _saveCredential(name: name, password: password, user: user);
+      if (renamed != null) {
+        await _moveSignIn(from: name, user: user, password: password);
+        newName.value = user.name;
+      } else {
+        await _saveCredential(name: name, password: password, user: user);
+      }
       await _saveSession(user);
       return user;
     } catch (e) {
@@ -345,6 +475,17 @@ class AuthService extends ChangeNotifier {
       }
       throw Exception(_friendly(e));
     }
+  }
+
+  /// Once names are English only, a Hebrew one can't be right any more.
+  Future<String> _loginProblem(String name) async {
+    try {
+      if (!isEnglish(name) && await englishNamesOnly()) {
+        return 'Names are in English letters now. Ask an admin for your new '
+            'name.';
+      }
+    } catch (_) {}
+    return 'Invalid name or password.';
   }
 
   /// FRC and FTC accounts (V2.0), or FRC only on a server from before it.
@@ -374,7 +515,7 @@ class AuthService extends ChangeNotifier {
     if (name.trim().isEmpty || password.isEmpty) {
       throw Exception('Name and password cannot be empty.');
     }
-    final problem = passwordProblem(password);
+    final problem = nameProblem(name) ?? passwordProblem(password);
     if (problem != null) throw Exception(problem);
     if (roleAccessCode.trim().isEmpty) {
       throw Exception('Enter the access code your team Leader gave you.');
@@ -440,6 +581,7 @@ class AuthService extends ChangeNotifier {
       await AllTeamsDataService.instance.clear();
     } catch (_) {}
     NetworkService.instance.forgetAdmin();
+    newName.value = null;
     notifyListeners();
   }
 
@@ -557,7 +699,8 @@ class AuthService extends ChangeNotifier {
   /// A new account without a password (V3): checked and made by the server
   /// when Google comes back.
   Future<void> signUpWithGoogle(GoogleSignUp form, String accessCode) async {
-    if (form.name.trim().isEmpty) throw Exception('Name cannot be empty.');
+    final problem = nameProblem(form.name);
+    if (problem != null) throw Exception(problem);
     if (accessCode.trim().isEmpty) {
       throw Exception('Enter the access code your team Leader gave you.');
     }

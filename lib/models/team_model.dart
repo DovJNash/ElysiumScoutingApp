@@ -106,7 +106,8 @@ class CompetitionInfo {
 class CompetitionRepository {
   /// Seasons the app can show (season pickers, schedule, data). The TBA proxy
   /// (supabase/functions/tba-proxy) must allow the same years.
-  static const List<int> seasons = [2026, 2027];
+  /// An FTC season is called by the year it ends in: 2027 is 2026/27.
+  static const List<int> seasons = [2027];
 
   static final Map<int, List<CompetitionInfo>> _baseCache = {};
 

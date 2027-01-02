@@ -93,7 +93,7 @@ void main() {
     expect(library.newest(FormKind.match, 2026, program: 'ftc')!.ref, v2.ref);
   });
 
-  test('Autonomous has no Flower and no Garden', () {
+  test('AUTO has no Flower and no Garden', () {
     final form = library.withOwnQuestions(v2);
     final answers = FormAnswers()
       ..set('autoMoved', true)

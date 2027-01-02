@@ -6,6 +6,7 @@ import 'package:image/image.dart' as img;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_service.dart';
+import 'network_service.dart';
 import 'blob_store.dart';
 
 /// The pictures of the robots of an event (V3). They are taken in Pit
@@ -30,6 +31,7 @@ class RobotPhotoService extends ChangeNotifier {
   static const _freshFor = Duration(minutes: 3);
 
   String? _event;
+  bool _private = false;
   final Map<int, Uint8List> _photos = {};
 
   /// Up to when the pictures of [_event] are known.
@@ -47,7 +49,11 @@ class RobotPhotoService extends ChangeNotifier {
   bool isWaiting(String event, int team) =>
       _waiting?.contains('$event|$team') ?? false;
 
-  static String _index(String event) => 'robot_photos_$event';
+  /// A team that does not share has only its own pictures (V3.2), so its
+  /// list does not go on from the one it had before.
+  static String _index(String event) => NetworkService.instance.isPrivate
+      ? 'robot_photos_own_$event'
+      : 'robot_photos_$event';
   static String _blob(String event, int team) => 'robot_photo_${event}_$team';
 
   Future<Set<String>> _readWaiting() async => _waiting ??= {
@@ -78,8 +84,10 @@ class RobotPhotoService extends ChangeNotifier {
   /// Shows the pictures of [event]: the saved ones at once, then the new ones
   /// of the server.
   Future<void> open(String event) async {
-    if (_event != event) {
+    final private = NetworkService.instance.isPrivate;
+    if (_event != event || _private != private) {
       _event = event;
+      _private = private;
       _photos.clear();
       _since = null;
       _askedAt = null;

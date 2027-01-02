@@ -76,7 +76,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('New password')),
+      appBar: TopBar(title: const Text('New password')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
@@ -84,12 +84,13 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             padding: const EdgeInsets.all(20),
             children: [
               Text(
-                'Ask your Leader for a password code. A Leader gets one from '
-                'an admin. It works once, for one hour.',
+                'Ask your Leader for a Password Recovery Code. A Leader gets '
+                'one from an admin. It works once, for one hour.',
                 style: TextStyle(color: Elysium.mutedOf(context), height: 1.4),
               ),
               const SizedBox(height: 20),
               TextField(
+                // Hebrew too: accounts can still have Hebrew names.
                 controller: _name,
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.username],
@@ -101,7 +102,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.oneTimeCode],
-                decoration: InputDecoration(labelText: t('Password code')),
+                decoration:
+                    InputDecoration(labelText: t('Password Recovery Code')),
               ),
               const SizedBox(height: 14),
               TextField(

@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "program": "ftc",
+  "season": 2026,
+  "kind": "match",
+  "version": 3,
+  "game": "BIOBUZZ",
+  "timing": {"auto": 30, "pause": 8, "teleop": 120, "endgame": 60},
+  "questions": [
+    {"key": "startPos", "stage": "before", "kind": "robot", "en": "Starting position", "he": "עמדת התחלה", "options": [{"value": "Red parking area", "area": [200, 1099, 401, 1200]}, {"value": "Red Garden", "area": [1175, 999, 1200, 1200]}, {"value": "Red Flower 1", "area": [0, 771, 43, 829]}, {"value": "Red Flower 2", "area": [771, 1157, 828, 1200]}, {"value": "Blue parking area", "area": [799, 0, 1000, 101]}, {"value": "Blue Garden", "area": [0, 0, 25, 201]}, {"value": "Blue Flower 1", "area": [1157, 371, 1200, 429]}, {"value": "Blue Flower 2", "area": [372, 0, 429, 43]}], "image": "asset:assets/images/ftc_2026_field.webp", "imageSize": [1200, 1200], "robot": 153},
+    {"key": "autoMoved", "stage": "during", "kind": "yesNo", "en": "Did the robot move in Autonomous?", "he": "האם הרובוט זז ב-Autonomous?", "period": "auto"},
+    {"key": "tips", "stage": "during", "kind": "counter", "en": "Hive tips", "he": "הטיות של ה-Hive", "steps": [1], "split": true, "autoWhen": {"key": "autoMoved", "is": "Yes"}, "points": 20, "data": true, "hint": {"en": "How many times this robot tipped the Hive.", "he": "כמה פעמים הרובוט הזה הטה את ה-Hive."}},
+    {"key": "pollenShot", "stage": "during", "kind": "counter", "en": "Pollen shot", "he": "Pollen שנורו", "steps": [1, 4], "split": true, "autoWhen": {"key": "autoMoved", "is": "Yes"}, "data": true},
+    {"key": "pollenScored", "stage": "during", "kind": "counter", "en": "Pollen scored", "he": "Pollen שנכנסו", "steps": [1, 4], "split": true, "autoWhen": {"key": "autoMoved", "is": "Yes"}, "data": true, "about": "scoring", "rate": {"of": "pollenShot", "en": "Pollen accuracy", "he": "דיוק ב-Pollen"}},
+    {"key": "autoFrom", "stage": "during", "kind": "multi", "en": "Where did it take Pollen from?", "he": "מאיפה הרובוט אסף Pollen?", "period": "auto", "options": [{"value": "Floor", "he": "רצפה"}, {"value": "Did not collect", "he": "לא אסף", "none": true}], "when": {"key": "autoMoved", "is": "Yes"}, "about": "collect"},
+    {"key": "teleopFrom", "stage": "during", "kind": "multi", "en": "Where did it take Pollen from?", "he": "מאיפה הרובוט אסף Pollen?", "period": "teleop", "options": [{"value": "Floor", "he": "רצפה"}, {"value": "Flower"}, {"value": "Garden"}, {"value": "Did not collect", "he": "לא אסף", "none": true}]},
+    {"key": "nectarShot", "stage": "during", "kind": "counter", "en": "Nectar shot", "he": "Nectar שנורו", "steps": [1], "split": true, "autoWhen": {"key": "autoMoved", "is": "Yes"}, "data": true},
+    {"key": "nectarScored", "stage": "during", "kind": "counter", "en": "Nectar scored", "he": "Nectar שנכנסו", "steps": [1], "split": true, "autoWhen": {"key": "autoMoved", "is": "Yes"}, "data": true, "rate": {"of": "nectarShot", "en": "Nectar accuracy", "he": "דיוק ב-Nectar"}},
+    {"key": "nectarIntake", "stage": "during", "kind": "counter", "en": "Nectar intake", "he": "Nectar שנאספו", "steps": [1], "split": true, "autoWhen": {"key": "autoMoved", "is": "Yes"}},
+    {"key": "teleopFlower", "stage": "during", "kind": "yesNo", "en": "Did it put balls into a Flower?", "he": "האם הרובוט הכניס כדורים ל-Flower?", "period": "teleop"},
+    {"key": "flowerPollen", "stage": "during", "kind": "counter", "en": "Pollen into a Flower", "he": "Pollen לתוך Flower", "steps": [1, 4], "period": "teleop", "when": {"key": "teleopFlower", "is": "Yes"}, "points": 2, "data": true},
+    {"key": "flowerNectar", "stage": "during", "kind": "counter", "en": "Nectar into a Flower", "he": "Nectar לתוך Flower", "steps": [1], "period": "teleop", "when": {"key": "teleopFlower", "is": "Yes"}, "points": 2, "data": true},
+    {"key": "garden", "stage": "during", "kind": "counter", "en": "Balls into the Garden", "he": "כדורים לתוך ה-Garden", "steps": [1, 4], "period": "teleop", "points": 1, "data": true},
+    {"key": "autoWall", "stage": "during", "kind": "choice", "en": "Is it touching the wall at the end of Autonomous?", "he": "האם הרובוט נוגע בקיר בסוף ה-Autonomous?", "period": "auto", "options": [{"value": "Yes", "he": "כן", "none": true}, {"value": "No", "he": "לא", "points": 3}], "when": {"key": "autoMoved", "is": "Yes"}},
+    {"key": "autoPark", "stage": "during", "kind": "yesNo", "en": "Is it parked at the end of Autonomous?", "he": "האם הרובוט חנה בסוף ה-Autonomous?", "period": "auto", "points": 5, "when": {"key": "autoMoved", "is": "Yes"}, "data": true},
+    {"key": "park", "stage": "after", "kind": "yesNo", "en": "Is it parked at the end of the match?", "he": "האם הרובוט חנה בסוף המשחק?", "points": 5, "data": true},
+    {"key": "notes", "stage": "after", "kind": "text", "en": "Notes about the match", "he": "הערות על המשחק", "hint": {"en": "Anything the numbers do not show...", "he": "מה שלא רואים במספרים..."}, "lines": 3, "optional": true, "about": "notes"}
+  ]
+}

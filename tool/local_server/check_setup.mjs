@@ -1,5 +1,5 @@
 // Runs supabase_setup.sql twice in a new local database (it must be
-// rerunnable), then checks the V2.3 and V3 functions with pretend accounts.
+// rerunnable), then checks the functions since V2.3 with pretend accounts.
 //   node tool/local_server/check_setup.mjs
 import { openDatabase, rpc, runSetup } from "./db.mjs";
 
@@ -340,6 +340,21 @@ check("FTC: no FTC account publishes the shared form", r.every((x) => x.body?.co
 r = await as("admin", "scouting_form_publish", { p_body: ftcForm, p_base: 1, p_own_team: false });
 const shared = r.body;
 check("an admin publishes the shared FTC form", shared?.program === "ftc" && shared?.team === 0, r);
+// The form that comes with the app may be newer than what was published.
+{
+  const pit = { ...ftcForm, kind: "pit" };
+  const share = (base) =>
+    as("admin", "scouting_form_publish", { p_body: pit, p_base: base, p_own_team: false });
+  r = await share(3);
+  check("the first published version follows the one in the app", r.body?.version === 4, r);
+  r = await share(3);
+  check("the same base is refused after that", r.body?.code === "PT409", r);
+  r = await share(6);
+  check("a newer app can publish over an older version", r.body?.version === 7, r);
+  r = await as("other", "scouting_form_publish", { p_body: { ...form, kind: "pit" }, p_base: 2, p_own_team: true });
+  check("a team's own questions start at 0 or 1", r.body?.code === "PT409", r);
+  await db.exec("delete from public.scouting_forms where kind = 'pit'");
+}
 r = await publish("f-strat", ftcForm, 0);
 check("FTC: only a Leader publishes the team's questions", r.body?.code === "42501", r);
 r = await publish("f-lead", form, 0);
@@ -474,10 +489,78 @@ for (const [program, table, team] of [["app", "app_users", 1937], ["ftc", "ftc_u
   check(`${fn}: another Google account cannot take the name`, refused(r, "already taken"), r);
 }
 
+// --- Shared scouting by choice (V3.2) ----------------------------------------------------
+{
+  const ev = "2027share";
+  const send = (user, id) => as(user, "submit_scouting", { p_row: row(id, { competition: ev, scouterId: user, scouterName: user }) });
+  for (const id of ["sh1", "sh2", "sh3", "sh4"]) await send("scout", id);
+  for (const id of ["ot1", "ot2", "ot3", "ot4"]) await send("other", id);
+  await db.query("delete from public.app_admins where user_id = 'other'");
+  const sharing = async (user) => (await as(user, "network_status", { p_competition: ev })).body;
+  const all = (user) => as(user, "all_teams_scouting_since", { p_competition: ev, p_since: null });
+  r = await sharing("admin");
+  check("a team that was not asked has no answer, and stays as it was", r.sharing === null && r.data_open === true, r);
+  r = await all("other");
+  check("until then teams get each other's match forms", r.body?.length === 8, r);
+  r = [await as("scout", "team_sharing_set", { p_shared: false }), await as("strat", "team_sharing_set", { p_shared: true })];
+  check("only a Leader answers for the team", r.every((x) => x.body?.code === "42501"), r);
+  r = await as("admin", "team_sharing_set", { p_shared: null });
+  check("an empty answer is refused", r.body?.code === "22023", r);
+  r = await as("admin", "team_sharing_set", { p_shared: true });
+  check("a Leader says Yes", r.body === true && (await sharing("scout")).sharing === true && (await all("admin")).body?.length === 8, r);
+  await as("scout", "robot_photo_put", { p_competition: ev, p_team: 254, p_image: picture, p_mime: "image/jpeg" });
+  await as("other", "robot_photo_put", { p_competition: ev, p_team: 118, p_image: picture, p_mime: "image/jpeg" });
+  const robots = async (user) =>
+    (await as(user, "robot_photos_since", { p_competition: ev, p_since: null })).body.map((x) => x.team_number);
+  check("sharing teams see each other's robot pictures", (await robots("other")).length === 2 && (await robots("strat")).length === 2);
+
+  await db.query(`insert into public.match_assignments (competition_id, assigned_to, assigned_by, match_level, set_number, match_number, team_number, kind)
+    values ($1, 'other', 'other', 'qm', 1, 1, 254, 'scouting'), ($1, 'scout', 'admin', 'qm', 1, 1, 118, 'scouting')`, [ev]);
+  const jobs = async (user) => (await as(user, "team_assignment_overview", { p_competition_id: ev })).body?.length;
+  const counted = async (user) => (await rpc(db, "leader_event_assignments", { p_requester_id: user, p_password: password, p_competition_id: ev })).body?.length;
+  check("an admin of a sharing team still gets the assignments of others", (await jobs("admin")) === 2, await jobs("admin"));
+
+  r = await as("other", "team_sharing_set", { p_shared: false });
+  check("a Leader says No", r.body === false && (await sharing("other")).sharing === false, r);
+  r = await all("other");
+  check("a private team gets no data of other teams", r.body?.code === "42501" && /does not take part/.test(r.body.message), r);
+  r = await as("other", "all_teams_scouting", { p_competition: ev });
+  check("also not in an older app", r.body?.code === "42501", r);
+  r = [(await all("admin")).body, (await as("admin", "all_teams_scouting", { p_competition: ev })).body];
+  check("other teams get nothing of a private team", r.every((x) => x?.length === 4 && x.every((f) => f.scoutingTeam === 1937)), r);
+  check("nor its assignments, and it sees only its own", (await jobs("admin")) === 1 && (await jobs("other")) === 1, [await jobs("admin"), await jobs("other")]);
+  check("nor the number of its scouts", (await counted("admin")) === 1 && (await counted("other")) === 1, [await counted("admin"), await counted("other")]);
+  check("its robot pictures are its own", (await robots("other")).join() === "118" && (await robots("strat")).join() === "254", [await robots("other"), await robots("strat")]);
+  await as("other", "robot_photo_put", { p_competition: ev, p_team: 254, p_image: ftcPicture, p_mime: "image/png" });
+  r = [await as("other", "robot_photos_since", { p_competition: ev, p_since: null }), await as("scout", "robot_photos_since", { p_competition: ev, p_since: null })];
+  check("a private picture does not replace the shared one",
+    r[0].body?.length === 2 && r[0].body.at(-1).image === ftcPicture && r[1].body?.length === 1 && r[1].body[0].image === picture, r);
+  r = (await as("other", "team_scouting_since", { p_since: null })).body;
+  check("a private team still has its own forms", ["ot1", "ot2", "ot3", "ot4"].every((id) => r?.some((f) => f.ID === id)), r?.length);
+  // An admin turns it on again: after a No the app of the team has nothing about it.
+  r = [await as("other", "admin_private_teams"), await as("other", "admin_team_sharing_on", { p_team: 254 }),
+    await as("strat", "admin_private_teams"), await as("strat", "admin_team_sharing_on", { p_team: 254 })];
+  check("only an admin sees the teams that said No and turns one on", r.every((x) => x.body?.code === "42501"), r);
+  const otherTeam = (await one("select team_number as n from public.app_users where id = 'other'")).n;
+  r = (await as("admin", "admin_private_teams")).body;
+  check("an admin sees the team that said No, with its name", r?.length === 1 && r[0].team_number === otherTeam && !!r[0].team_name, r);
+  r = [await as("admin", "admin_team_sharing_on", { p_team: 9999 }), await as("admin", "admin_team_sharing_on", { p_team: null })];
+  check("a team that gave no answer is left for its Leader", r.every((x) => x.body?.code === "P0002")
+    && (await one("select count(*)::int as n from public.team_sharing where team_number = 9999")).n === 0, r);
+  r = await as("admin", "admin_team_sharing_on", { p_team: otherTeam });
+  check("an admin turns shared scouting on for the team", r.body === true && (await sharing("other")).sharing === true
+    && (await all("other")).body?.length === 8 && (await all("admin")).body?.length === 8, r);
+  check("then it is not in the list anymore", (await as("admin", "admin_private_teams")).body?.length === 0);
+  await as("other", "team_sharing_set", { p_shared: false });
+  check("its Leader can still say No again", (await sharing("other")).sharing === false);
+  await as("other", "team_sharing_set", { p_shared: true });
+  check("the answer can be changed", (await all("other")).body?.length === 8 && (await robots("other")).filter((n) => n === 254).length === 2);
+}
+
 // --- Closed tables and helpers ------------------------------------------------------------
 const closed = [];
 for (const table of ["ftc_scouting", "ftc_deleted_forms", "ftc_pick_list", "ftc_match_plans", "ftc_scouting_forms",
-  "ftc_form_images", "robot_photos"]) {
+  "ftc_form_images", "robot_photos", "team_robot_photos", "team_sharing"]) {
   const t = await one(
     `select relrowsecurity as rls, has_table_privilege('anon', oid, 'select,insert,update,delete') as anon,
             has_table_privilege('authenticated', oid, 'select,insert,update,delete') as auth
@@ -626,9 +709,17 @@ check("the list of Leaders is only for admins, with FRC and FTC",
   r[1].body?.some((x) => x.user_id === "f-lead" && x.program === "ftc") && !r[1].body?.some((x) => x.user_id === "scout"), r);
 const adminCode = (user, program, member) =>
   as(user, "admin_password_code", { p_program: program, p_member_id: member });
-r = [await adminCode("lead2", "frc", "other"), await adminCode("admin", "frc", "scout")];
-check("only an admin makes codes for Leaders, and only for Leaders",
-  r[0].body?.code === "42501" && r[1].body?.code === "P0002", r);
+r = [await adminCode("lead2", "frc", "other"), await adminCode("scout", "frc", "other"),
+  await adminCode("admin", "frc", "nobody"), await adminCode("admin", "ftc", "scout")];
+check("only an admin creates codes for Leaders, and only for an account of that program",
+  r[0].body?.code === "42501" && r[1].body?.code === "42501" &&
+  r[2].body?.code === "P0002" && r[3].body?.code === "P0002", r);
+r = [await adminCode("admin", "frc", "scout"), await adminCode("admin", "frc", "other"),
+  await adminCode("admin", "ftc", "f-scout")];
+check("an admin creates a code for a scout, a Leader and an FTC scout",
+  r.every((x) => /^\d{8}$/.test(x.body ?? "")), r);
+r = await code("other", "scout");
+check("a Leader still gets no code for another team", r.body?.code === "P0002", r);
 r = await adminCode("admin", "ftc", "f-lead");
 const ftcName = (await one("select name from public.ftc_users where id = 'f-lead'")).name;
 check("an admin's code works for an FTC Leader",
@@ -641,6 +732,102 @@ row1 = await one(`select c.relrowsecurity as rls, has_table_privilege('anon', c.
   has_function_privilege('anon', 'public.password_code_new(text, text)', 'execute') as make
   from pg_class c where c.oid = 'public.password_codes'::regclass`);
 check("nobody reads the codes or makes one directly", row1.rls && !row1.anon && !row1.make, row1);
+
+// --- V3.2: English names -------------------------------------------------------------------
+const loginAny = async (name, pass) =>
+  (await rpc(db, "app_login_any", { p_name: name, p_password: pass })).body ?? [];
+const rename = (user, program, member, name) =>
+  as(user, "admin_rename", { p_program: program, p_member_id: member, p_name: name });
+const englishOnly = (user, on) => as(user, "admin_english_names", { p_on: on });
+const options = async () => (await rpc(db, "app_options")).body;
+row1 = await one(`select public.is_english_name('Dana 12') as a, public.is_english_name('O''Neil-Cohen (2)') as b,
+  public.is_english_name('דנה') as c, public.is_english_name('Dana ד') as d, public.is_english_name('  ') as e,
+  public.is_english_name(null) as f, public.is_english_name(E'Da\nna') as g, public.is_english_name('José') as h`);
+check("an English name has only printable ASCII, and is not empty",
+  row1.a && row1.b && !row1.c && !row1.d && !row1.e && !row1.f && !row1.g && !row1.h, row1);
+// The app sends the text "null" for a call without parameters; Supabase takes it as none.
+const noParameters = await rpc(db, "app_options", null).catch((e) => ({ status: 500, body: String(e) }));
+check("a call whose body is null counts as a call without parameters",
+  noParameters.status === 200 && noParameters.body?.english_names === false, noParameters);
+check("English names are off until an admin turns them on", (await options())?.english_names === false, await options());
+await db.query(
+  `insert into public.app_users (id, name, password, role, team_number, team_name)
+   values ('he1', 'דנה', $1, 'Scouter', 1937, 'Elysium')`, [password]);
+await db.query(
+  `insert into public.ftc_users (id, name, password, role, team_number, team_name)
+   values ('he2', 'גיל', $1, 'Scouter', 9662, 'Apollo')`, [password]);
+await db.query("insert into public.app_sessions (token, user_id) values ('he1-token', 'he1')");
+r = [await loginAny("דנה", password), await loginAny("גיל", password)];
+check("a Hebrew name logs in, FRC and FTC", r[0][0]?.user_id === "he1" && r[1][0]?.user_id === "he2", r);
+for (const who of ["lead2", "scout"]) {
+  r = [await as(who, "admin_accounts"), await rename(who, "frc", "he1", "Dana"), await englishOnly(who, false)];
+  check(`${who} is no admin: no list, no renaming, no switch`, r.every((x) => x.body?.code === "42501"), r);
+}
+r = await as("f-lead", "admin_accounts");
+check("an FTC Leader is no admin either", r.body?.code === "28000", r);
+r = (await as("admin", "admin_accounts")).body;
+const counts = await one(`select (select count(*) from public.app_users)::int as frc, (select count(*) from public.ftc_users)::int as ftc`);
+check("an admin gets every account of FRC and FTC, with team and role",
+  r.length === counts.frc + counts.ftc &&
+  r.some((x) => x.program === "frc" && x.user_id === "he1" && x.user_name === "דנה" && x.team_number === 1937 && x.user_role === "Scouter") &&
+  r.some((x) => x.program === "ftc" && x.user_id === "he2" && x.team_number === 9662) &&
+  r.some((x) => x.user_id === "admin"), r);
+check("the list has no passwords", !JSON.stringify(r).includes(password));
+r = await englishOnly("admin", true);
+check("the switch is refused while a Hebrew name is left", r.body?.code === "P0001" && !(await options()).english_names, r);
+r = [await rename("admin", "frc", "he1", "admin"), await rename("admin", "frc", "he1", ftcName.toUpperCase()),
+  await rename("admin", "ftc", "he2", "Admin"), await rename("admin", "ftc", "he2", ftcName)];
+check("a taken name is refused, in the same program and in the other",
+  r.every((x) => /already taken/.test(x.body?.message ?? "")), r);
+r = [await rename("admin", "frc", "he1", "דנה כהן"), await rename("admin", "frc", "he1", " "),
+  await rename("admin", "ftc", "he1", "Dana"), await rename("admin", "frc", "nobody", "Dana")];
+check("no Hebrew, no empty name, and no unknown account",
+  r[0].body?.code === "22023" && r[1].body?.code === "22023" && r[2].body?.code === "P0002" && r[3].body?.code === "P0002", r);
+r = await rename("admin", "frc", "he1", " Dana ");
+check("an admin renames an FRC account", r.body === "Dana", r);
+r = [await loginAny("dana", password), await loginAny("דנה", password)];
+check("the person logs in with the new name and the old password",
+  r[0][0]?.user_id === "he1" && r[1].length === 0, r);
+r = [await as("he1", "account_name"), await rpc(db, "account_name", { p_user_id: "he1", p_password: "he1-token" }),
+  await rpc(db, "account_name", { p_user_id: "he1", p_password: "wrong" })];
+check("open sign-ins keep working and hear the new name",
+  r[0].body === "Dana" && r[1].body === "Dana" && r[2].body?.code === "28000", r);
+r = await englishOnly("admin", true);
+check("the switch is refused for an FTC name too", r.body?.code === "P0001" && !(await options()).english_names, r);
+r = [await rename("admin", "ftc", "he2", "Gil 2"), await as("he2", "ftc_account_name")];
+check("an admin renames an FTC account", r[0].body === "Gil 2" && r[1].body === "Gil 2", r);
+r = await englishOnly("admin", true);
+check("without Hebrew names the switch turns on", r.body === true && (await options()).english_names === true, r);
+const whyNot = async (sql) => {
+  try { await db.query(sql); return ""; } catch (e) { return e.message; }
+};
+await db.query("insert into public.team_catalog (team_number, team_name) values (4590, 'Test') on conflict do nothing");
+await db.query(`insert into public.team_role_codes (team_number, strategy_code, leader_code, scouter_code) values (4590, 'st-test', 'le-test', 'sc-test')
+  on conflict (team_number) do update set scouter_code = 'sc-test'`);
+await db.query(`insert into public.ftc_team_codes (team_number, scouter_code) values (9662, 'sc-test')
+  on conflict (team_number) do update set scouter_code = 'sc-test'`);
+const signUp = (fn, id, name, team) => rpc(db, fn, { p_id: id, p_name: name, p_password: "סיסמה-1",
+  p_role: "Scouter", p_code: "sc-test", p_team_number: team, p_team_name: "Test" });
+r = [await signUp("app_signup", "n1", "נועם", 4590), await signUp("ftc_signup", "n2", "נועם", 9662),
+  await rpc(db, "profile_update", { p_user_id: "he1", p_current_password: password, p_new_name: "דנה", p_new_password: password }),
+  await rpc(db, "ftc_profile_update", { p_user_id: "he2", p_current_password: password, p_new_name: "גיל", p_new_password: password })];
+check("then the server refuses Hebrew names, in a sign-up and in the profile",
+  r.every((x) => x.body?.code === "22023" && /English/.test(x.body.message)), r);
+r = [await signUp("app_signup", "n1", "Noam", 4590), await signUp("ftc_signup", "n2", "Noam F", 9662)];
+check("an English name signs up, and the password may still be Hebrew",
+  r[0].body?.[0]?.user_name === "Noam" && r[1].body?.[0]?.user_name === "Noam F" &&
+  (await loginAny("Noam", "סיסמה-1")).length === 1, r);
+check("no other way in either", /English/.test(await whyNot(
+  "update public.app_users set name = 'דנה' where id = 'he1'")));
+r = [await as("lead2", "admin_leaders"), await as("admin", "admin_leaders")];
+check("admin_leaders answers older apps as before",
+  r[0].body?.code === "42501" && r[1].body?.length > 0 &&
+  r[1].body.every((x) => Object.keys(x).sort().join() === "program,team_number,user_id,user_name") &&
+  !r[1].body.some((x) => ["he1", "he2", "admin"].includes(x.user_id)), r);
+row1 = await one(`select c.relrowsecurity as rls, has_table_privilege('anon', c.oid, 'select,insert,update,delete') as anon,
+  has_function_privilege('anon', 'public.app_options()', 'execute') as options
+  from pg_class c where c.oid = 'public.app_settings'::regclass`);
+check("nobody writes the switch directly, and everybody can read it", row1.rls && !row1.anon && row1.options, row1);
 
 // --- A third run, now with data ------------------------------------------------------------
 const everything = async () => {
@@ -658,6 +845,9 @@ try {
   const is = await everything();
   const changed = Object.keys(is).filter((t) => is[t] !== was[t]);
   check("running the setup again changes no row", changed.length === 0, changed);
+  check("the switch stays on", (await options()).english_names === true);
+  r = await englishOnly("admin", false);
+  check("an admin can turn it off again", r.body === false && (await options()).english_names === false, r);
 } catch (e) {
   check("running the setup again changes no row", false, e.message);
 }

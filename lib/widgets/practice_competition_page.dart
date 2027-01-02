@@ -4,10 +4,12 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
 import '../models/team_model.dart';
+import '../services/english_only.dart';
 import '../services/locale_service.dart';
 import '../services/quals_generator.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
+import 'create_competition_page.dart';
 import 'localized_text.dart';
 import 'tba_event_picker.dart';
 
@@ -73,10 +75,29 @@ class PracticeCompetition {
       quals,
     );
   }
+
+  /// Only the [teams] a Leader chose; the app draws the matches. The id
+  /// starts with the season too.
+  factory PracticeCompetition.fromTeams(
+    String name,
+    List<TeamInfo> teams, {
+    Random? random,
+  }) {
+    final code = (random ?? Random()).nextInt(1 << 24).toRadixString(36);
+    return PracticeCompetition(
+      CompetitionInfo(
+        id: '${CompetitionRepository.seasons.last}made-practice-$code',
+        name: name,
+        teams: teams,
+      ),
+      const [],
+    );
+  }
 }
 
-/// "Add practice competition" (V3): choose a real event; the app copies its
-/// teams and matches. Pops with a [PracticeCompetition].
+/// "Create competition": from a real event, with its teams and matches (V3),
+/// or from teams the Leader chooses, with matches the app draws (V3.2). Pops
+/// with a [PracticeCompetition].
 class PracticeCompetitionPage extends StatefulWidget {
   const PracticeCompetitionPage({super.key});
 
@@ -117,6 +138,19 @@ class _PracticeCompetitionPageState extends State<PracticeCompetitionPage> {
     await _loadMatches();
   }
 
+  Future<void> _chooseTeams() async {
+    final navigator = Navigator.of(context);
+    final made = await navigator.push<EditedCompetition>(
+      MaterialPageRoute(
+        builder: (_) => const EditCompetitionPage(
+          initial: CompetitionInfo(id: '', name: '', teams: []),
+        ),
+      ),
+    );
+    if (made == null || !mounted) return;
+    navigator.pop(PracticeCompetition.fromTeams(made.name, made.teams));
+  }
+
   Future<void> _loadMatches() async {
     final event = _picked!.event.key;
     setState(() {
@@ -154,8 +188,8 @@ class _PracticeCompetitionPageState extends State<PracticeCompetitionPage> {
     final teams = copy?.competition.teams.length ?? 0;
     final tooFew = copy != null && teams < QualsGenerator.minTeams;
     return Scaffold(
-      appBar: AppBar(
-        title: const ElysiumAppBarTitle('Add practice competition'),
+      appBar: TopBar(
+        title: const ElysiumAppBarTitle('Create competition'),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -164,8 +198,8 @@ class _PracticeCompetitionPageState extends State<PracticeCompetitionPage> {
             padding: const EdgeInsets.all(20),
             children: [
               Text(
-                'Practice with the teams and matches of a real event. Your '
-                'practice forms stay apart from the real event.',
+                'Practice with the teams and matches of a real event, or with '
+                'teams you choose. The forms stay apart from the real events.',
                 style: muted,
               ),
               const SizedBox(height: 20),
@@ -190,9 +224,20 @@ class _PracticeCompetitionPageState extends State<PracticeCompetitionPage> {
                   ],
                 ),
               ),
-              if (picked != null) ...[
+              if (picked == null) ...[
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: _chooseTeams,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(56),
+                    alignment: AlignmentDirectional.centerStart,
+                  ),
+                  child: const Text('Choose the teams yourself'),
+                ),
+              ] else ...[
                 const SizedBox(height: 20),
                 TextField(
+                  inputFormatters: const [EnglishOnly()],
                   controller: _name,
                   decoration: InputDecoration(labelText: _t('Name')),
                 ),

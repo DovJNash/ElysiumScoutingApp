@@ -90,7 +90,9 @@ class Elysium {
   static const double radius = 4;
 
   /// Shown in the account menu and on the welcome screen.
-  static const String version = '3.1.4';
+  /// The test app is built with a number of its own, like 3.2.0-test.1.
+  static const String version =
+      String.fromEnvironment('ELYSIUM_TEST_VERSION', defaultValue: '3.2.0');
 
   static const String iconAsset = 'assets/images/elysium_icon.png';
   static const String iconWhiteAsset = 'assets/images/elysium_icon_white.png';
@@ -245,6 +247,9 @@ class Elysium {
       canvasColor: background,
       dividerColor: border,
       splashFactory: InkRipple.splashFactory,
+      // Fields and answers under the mouse: a light touch of the theme's own
+      // color, instead of the grey that Flutter puts over them (V3.2).
+      hoverColor: primary.fade(dark ? 0.14 : 0.04),
     );
     final textTheme = base.textTheme.apply(bodyColor: text, displayColor: text);
 
@@ -677,7 +682,59 @@ class FtcLogo extends StatelessWidget {
   }
 }
 
-/// AppBar title: small rabbit + title text.
+/// The top bar of every page. It has the English layout in Hebrew too (V3.2);
+/// the page under it, and tabs in [bottom], go in the direction of the language.
+class TopBar extends StatelessWidget implements PreferredSizeWidget {
+  final Widget? leading;
+  final double? leadingWidth;
+  final bool automaticallyImplyLeading;
+  final Widget? title;
+  final double? titleSpacing;
+  final List<Widget>? actions;
+  final PreferredSizeWidget? bottom;
+  final double? toolbarHeight;
+
+  const TopBar({
+    super.key,
+    this.leading,
+    this.leadingWidth,
+    this.automaticallyImplyLeading = true,
+    this.title,
+    this.titleSpacing,
+    this.actions,
+    this.bottom,
+    this.toolbarHeight,
+  });
+
+  @override
+  Size get preferredSize => Size.fromHeight(
+      (toolbarHeight ?? kToolbarHeight) + (bottom?.preferredSize.height ?? 0));
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: AppBar(
+          leading: leading,
+          leadingWidth: leadingWidth,
+          automaticallyImplyLeading: automaticallyImplyLeading,
+          title: title,
+          titleSpacing: titleSpacing,
+          actions: actions,
+          toolbarHeight: toolbarHeight,
+          bottom: bottom == null
+              ? null
+              : PreferredSize(
+                  preferredSize: bottom!.preferredSize,
+                  child: Directionality(
+                    textDirection: Directionality.of(context),
+                    child: bottom!,
+                  ),
+                ),
+        ),
+      );
+}
+
+/// Title of a [TopBar]: small rabbit + title text.
 class ElysiumAppBarTitle extends StatelessWidget {
   final String title;
   const ElysiumAppBarTitle(this.title, {super.key});

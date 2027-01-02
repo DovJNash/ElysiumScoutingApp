@@ -29,7 +29,7 @@ abstract class SavedPicture {
   /// No side is longer than this, in pixels: phones cannot open more.
   static const maxSide = 4096;
 
-  /// People go on in another picture when one would be higher than this.
+  /// The breaks go on in another picture when one would be higher than this.
   static const maxHeight = 3200.0;
 
   static TextStyle style({
@@ -61,20 +61,23 @@ abstract class SavedPicture {
       )..layout(minWidth: room, maxWidth: room);
 
   /// Where something [w] wide goes when it starts at [start], from the right
-  /// in Hebrew.
-  double left(double start, double w) => rtl ? width - start - w : start;
+  /// in Hebrew. [page] is how wide the picture is.
+  double left(double start, double w, [double page = width]) =>
+      rtl ? page - start - w : start;
 
   Future<List<Uint8List>> draw();
 
   /// The title and the line under it; returns where the rest begins.
-  double heading(Canvas canvas, String title, int page, int pages) {
+  double heading(Canvas canvas, String title, int page, int pages,
+      [double wide = width]) {
+    final room = wide - edge * 2;
     final big =
-        text(title, style(size: 46, weight: FontWeight.w600), inner, lines: 2)
+        text(title, style(size: 46, weight: FontWeight.w600), room, lines: 2)
           ..paint(canvas, const Offset(edge, edge));
     final small = text(
       pages == 1 ? subtitle : '$subtitle · \u2066$page/$pages\u2069',
       style(size: 28, color: Elysium.muted),
-      inner,
+      room,
       lines: 2,
     )..paint(canvas, Offset(edge, edge + big.height + 6));
     final y = edge + big.height + 6 + small.height + 22;
@@ -83,15 +86,16 @@ abstract class SavedPicture {
     return y;
   }
 
-  /// [paint] draws on an endless page and returns where it ended.
-  static Future<Uint8List> page(double Function(Canvas canvas) paint) async {
+  /// [paint] draws on an endless page, [wide] wide, and returns where it ended.
+  static Future<Uint8List> page(double Function(Canvas canvas) paint,
+      [double wide = width]) async {
     final recorder = ui.PictureRecorder();
     final height = paint(Canvas(recorder));
     final content = recorder.endRecording();
 
     // A bit more than the width of a phone, so it is also sharp when zoomed.
-    final scale = math.min(1.2, maxSide / height);
-    final w = (width * scale).round();
+    final scale = math.min(1.2, maxSide / math.max(height, wide));
+    final w = math.min(maxSide, (wide * scale).round());
     final h = math.min(maxSide, (height * scale).ceil());
     final whole = ui.PictureRecorder();
     Canvas(whole)
@@ -117,30 +121,24 @@ abstract class SavedPicture {
 
 /// A robot in the [PeopleGridPicture].
 class GridRobot {
-  /// 0: Super Scouting without a set robot.
+  /// 0: Super Scouting without a set robot. Only [name] is written then.
   final int team;
   final String name;
 
   /// Its alliance (null: it does not play in this match).
   final bool? red;
-  final bool isSuper;
-  const GridRobot({
-    required this.team,
-    this.name = '',
-    this.red,
-    this.isSuper = false,
-  });
+  const GridRobot({required this.team, this.name = '', this.red});
 }
 
 /// The matches of one picture.
 class GridPart {
   final String title;
 
-  /// Over the names, for example "Qualification".
+  /// Over the matches, for example "Qualification".
   final String corner;
   final List<({String number, String time})> matches;
 
-  /// For every person what they do in each match (empty: a break).
+  /// For every match what each person does in it (empty: a break).
   final List<List<List<GridRobot>>> cells;
 
   /// The robots of each match that nobody scouts.
@@ -154,14 +152,11 @@ class GridPart {
   });
 }
 
-/// Who scouts which robot: a row for every person, a column for every match.
-/// Normal scouting is light, Super Scouting is dark and says so.
+/// Who scouts which robot (V3.2): a row for every match, a column for every
+/// scout. Many scouts make the picture wider, for a phone on its side.
 class PeopleGridPicture extends SavedPicture {
   final List<String> people;
   final List<GridPart> parts;
-  final String normalLabel;
-  final String superLabel;
-  final String superMark;
   final String nobodyLabel;
 
   const PeopleGridPicture({
@@ -170,24 +165,23 @@ class PeopleGridPicture extends SavedPicture {
     required super.rtl,
     required this.people,
     required this.parts,
-    required this.normalLabel,
-    required this.superLabel,
-    required this.superMark,
     required this.nobodyLabel,
   });
 
-  static const _names = 176.0;
+  static const _matches = 176.0;
+
+  /// A column is at least this wide, for a name and the name of a robot.
+  static const _narrow = 130.0;
   static const _pad = 9.0;
-  static const _white = Color(0xFFFFFFFF);
   static const _red = Color(0xFFD32F2F);
   static const _blue = Color(0xFF1E5BD8);
   static const _lightRed = Color(0xFFFBE3E3);
   static const _lightBlue = Color(0xFFE0E9FA);
 
   static Color _fill(GridRobot robot) => switch (robot.red) {
-        true => robot.isSuper ? _red : _lightRed,
-        false => robot.isSuper ? _blue : _lightBlue,
-        null => robot.isSuper ? Elysium.muted : const Color(0xFFECEEF1),
+        true => _lightRed,
+        false => _lightBlue,
+        null => const Color(0xFFECEEF1),
       };
 
   /// A bit smaller when a word would be cut in the middle.
@@ -204,33 +198,29 @@ class PeopleGridPicture extends SavedPicture {
     return widest < room ? size : math.max(18, size * (room - 1) / widest);
   }
 
+  /// The number and the name of a robot. [plain]: only the number, in the
+  /// color of its alliance.
   List<TextPainter> _robot(GridRobot robot, double room, {bool plain = false}) {
-    final color = plain
-        ? (robot.red == true ? _red : _blue)
-        : robot.isSuper
-            ? _white
-            : Elysium.text;
-    final nameStyle = SavedPicture.style(
-      size: _fit(robot.name, 27, room),
-      color: plain ? Elysium.muted : color,
-    );
+    final nameStyle = SavedPicture.style(size: _fit(robot.name, 27, room));
     TextPainter centered(String value, TextStyle style, int lines) =>
         text(value, style, room, lines: lines, align: TextAlign.center);
     return [
       if (robot.team > 0)
         centered(
           '\u2066${robot.team}\u2069',
-          SavedPicture.style(size: 32, weight: FontWeight.w600, color: color),
+          SavedPicture.style(
+            size: 32,
+            weight: FontWeight.w600,
+            color: !plain
+                ? Elysium.text
+                : robot.red == true
+                    ? _red
+                    : _blue,
+          ),
           1,
         ),
-      if (robot.name.isNotEmpty)
+      if (robot.name.isNotEmpty && !plain)
         centered(_short(robot.name, nameStyle, room), nameStyle, 2),
-      if (robot.isSuper)
-        centered(
-          superMark,
-          SavedPicture.style(size: 27, weight: FontWeight.w600, color: color),
-          1,
-        ),
     ];
   }
 
@@ -261,168 +251,182 @@ class PeopleGridPicture extends SavedPicture {
   static double _tall(List<TextPainter> texts) =>
       texts.fold(0.0, (sum, t) => sum + t.height);
 
-  /// The people of each picture of a part, as from and to. Several pictures
-  /// get about the same height.
-  static List<(int, int)> _split(List<double> heights, double room) {
-    final once = _cut(heights, room);
+  /// The people of each picture, as from and to. Several pictures get about
+  /// the same size.
+  static List<(int, int)> _split(List<double> sizes, double room) {
+    final once = _cut(sizes, room);
     if (once.length == 1) return once;
-    final all = heights.fold(0.0, (a, b) => a + b);
+    final all = sizes.fold(0.0, (a, b) => a + b);
     final even = _cut(
-      heights,
-      math.min(room, all / once.length + heights.reduce(math.max) / 2),
+      sizes,
+      math.min(room, all / once.length + sizes.reduce(math.max) / 2),
     );
     return even.length == once.length ? even : once;
   }
 
-  static List<(int, int)> _cut(List<double> heights, double room) {
+  static List<(int, int)> _cut(List<double> sizes, double room) {
     final parts = <(int, int)>[];
     var from = 0;
     var used = 0.0;
-    for (final (i, height) in heights.indexed) {
-      if (i > from && used + height > room) {
+    for (final (i, size) in sizes.indexed) {
+      if (i > from && used + size > room) {
         parts.add((from, i));
         from = i;
         used = 0;
       }
-      used += height;
+      used += size;
     }
-    return parts..add((from, heights.length));
+    return parts..add((from, sizes.length));
   }
+
+  /// The scouts, and at the end the robots that nobody scouts.
+  int _columns(GridPart part) =>
+      people.length + (part.nobody.any((robots) => robots.isNotEmpty) ? 1 : 0);
 
   @override
   Future<List<Uint8List>> draw() async {
-    // First how high everything is, to know how many pictures there are.
-    final pages = <({GridPart part, List<double> heights, int from, int to})>[];
-    for (final part in parts) {
-      final heights = [
-        for (var i = 0; i < people.length; i++) _heightOf(part, i),
-      ];
-      final split = _split(heights, SavedPicture.maxHeight - 700);
-      for (final (from, to) in split) {
-        pages.add((part: part, heights: heights, from: from, to: to));
-      }
-    }
+    // First how many pictures there are.
+    const room = SavedPicture.maxSide - SavedPicture.edge * 2 - _matches;
+    final pages = [
+      for (final part in parts)
+        for (final (from, to)
+            in _split(List.filled(_columns(part), _narrow), room))
+          (part: part, from: from, to: to),
+    ];
     return [
       for (final (i, page) in pages.indexed)
-        await SavedPicture.page(
-          (canvas) => _paint(
-            canvas,
-            page.part,
-            page.heights,
-            page.from,
-            page.to,
-            page: i + 1,
-            pages: pages.length,
-          ),
-        ),
+        await _draw(page.part, page.from, page.to, i + 1, pages.length),
     ];
   }
 
-  double _column(GridPart part) =>
-      (SavedPicture.inner - _names) / part.matches.length;
-
-  TextPainter _name(String name) => text(
-        '\u2068$name\u2069',
-        SavedPicture.style(size: _fit(name, 30, _names - 14)),
-        _names - 14,
-        lines: 2,
-      );
-
-  double _heightOf(GridPart part, int person) {
-    final room = _column(part) - _pad;
-    final name = _name(people[person]);
-    var height = math.max(64.0, name.height + _pad * 2);
-    name.dispose();
-    for (final cell in part.cells[person]) {
-      var all = 0.0;
-      for (final robot in cell) {
-        final texts = _robot(robot, room);
-        all += _tall(texts) + _pad * 2;
-        for (final t in texts) {
-          t.dispose();
-        }
-      }
-      height = math.max(height, all);
-    }
-    return height;
+  Future<Uint8List> _draw(
+      GridPart part, int from, int to, int page, int pages) {
+    final wide = math.max(
+      SavedPicture.width,
+      SavedPicture.edge * 2 + _matches + _narrow * (to - from),
+    );
+    return SavedPicture.page(
+      (canvas) => _paint(canvas, part, from, to, page, pages, wide),
+      wide,
+    );
   }
 
-  double _paint(
-    Canvas canvas,
-    GridPart part,
-    List<double> heights,
-    int from,
-    int to, {
-    required int page,
-    required int pages,
-  }) {
-    var y = heading(canvas, part.title, page, pages);
-    y = _legend(canvas, y);
-    final column = _column(part);
+  /// The robots in a column of a match, each with its texts.
+  List<(GridRobot, List<TextPainter>)> _cell(
+      GridPart part, int match, int column, double room) {
+    final nobody = column == people.length;
+    return [
+      for (final robot
+          in nobody ? part.nobody[match] : part.cells[match][column])
+        (robot, _robot(robot, room, plain: nobody)),
+    ];
+  }
+
+  double _paint(Canvas canvas, GridPart part, int from, int to, int page,
+      int pages, double wide) {
+    var y = heading(canvas, part.title, page, pages, wide);
+    final column =
+        (wide - SavedPicture.edge * 2 - _matches) / math.max(1, to - from);
     final room = column - _pad;
-    double columnStart(int i) => SavedPicture.edge + _names + column * i;
+    double columnStart(int i) =>
+        SavedPicture.edge + _matches + column * (i - from);
 
     void put(TextPainter t, double start, double y) {
       t
-        ..paint(canvas, Offset(left(start, t.width), y))
+        ..paint(canvas, Offset(left(start, t.width, wide), y))
         ..dispose();
     }
 
-    void across([double thick = 1.5]) => canvas.drawLine(
+    void across() => canvas.drawLine(
           Offset(SavedPicture.edge, y),
-          Offset(SavedPicture.width - SavedPicture.edge, y),
-          SavedPicture.line(thick),
+          Offset(wide - SavedPicture.edge, y),
+          SavedPicture.line(),
         );
 
     final top = y;
     across();
-    // The matches.
-    put(
-      text(part.corner, SavedPicture.style(size: 28, color: Elysium.muted),
-          _names - 14),
-      SavedPicture.edge,
-      y + 26,
+    // The scouts.
+    final names = [
+      for (var i = from; i < to; i++)
+        if (i < people.length)
+          text(
+            '\u2068${people[i]}\u2069',
+            SavedPicture.style(
+                size: _fit(people[i], 28, room), weight: FontWeight.w600),
+            room,
+            lines: 2,
+            align: TextAlign.center,
+          )
+        else
+          text(
+            nobodyLabel,
+            SavedPicture.style(
+                size: _fit(nobodyLabel, 28, room), color: Elysium.muted),
+            room,
+            lines: 2,
+            align: TextAlign.center,
+          ),
+    ];
+    final corner = text(
+      part.corner,
+      SavedPicture.style(
+          size: _fit(part.corner, 28, _matches - 14), color: Elysium.muted),
+      _matches - 14,
     );
-    for (final (i, match) in part.matches.indexed) {
-      put(
-        text('\u2066${match.number}\u2069',
-            SavedPicture.style(size: 34, weight: FontWeight.w600), column,
-            align: TextAlign.center),
-        columnStart(i),
-        y + (match.time.isEmpty ? 24 : 6),
-      );
-      if (match.time.isEmpty) continue;
-      put(
-        text('\u2066${match.time}\u2069',
-            SavedPicture.style(size: 27, color: Elysium.muted), column,
-            align: TextAlign.center),
-        columnStart(i),
-        y + 47,
-      );
+    final head =
+        names.fold(corner.height, (h, t) => math.max(h, t.height)) + _pad * 2;
+    put(corner, SavedPicture.edge, y + (head - corner.height) / 2);
+    for (final (i, name) in names.indexed) {
+      put(name, columnStart(from + i) + _pad / 2, y + (head - name.height) / 2);
     }
-    y += 88;
+    y += head;
     across();
 
-    // The people.
-    for (var person = from; person < to; person++) {
-      final height = heights[person];
-      final name = _name(people[person]);
-      put(name, SavedPicture.edge, y + (height - name.height) / 2);
-      for (final (i, cell) in part.cells[person].indexed) {
+    // The matches.
+    for (final (row, match) in part.matches.indexed) {
+      final cells = [
+        for (var i = from; i < to; i++) _cell(part, row, i, room),
+      ];
+      var height = 88.0;
+      for (final cell in cells) {
+        height = math.max(
+          height,
+          cell.fold(0.0, (sum, robot) => sum + _tall(robot.$2) + _pad * 2),
+        );
+      }
+      final number = text(
+        '\u2066${match.number}\u2069',
+        SavedPicture.style(size: 34, weight: FontWeight.w600),
+        _matches - 14,
+      );
+      final time = match.time.isEmpty
+          ? null
+          : text(
+              '\u2066${match.time}\u2069',
+              SavedPicture.style(size: 27, color: Elysium.muted),
+              _matches - 14,
+            );
+      final middle = y + (height - number.height - (time?.height ?? 0)) / 2;
+      if (time != null) put(time, SavedPicture.edge, middle + number.height);
+      put(number, SavedPicture.edge, middle);
+
+      for (final (i, cell) in cells.indexed) {
+        final start = columnStart(from + i);
         var cellY = y;
-        for (final (n, robot) in cell.indexed) {
-          final texts = _robot(robot, room);
+        for (final (n, (robot, texts)) in cell.indexed) {
           final tall = n == cell.length - 1
               ? y + height - cellY
               : _tall(texts) + _pad * 2;
-          canvas.drawRect(
-            Rect.fromLTWH(left(columnStart(i), column), cellY, column, tall),
-            Paint()..color = _fill(robot),
-          );
+          if (from + i < people.length) {
+            canvas.drawRect(
+              Rect.fromLTWH(left(start, column, wide), cellY, column, tall),
+              Paint()..color = _fill(robot),
+            );
+          }
           var textY = cellY + (tall - _tall(texts)) / 2;
           for (final t in texts) {
             final h = t.height;
-            put(t, columnStart(i) + _pad / 2, textY);
+            put(t, start + _pad / 2, textY);
             textY += h;
           }
           cellY += tall;
@@ -432,69 +436,11 @@ class PeopleGridPicture extends SavedPicture {
       across();
     }
 
-    // The robots that nobody scouts.
-    if (to == people.length && part.nobody.any((robots) => robots.isNotEmpty)) {
-      canvas.drawLine(
-        Offset(SavedPicture.edge, y),
-        Offset(SavedPicture.width - SavedPicture.edge, y),
-        Paint()
-          ..color = Elysium.text
-          ..strokeWidth = 3,
-      );
-      put(
-        text(nobodyLabel, SavedPicture.style(size: 28, weight: FontWeight.w600),
-            _names - 14),
-        SavedPicture.edge,
-        y + 14,
-      );
-      var bottom = y + 90;
-      for (final (i, robots) in part.nobody.indexed) {
-        var textY = y + 12;
-        for (final robot in robots) {
-          for (final t in _robot(robot, room, plain: true)) {
-            final h = t.height;
-            put(t, columnStart(i) + _pad / 2, textY);
-            textY += h;
-          }
-          textY += 12;
-        }
-        bottom = math.max(bottom, textY);
-      }
-      y = bottom;
-      across();
-    }
-
-    for (var i = 0; i < part.matches.length; i++) {
-      final x = left(columnStart(i), 0);
+    for (var i = from; i < to; i++) {
+      final x = left(columnStart(i), 0, wide);
       canvas.drawLine(Offset(x, top), Offset(x, y), SavedPicture.line());
     }
     return y + SavedPicture.edge;
-  }
-
-  /// Light: normal scouting. Dark: Super Scouting.
-  double _legend(Canvas canvas, double y) {
-    var start = SavedPicture.edge;
-    for (final (label, red, blue) in [
-      (normalLabel, _lightRed, _lightBlue),
-      (superLabel, _red, _blue),
-    ]) {
-      for (final color in [red, blue]) {
-        canvas.drawRect(
-          Rect.fromLTWH(left(start, 30), y + 3, 30, 30),
-          Paint()..color = color,
-        );
-        start += 30;
-      }
-      start += 12;
-      final t = TextPainter(
-        text: TextSpan(text: label, style: SavedPicture.style(size: 28)),
-        textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-      )..layout();
-      t.paint(canvas, Offset(left(start, t.width), y));
-      start += t.width + 40;
-      t.dispose();
-    }
-    return y + 54;
   }
 }
 

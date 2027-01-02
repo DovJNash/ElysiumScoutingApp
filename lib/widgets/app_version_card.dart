@@ -46,7 +46,7 @@ class _AppVersionCardState extends State<AppVersionCard> {
         final latest = u.latest?.version ?? '';
         final (IconData icon, Color color, String status) = switch (u.state) {
           UpdateState.upToDate => (
-              Icons.check_circle_rounded,
+              Icons.check_rounded,
               Elysium.success,
               t('Up to date'),
             ),

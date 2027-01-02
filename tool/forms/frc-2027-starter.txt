@@ -1,0 +1,105 @@
+# The FRC forms of 2027, before the game is known: only what every game has.
+# When the game is out: write its name, the seconds and its own questions, then
+# check the list (see "A new season" in UPDATING.md).
+#
+#   key | kind | English | Hebrew | words
+#
+# Kinds:  counter, yesNo, rating, choice, multi, field, robot, number, text
+# "data" also puts a question in Compare, where a higher number is better: not for fouls.
+# Words:  data (on the Data page)      points=3   auto=4 (points in Autonomous)
+#         split (Autonomous and Teleop apart)      steps=1,5   lines=3
+#         period=auto   optional   about=scoring   when=key:Yes   when=key!No
+# Under a question:  - an answer, hint:, zero: (below 1), rate: (a share)
+# "=" in place of the Hebrew: the same word. Game words stay English in Hebrew.
+# A key never changes, and is never used for another question.
+#
+# Examples for the questions of the game:
+#   shot   | counter | Pieces shot   | חלקים שנורו  | split steps=1,5 data
+#   scored | counter | Pieces scored | חלקים שנכנסו | split steps=1,5 points=1 auto=2 data about=scoring
+#     rate: Accuracy | דיוק | of=shot
+#   climb  | choice  | Endgame climb | Climb ב-Endgame | data about=climb
+#     - Did not climb | לא עשה Climb | none
+#     - L1 | = | points=10
+
+season: 2027
+game: BIOCORE
+timing: auto 20, pause 3, teleop 140, endgame 30
+
+== match
+
+-- before
+startSide | choice | Starting position | עמדת התחלה
+  - Left | שמאל
+  - Middle | אמצע
+  - Right | ימין
+
+-- during
+autoMoved | yesNo | Moved in Autonomous | זז ב-Autonomous | period=auto data
+
+-- after
+defense | rating | Defense it played | ההגנה שהרובוט שיחק | data about=defense
+  - No observable scoring delay; opponents continue their route without adjustment. | אין עיכוב ניקוד נצפה; היריבים ממשיכים במסלול ללא שינוי.
+  - Brief disruption under 10 seconds; an opponent adjusts once but quickly recovers. | הפרעה קצרה של פחות מ-10 שניות; יריב משנה מסלול פעם אחת ומתאושש במהירות.
+  - Moderate disruption for 10–19 seconds; at least one opponent cycle is slowed. | הפרעה בינונית של 10–19 שניות; לפחות סייקל אחד של היריב מואט.
+  - Strong disruption for 20–29 seconds; repeated blocking or redirection is visible. | הפרעה משמעותית של 20–29 שניות; נראים חסימה או שינוי מסלול חוזרים.
+  - Sustained disruption for 30 seconds or more; opposing scoring is repeatedly delayed. | הפרעה מתמשכת של 30 שניות ומעלה; ניקוד היריב מתעכב שוב ושוב.
+  zero: Did not play defense | לא שיחק הגנה
+handling | rating | Handling defense | התמודדות עם הגנה | data about=handling
+  - Cannot complete a scoring route while defended; repeatedly stopped or displaced. | אינו משלים מסלול ניקוד תחת הגנה; נעצר או נדחק שוב ושוב.
+  - Completes fewer than one in four routes under defense; frequent resets are needed. | משלים פחות ממסלול אחד מכל ארבעה תחת הגנה; נדרשים איפוסים רבים.
+  - Completes about half of routes under defense; often finds a workable alternate lane. | משלים כמחצית מהמסלולים תחת הגנה; מוצא לעיתים קרובות נתיב חלופי.
+  - Completes at least three in four routes under defense; rarely loses possession. | משלים לפחות שלושה מכל ארבעה מסלולים תחת הגנה; כמעט לא מאבד החזקה.
+  - Maintains normal scoring through defense; adapts routes with no meaningful delay. | שומר על ניקוד רגיל מול הגנה; מתאים מסלולים ללא עיכוב משמעותי.
+  zero: Nobody defended against it | לא שיחקו נגדו הגנה
+driver | rating | Driving | נהיגה | data about=driving
+  - Poor: hard to control, often stuck, hits robots and field elements. | חלש: קשה לשליטה, נתקע הרבה, נתקל ברובוטים ובאלמנטים במגרש.
+  - Below average: slow and hesitant, many wasted movements. | מתחת לממוצע: איטי ומהסס, הרבה תנועות מיותרות.
+  - Average: gets the job done, some hesitation and missed lines. | ממוצע: עושה את העבודה, עם קצת היסוס ומסלולים לא מדויקים.
+  - Good: smooth and confident, quick lines, avoids traffic and defense. | טוב: חלק ובטוח, מסלולים מהירים, מתחמק מעומס ומהגנה.
+  - Excellent: precise and fast under pressure, always in the right place. | מצוין: מדויק ומהיר גם תחת לחץ, תמיד במקום הנכון.
+notes | text | Notes | הערות | lines=3 optional about=notes
+  hint: Anything the numbers do not show... | מה שלא רואים במספרים...
+
+== super
+
+defensiveRole | yesNo | Does the robot switch to a defensive role? | הרובוט עובר להגנה? | optional
+defensiveNote | text | How does it play defense? | איך הוא משחק הגנה? | lines=2 when=defensiveRole:Yes optional
+  hint: In a sentence or two: when it switches and how effective it is... | במשפט או שניים: מתי הוא עובר ומה היעילות שלו...
+facesDefense | yesNo | Does the robot face defense? | האם הרובוט מתמודד עם הגנה? | optional
+facesDefenseNote | text | How does it deal with defense? | איך הוא מתמודד עם הגנה? | lines=2 when=facesDefense:Yes optional
+  hint: In a sentence or two: does it get stuck, escape, adapt... | במשפט או שניים: האם הוא נתקע, מתחמק, מסתגל...
+driving | rating | How is the robot driving? | איך הנהיגה של הרובוט? | optional
+  - Struggles to drive: slow, loses control or collides often. | מתקשה לנהוג: איטי, מאבד שליטה או מתנגש הרבה.
+  - Shaky: gets where it needs to but wastes time and makes mistakes. | לא יציב: מגיע לאן שצריך אבל מבזבז זמן ועושה טעויות.
+  - Solid: drives its routes without major mistakes. | יציב: נוהג במסלולים בלי טעויות גדולות.
+  - Good: smooth, quick and avoids contact well. | טוב: חלק, מהיר ונמנע ממגע היטב.
+  - Excellent: precise, fast and confident even under pressure. | מצוין: מדויק, מהיר ובטוח גם תחת לחץ.
+drivingNotes | text | Driving notes | הערות על נהיגה | lines=2 optional
+  hint: Anything else about the driving, in your own words... | עוד משהו על הנהיגה, במילים שלך...
+broke | yesNo | Did the robot break? | האם הרובוט נשבר/התקלקל? | optional
+brokeNote | text | What broke? | מה התקלקל? | lines=2 when=broke:Yes optional
+  hint: In a sentence: what failed and when... | במשפט: מה נכשל ומתי...
+fouls | choice | Did the robot commit any fouls? | האם הרובוט עשה פנלטיז? | optional
+  - Yes | כן
+  - No | לא
+  - Unsure | לא בטוח
+foulsNote | text | Describe the fouls | תיאור פנלטיז | lines=2 when=fouls:Yes optional
+  hint: In a sentence: what happened and when... | במשפט: מה קרה ומתי...
+generalNotes | text | General notes | הערות כלליות | lines=4 optional
+  hint: Anything else about the robot or the match: strategy, strengths, weaknesses... | כל דבר נוסף על הרובוט או המשחק: אסטרטגיה, חוזקות, חולשות...
+conclusions | text | Conclusions | מסקנות | lines=4 optional
+  hint: What do you conclude about this robot? For example: a good partner for..., watch out for... | מה המסקנות לגבי הרובוט הזה? למשל: שותף טוב ל..., כדאי להיזהר מ...
+
+== pit
+
+driveType | choice | Drive type | סוג הנעה | optional
+  - Tank | טנק
+  - Swerve | סוורב
+swerveType | text | Which swerve type? | איזה סוג סוורב? | when=driveType:Swerve optional
+  hint: Module or brand, for example MK4i, MAXSwerve... | מודול או יצרן, למשל MK4i, MAXSwerve...
+driveMotors | multi | Drive motors | מנועי הנעה | optional
+  - Kraken | קראקן
+  - NEO | =
+  - Falcon | פלקון
+autonomous | text | Autonomous type | סוג ה-Autonomous | lines=3 optional
+  hint: Describe the autonomous routines, paths and reliability... | תארו את המסלולים ב-Autonomous ואת האמינות שלהם...

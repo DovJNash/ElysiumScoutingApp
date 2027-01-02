@@ -446,7 +446,7 @@ class _PitScoutingFormState extends State<PitScoutingForm> {
         if (leave) navigator.pop();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: TopBar(
           title: Text(_editing ? 'Edit form' : 'Pit Scouting form'),
           actions: [
             if (widget.canEdit && !_editing)

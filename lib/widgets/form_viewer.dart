@@ -6,6 +6,7 @@ import '../models/scouting_entry.dart';
 import '../models/super_scouting_entry.dart';
 import '../models/user_model.dart';
 import '../screens/scouter_home_screen.dart';
+import '../services/analytics_service.dart';
 import '../services/auth_service.dart';
 import 'entry_detail_dialog.dart';
 import 'filled_form_page.dart';
@@ -16,18 +17,21 @@ import 'super_scouting_page.dart';
 /// as it was filled in, and can edit it; everyone else gets the list of
 /// answers. [canEdit]: false for a form of another team, which a Leader can
 /// only read. Forms of V2.3 open for everyone with the questions they were
-/// filled in with.
+/// filled in with. [numbers]: the team's numbers on the page it is opened from,
+/// for the averages beside the answers.
 Future<void> openSubmittedForm(
   BuildContext context, {
   ScoutingEntry? match,
   SuperScoutingEntry? superEntry,
   PitScoutingEntry? pit,
   bool canEdit = true,
+  TeamStandingSummary? numbers,
 }) {
   final leader = AuthService.instance.currentUser?.role == UserRole.leader;
   final edit = leader && canEdit;
   if (match != null && match.form.isNotEmpty) {
-    return FilledFormPage.openMatch(context, match, canEdit: edit);
+    return FilledFormPage.openMatch(context, match,
+        canEdit: edit, numbers: numbers);
   }
   if (superEntry != null && superEntry.form.isNotEmpty) {
     return FilledFormPage.openSuper(context, superEntry, canEdit: edit);

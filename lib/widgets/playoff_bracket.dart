@@ -3,7 +3,6 @@ import 'package:flutter/material.dart' as material show Text;
 
 import '../models/playoffs.dart';
 import '../services/auth_service.dart';
-import '../services/locale_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
 import 'alliance_text.dart';
@@ -29,7 +28,6 @@ class PlayoffBracket extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = playoffs.shape!;
-    final t = LocaleService.instance.text;
     final muted = Elysium.mutedOf(context);
     // The final: every match of it, one under the other.
     final finals =
@@ -46,7 +44,7 @@ class PlayoffBracket extends StatelessWidget {
           left: left,
           top: top,
           child: material.Text(
-            t(text),
+            text,
             style: TextStyle(color: muted, fontSize: 13),
           ),
         );
@@ -92,7 +90,7 @@ class PlayoffBracket extends StatelessWidget {
                   child: _MatchBox(
                     playoffs: playoffs,
                     slot: s,
-                    title: '${t('Match')} ${s.match}',
+                    title: 'Match ${s.match}',
                     match: playoffs.bracket[s.match]?.lastOrNull,
                   ),
                 ),
@@ -106,8 +104,8 @@ class PlayoffBracket extends StatelessWidget {
                     playoffs: playoffs,
                     slot: shape.last,
                     title: finals.length == 1
-                        ? t('Final')
-                        : '${t('Final')} ${i + 1}',
+                        ? 'Final'
+                        : 'Final ${i + 1}',
                     match: m,
                   ),
                 ),
@@ -168,7 +166,6 @@ class _MatchBox extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = Elysium.mutedOf(context);
     final dark = theme.brightness == Brightness.dark;
-    final t = LocaleService.instance.text;
     final red = match?.redScore, blue = match?.blueScore;
     final done = red != null && blue != null;
     final own = AuthService.instance.currentUser?.teamNumber ?? 0;
@@ -186,9 +183,9 @@ class _MatchBox extends StatelessWidget {
       final teams = played.isNotEmpty ? played : alliance?.teams ?? const [];
       final known = teams.isNotEmpty;
       final waiting = switch (from.$1) {
-        BracketFrom.alliance => '${t('Alliance')} ${from.$2}',
-        BracketFrom.winner => '${t('Winner of match')} ${from.$2}',
-        BracketFrom.loser => '${t('Loser of match')} ${from.$2}',
+        BracketFrom.alliance => 'Alliance ${from.$2}',
+        BracketFrom.winner => 'Winner of match ${from.$2}',
+        BracketFrom.loser => 'Loser of match ${from.$2}',
       };
       final weight = won ? FontWeight.w700 : FontWeight.w500;
       return SizedBox(
@@ -232,9 +229,7 @@ class _MatchBox extends StatelessWidget {
                       )
                     : material.Text(
                         waiting,
-                        textDirection: LocaleService.instance.isHebrew
-                            ? TextDirection.rtl
-                            : TextDirection.ltr,
+                        textDirection: TextDirection.ltr,
                         style: TextStyle(color: muted, fontSize: 12.5),
                       ),
               ),

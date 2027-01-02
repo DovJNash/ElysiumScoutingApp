@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../services/auto_assign.dart';
 import '../models/team_model.dart';
 import '../services/match_assignment_service.dart';
+import '../services/network_service.dart';
 import '../services/schedule_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
@@ -29,7 +30,6 @@ class LeaderOperationsPage extends StatefulWidget {
 }
 
 class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
-  final _password = TextEditingController();
   final _strategyCode = TextEditingController();
   final _leaderCode = TextEditingController();
   final _scouterCode = TextEditingController();
@@ -51,7 +51,6 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
   String _kind = MatchAssignment.scouting;
   int _year = CurrentEvent.instance.year;
   bool _savingCodes = false;
-  bool _showPassword = false;
   bool _loadingMembers = true;
   bool _loadingEvents = false;
   bool _loadingMatches = false;
@@ -68,7 +67,6 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
   @override
   void dispose() {
     ScheduleService.instance.changed.removeListener(_loadMatches);
-    _password.dispose();
     _strategyCode.dispose();
     _leaderCode.dispose();
     _scouterCode.dispose();
@@ -309,12 +307,10 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
     });
     try {
       await MatchAssignmentService.instance.updateTeamCodes(
-        password: _password.text,
         strategyCode: _strategyCode.text,
         leaderCode: _leaderCode.text,
         scouterCode: _scouterCode.text,
       );
-      _password.clear();
       _strategyCode.clear();
       _leaderCode.clear();
       _scouterCode.clear();
@@ -324,11 +320,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
         );
       }
     } catch (error) {
-      if (mounted) {
-        setState(
-          () => _error = error.toString().replaceFirst('Exception: ', ''),
-        );
-      }
+      if (mounted) setState(() => _error = NetworkService.messageOf(error));
     } finally {
       if (mounted) setState(() => _savingCodes = false);
     }
@@ -342,7 +334,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
         length: 3,
         initialIndex: widget.initialTab,
         child: Scaffold(
-          appBar: AppBar(
+          appBar: TopBar(
             title: const Text('Leader tools'),
             actions: const [HomeButton()],
             bottom: TabBar(
@@ -392,26 +384,6 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
-              TextField(
-                controller: _password,
-                obscureText: !_showPassword,
-                decoration: InputDecoration(
-                  labelText: LocaleService.instance.text('Current password'),
-                  suffixIcon: IconButton(
-                    tooltip: LocaleService.instance.text(
-                      _showPassword ? 'Hide password' : 'Show password',
-                    ),
-                    onPressed: () =>
-                        setState(() => _showPassword = !_showPassword),
-                    icon: Icon(
-                      _showPassword
-                          ? Icons.visibility_off_rounded
-                          : Icons.visibility_rounded,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
               Text(
                 'Leave a code empty to keep it. Scouters can only sign up once the Scouter code is set.',
                 style: TextStyle(color: Elysium.mutedOf(context)),
@@ -504,55 +476,57 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
             },
           ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Text(_ftc ? 'Season' : 'Year'),
-            const SizedBox(width: 12),
-            DropdownButton<int>(
-              value: _year,
-              items: CompetitionRepository.seasons
-                  .map(
-                    (year) => DropdownMenuItem(
-                      value: year,
-                      // FTC seasons span two years: 2027 is "2026/27".
-                      child: Text(_ftc ? '${year - 1}/${year % 100}' : '$year'),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (year) {
-                if (year == null) return;
-                setState(() => _year = year);
-                _loadEvents();
-              },
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: DropdownButtonFormField<TbaEvent>(
-                initialValue: _event,
-                isExpanded: true,
-                decoration: InputDecoration(
-                    labelText: LocaleService.instance.text('Event')),
-                items: _events
+        if (CompetitionRepository.seasons.length > 1)
+          Row(
+            children: [
+              Text(_ftc ? 'Season' : 'Year'),
+              const SizedBox(width: 12),
+              DropdownButton<int>(
+                value: _year,
+                items: CompetitionRepository.seasons
                     .map(
-                      (event) => DropdownMenuItem(
-                        value: event,
-                        child: Text(
-                          event.label,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      (year) => DropdownMenuItem(
+                        value: year,
+                        // FTC seasons span two years: 2027 is "2026/27".
+                        child:
+                            Text(_ftc ? '${year - 1}/${year % 100}' : '$year'),
                       ),
                     )
                     .toList(),
-                onChanged: _loadingEvents
-                    ? null
-                    : (event) {
-                        setState(() => _event = event);
-                        _loadMatches();
-                      },
+                onChanged: (year) {
+                  if (year == null) return;
+                  setState(() => _year = year);
+                  _loadEvents();
+                },
               ),
-            ),
-          ],
-        ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButtonFormField<TbaEvent>(
+                  initialValue: _event,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                      labelText: LocaleService.instance.text('Event')),
+                  items: _events
+                      .map(
+                        (event) => DropdownMenuItem(
+                          value: event,
+                          child: Text(
+                            event.label,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: _loadingEvents
+                      ? null
+                      : (event) {
+                          setState(() => _event = event);
+                          _loadMatches();
+                        },
+                ),
+              ),
+            ],
+          ),
         if (_error != null) _errorMessage(),
         if (_loadingEvents || _loadingMatches)
           const LinearProgressIndicator()
@@ -600,7 +574,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
             ),
           const SizedBox(height: 6),
           Text(
-            'The number next to a robot: how many people, from all teams, already scout it in that match (match scouts + Super Scouts).',
+            'The number next to a robot: how many people already scout it in that match (match scouts + Super Scouts).',
             style: TextStyle(color: Elysium.mutedOf(context), fontSize: 13),
           ),
           const SizedBox(height: 10),
@@ -710,7 +684,7 @@ class _LeaderOperationsPageState extends State<LeaderOperationsPage> {
     );
   }
 
-  /// "1937 · 2+1": the robot and how many people (all teams) scout it in
+  /// "1937 · 2+1": the robot and how many people scout it in
   /// [match]: match scouts + Super Scouts.
   String _chipLabel(TbaMatch match, int team) {
     final key =

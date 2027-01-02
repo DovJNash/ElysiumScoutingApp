@@ -865,14 +865,14 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
   /// The steps of the form, one per game period, in the order they happen.
   List<String> get _stepTitles {
     if (!_legacyTeleop) {
-      return const ['Pre-match', 'Autonomous', 'Teleop', 'Endgame'];
+      return const ['Pre-match', 'AUTO', 'Teleop', 'Endgame'];
     }
     final order = ScoutingV4Data.phaseOrder(
       allianceWon: _auto.allianceWon ?? false,
     );
     return [
       'Pre-match',
-      'Autonomous',
+      'AUTO',
       'Transition',
       for (var n = 0; n < order.length; n++)
         '${LocaleService.instance.text('Phase')} ${n + 1}',
@@ -1020,14 +1020,14 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
     // Only the shift by shift layout of older forms depends on who won
     // Autonomous.
     if (_legacyTeleop && _step == 1 && _auto.allianceWon == null) {
-      _warn('Did the robot alliance win the autonomous period?');
+      _warn('Did the robot alliance win AUTO?');
       return;
     }
     if (_legacyTeleop && _step == _lastStep) {
       if (_auto.allianceWon == null) {
         // The clock can move past Autonomous before it was answered.
         setState(() => _step = 1);
-        _warn('Did the robot alliance win the autonomous period?');
+        _warn('Did the robot alliance win AUTO?');
         return;
       }
     }
@@ -1290,7 +1290,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           if (!didPop) _goBack();
         },
         child: Scaffold(
-          appBar: AppBar(
+          appBar: TopBar(
             title: Text(_editing ? 'Edit form' : 'Match form'),
             actions: [
               if (widget.canEdit && !_editing)
@@ -1322,7 +1322,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           if (!didPop) _goBack();
         },
         child: Scaffold(
-          appBar: AppBar(
+          appBar: TopBar(
             leading: CloseButton(onPressed: () => Navigator.of(context).pop()),
             title: const Text('Preview'),
           ),
@@ -1340,7 +1340,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         if (!didPop) _goBack();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: TopBar(
           leading: const HomeButton(),
           title: ElysiumAppBarTitle('Scouter • ${user.name}'),
           actions: [
@@ -1363,7 +1363,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => Scaffold(
-                    appBar: AppBar(
+                    appBar: TopBar(
                       title: const Text('Match Schedule'),
                       actions: const [HomeButton()],
                     ),
@@ -1556,23 +1556,24 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         Row(
           children: [
             const Expanded(child: SectionTitle('Select Competition')),
-            DropdownButton<int>(
-              value: _year,
-              items: CompetitionRepository.seasons
-                  .map(
-                    (year) =>
-                        DropdownMenuItem(value: year, child: Text('$year')),
-                  )
-                  .toList(),
-              onChanged: (year) {
-                if (year == null) return;
-                setState(() {
-                  _year = year;
-                  _competition = null;
-                });
-                _loadCompetitions();
-              },
-            ),
+            if (CompetitionRepository.seasons.length > 1)
+              DropdownButton<int>(
+                value: _year,
+                items: CompetitionRepository.seasons
+                    .map(
+                      (year) =>
+                          DropdownMenuItem(value: year, child: Text('$year')),
+                    )
+                    .toList(),
+                onChanged: (year) {
+                  if (year == null) return;
+                  setState(() {
+                    _year = year;
+                    _competition = null;
+                  });
+                  _loadCompetitions();
+                },
+              ),
           ],
         ),
         const SizedBox(height: 14),
@@ -1803,8 +1804,8 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
             children: [
               Text(
                 won
-                    ? 'Alliance won autonomous: the order is'
-                    : 'Alliance did not win autonomous: the order is',
+                    ? 'Alliance won AUTO: the order is'
+                    : 'Alliance did not win AUTO: the order is',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 4),
@@ -1971,7 +1972,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _yesNo(
-          'Did the robot move during the autonomous period?',
+          'Did the robot move during AUTO?',
           auto.moved,
           (value) => setState(() => auto.moved = value),
         ),
@@ -1996,7 +1997,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
           if (_shows('auto.collected')) _gap,
           if (_shows('auto.collected'))
             _yesNo(
-              'Did the robot collect balls during the autonomous period?',
+              'Did the robot collect balls during AUTO?',
               auto.collected,
               (value) => setState(() => auto.collected = value),
             ),
@@ -2032,7 +2033,7 @@ class _ScouterHomeScreenState extends State<ScouterHomeScreen>
         ],
         _gap,
         _yesNo(
-          'Did the robot alliance win the autonomous period?',
+          'Did the robot alliance win AUTO?',
           auto.allianceWon,
           (value) => setState(() => auto.allianceWon = value),
         ),

@@ -14,17 +14,39 @@ Built with Flutter and Supabase. The app is in English and Hebrew (right to left
 ## Who does what
 
 Every account belongs to a team. A team only sees its own forms (and its own
-assignments), apart from the all-teams data screens.
+assignments), apart from *Shared* in teams that take part in shared scouting.
 
 | Role | Can do |
 | --- | --- |
 | **Scouter** | Match scouting, the schedule, and their own forms |
 | **Strategy** | Everything a Scouter does, plus Super Scouting, pit scouting, the Data screen, the pick list and comparing teams |
-| **Leader** | Everything, plus assignments, the team's own questions in the forms, form review and editing, scout ratings and team settings |
+| **Leader** | Everything, plus assignments, the team's own questions in the forms, form review and editing, and team settings |
 
 Every account needs its team's code for that role (see
 [Team access codes](#team-access-codes)). A new account needs either a password or a
 Google account (V3; website and Android).
+
+## New in V3.2
+
+- The forms of a new game: write the questions in a list, load it in the form editor and publish
+  (see "A new season" in [UPDATING.md](UPDATING.md)).
+- A form that was sent always opens with the questions it was filled in with.
+- Everybody writes in English. Accounts with a Hebrew name are asked for an English one. Game words
+  (Fuel, Climb, Teleop, Playoffs) are English in the Hebrew app too.
+- Signing in looks the same for FRC and FTC, "Sign up with Google" comes first, and an admin can
+  create a Password Recovery Code for anybody.
+- The Scouting page starts with your next match, and counters start at 0.
+- Submitted forms: choose several scouts and teams at once.
+- Assignments open on "By team member". The saved picture has the matches down and the scouts across,
+  for Match or for Super Scouting, in Hebrew or English.
+- Data: graphs, a Super Scouting summary of every team, and averages next to the numbers.
+- Pick list: a new list is empty, and a tap adds a team.
+- Compare: you choose what counts and in which order, and the app shows 1st, 2nd and 3rd.
+- Shared scouting is only for teams that want it, in a section of its own. The rest of the app uses
+  only the own team's forms.
+- "Create competition" stands at the top of the list of events: a copy of a real event, or teams
+  you choose.
+- The season of 2025/26, match13 and the scout ratings are gone from the app.
 
 ## New in V3.1.4
 
@@ -101,7 +123,7 @@ and a tap on it changes the event.
 
 **Match scouting.** One form per robot per match. It has four
 steps, in FRC and in FTC (V3): Pre-match (did the robot come, and where it starts),
-Autonomous, Teleop and Endgame. A match clock shows the time of the period; the scout
+AUTO, Teleop and Endgame. A match clock shows the time of the period; the scout
 moves on with *Next*. "Didn't see" is an answer too, and it changes no average. An event
 that has not started yet cannot be scouted: use a practice competition for that.
 
@@ -114,8 +136,8 @@ driving, defense, fouls, general notes and conclusions.
 
 **Pit scouting.** Choose a team on the event's pit map (from Nexus) or from the list,
 then fill in its pit form. Teams already done are green on the map. The form takes a
-picture of the robot (V3), and the scouts of every team see it in their match and Super
-Scouting forms at that event: one picture per robot, the newest one.
+picture of the robot (V3), and the scouts see it in their match and Super Scouting forms
+at that event: one picture per robot, the newest one.
 
 **Pit alerts.** When a scout sends a robot to Pit Scouting, every Strategy member and
 Leader of the team gets an alert with the robot's pit circled on the map. The first one
@@ -138,20 +160,28 @@ with breaks in between. *Event > Assignments* shows everyone in the team who sco
 which robot in each match, or each person's shifts and breaks. *Save as image* makes a
 picture of the shifts or of the breaks, to send to the team (V3).
 
-**Shared network (V2.2.1).** Teams scout an event together:
-- *All teams' data:* a team gets every team's match forms at an event after its own
-  scouts send 4 match forms there. Names are never shared, only the team number.
+**Shared scouting (V3.2: only for teams that want it).** A window asks a Leader whose team did
+not choose yet: Yes or No, for the whole team.
+- *Yes:* the team gets a section of its own, *Shared*, left of Strategy, with the numbers from the
+  match forms of all the teams that share. It opens after the own scouts sent 4 match forms at
+  the event. Names are never shared, only the team number. *What is shared* explains it, and a
+  Leader can stop there.
+- *No:* the app shows nothing about sharing. The server gives nothing of the team to other teams,
+  and nothing of theirs to it, also the pictures of robots. An admin can turn it on again for the
+  team in the Admin tools, which list the teams that said No.
+- Everything outside *Shared* (Data, pick list, Compare, assignments) is only from the own team.
+- A team that did not answer yet stays as it was before V3.2.
+
+**Teams and forms.**
 - *Core form:* every team gets the questions an admin publishes, and a Leader can only
-  leave out the ones marked for it, so the shared numbers have no holes. The questions
-  a Leader adds, and their answers, stay with the team (V3).
+  leave out the ones marked for it. The questions a Leader adds, and their answers, stay
+  with the team (V3).
 - *New teams:* a team that is not set up asks to be added from the sign-up screen,
   with its own codes; an admin approves it in Admin tools.
 - *Admins* (table `app_admins`, added in the database) approve teams.
-- *What is shared* (Data > All teams) explains all of this. V3 has no shared plan
-  anymore; its database functions stay for older versions of the app.
 
 **Event (V2.2.5, before: Schedule).** Everything official about the event, for FRC and
-FTC: the matches (with live queue times from Nexus and match13 predictions), the teams,
+FTC: the matches (with live queue times from Nexus), the teams,
 the rankings with a choice of sorting, the playoff alliances and bracket, and the
 assignments. A team opens its page: rank, place in the alliance (captain, choice 1,
 choice 2), matches and, for Leaders and Strategy, every form sent about it. The bracket
@@ -165,18 +195,20 @@ red on one side and blue on the other (`lib/widgets/match_list.dart`).
 
 **Strategy (V3).** For Strategy members and Leaders. The pick list also works
 without internet, and is sent when there is a connection.
-- *Pick list:* the teams we want in our alliance, best first. It starts in the order of
-  our data; then the team drags it into order together, and all of them see the changes.
-  A team can have notes and "do not pick". During alliance selection a tap takes a team
-  off the list, and *Undo* brings it back.
-- *Compare:* up to 4 teams side by side, with the best number of each row in bold.
+- *Pick list:* the teams we want in our alliance, best first (V3.2). A new list is empty. A tap on a
+  team below adds it to our order, which the team then drags into place together, and all of them
+  see the changes. A team can have notes and "do not pick". During alliance selection a tap takes a
+  team off the list, and *Undo* brings it back.
+- *Compare:* teams side by side (V3.2). Everybody chooses what counts, and drags it by importance;
+  the app then shows who is 1st, 2nd and 3rd, with a score from 0 to 100.
 
-**Practice competitions (V3).** A Leader picks a real event (*Select event*) and gets a
-copy of it, with its teams and its schedule. The practice forms are kept under the copy,
+**Practice competitions (V3).** *Create competition* stands at the top of the list of events, for
+Leaders in FRC. A Leader picks a real event (*Select event*) and gets a copy of it, with its teams
+and its schedule, or chooses the teams (V3.2). The practice forms are kept under the copy,
 so they never mix with the real event. If the event has no matches yet, the app draws
 them.
 
-**Data.** Per team: fuel scored in Autonomous and Teleop, fuel delivered, climb rate and
+**Data.** Per team: fuel scored in AUTO and Teleop, fuel delivered, climb rate and
 level, where the robot collects fuel, defense and driving. Teams are ranked by estimated
 points per match. When several scouts scouted the same robot in the same match, that
 match counts once, with the median of their answers; a team's numbers are the average
@@ -207,14 +239,14 @@ or FTC.
   one in Leader tools.
 - **Screens (V3):** the same as FRC's, in FTC's colors: Home, Scout, Data, Strategy and
   Event.
-- **The match form of BIOBUZZ (V3):** `assets/forms/ftc-2026-match-v2.json`
-  (forms sent before V3.1.1 use version 1, `ftc-2026-match.json`). The robot is a
+- **The match form of BIOBUZZ (V3):** `assets/forms/ftc-2026-match-v3.json`
+  (forms that were sent with an older version keep its file). The robot is a
   box that is dragged to where it starts: at a wall, on its own side of the field, not
   touching a Garden, a Flower or a parking area (`lib/models/robot_spot.dart`).
 - **Super Scouting and pit scouting:** the tabs are there and say "Coming soon", because
   their questions are not made yet. Super Scouting can already be assigned.
 - **Data:** only the forms of the own team; there is no all teams' data in FTC.
-- **Official numbers:** Event > Rankings also sorts by OPR (and its Autonomous and Teleop
+- **Official numbers:** Event > Rankings also sorts by OPR (and its AUTO and Teleop
   parts) and by the alliance's average score, from FTCScout. A team's page adds the
   robot's own leave and park averages.
 - **Logos (V2.2.4):** the logo a Leader uploaded, else the team's logo on FTCScout.
@@ -231,7 +263,7 @@ or FTC.
   `ftc_leader_*`, and the `ftc_match_assignments` table).
 - **Offline:** like FRC. Everything loaded is kept on the device, and
   `assets/offline/ftc_snapshot.json` has the Israeli teams, every Israeli FTC event
-  of both seasons (teams, matches, rankings) and the uploaded team logos, for a phone
+  of this season (teams, matches, rankings) and the uploaded team logos, for a phone
   that was never online. Build it again before a release: `python -I tool/ftc_offline_snapshot.py`.
 - **Team logos:** FTC has no team logos online, so a Leader uploads one (account
   menu > Team logo). Teams without one show their number.
@@ -255,7 +287,7 @@ FTC accounts are in their own tables (`ftc_users`, `ftc_sessions`, `ftc_team_cod
   - `ftcscout-proxy`: FTCScout (FTC teams, events, matches and rankings). No key.
   - `toa-proxy`: The Orange Alliance, used by V2.0-V2.1.1 only. Delete it once
     no one uses those versions.
-  - `match13-proxy`: match13 predictions and team ratings, with a shared cache.
+  - `match13-proxy`: match13 predictions and team ratings, for versions before V3.2.
 
 Main folders:
 
@@ -287,7 +319,7 @@ A question is one of these:
 
 | Kind | How it is answered |
 | --- | --- |
-| Counter | Big buttons that count up; can count Autonomous and Teleop apart |
+| Counter | Big buttons that count up; can count AUTO and Teleop apart |
 | Yes or no | Two buttons |
 | Rating | From 1 to 5, with words for each level |
 | One answer, several answers | A list to choose from |
@@ -318,7 +350,7 @@ Add the keys as secrets (Supabase dashboard > Edge Functions > Secrets):
 | --- | --- | --- |
 | `tba_api_key` | `tba-proxy` | [The Blue Alliance account page](https://www.thebluealliance.com/account) |
 | `NEXUS_API_KEY` | `nexus-proxy` | [frc.nexus/api](https://frc.nexus/api) |
-| `MATCH13_API_KEY` | `match13-proxy` | match13 |
+| `MATCH13_API_KEY` | `match13-proxy` (versions before V3.2) | match13 |
 | `TOA_API_KEY` | `toa-proxy` (V2.0-V2.1.1 only) | [The Orange Alliance account page](https://theorangealliance.org/account) |
 
 Then deploy the functions from the project folder:
@@ -332,8 +364,7 @@ supabase functions deploy match13-proxy
 supabase functions deploy ftcscout-proxy
 ```
 
-Without Nexus or match13 the app still works; it just has no live times, pit map or
-predictions.
+Without Nexus the app still works; it just has no live times and no pit map.
 
 ### Team access codes
 
@@ -423,20 +454,19 @@ Those of FTC are in `build/preview/ftc_forms.json`.
 `node tool/local_server/check_setup.mjs` runs `supabase_setup.sql` twice on such a local
 database and checks the functions that V3 added. Run it after changing that file.
 
-### A test app for a phone (V3)
+### The test app (Android and Windows)
 
-This builds an Android app with a name and id of its own ("Elysium V3 TEST"), so a phone
-can have it next to the real app. The pretend event and forms are inside the app
-(`lib/demo`): it never reaches the server, and a normal build has none of it.
+An app with a name and id of its own ("Elysium V3.2 TEST"), so a phone or a PC can have it next
+to the real app. The pretend event and forms are inside the app (`lib/demo`): it never reaches
+the server, and a normal build has none of it.
 
 ```
-ELYSIUM_TEST_APP="V3" flutter build apk --release --split-per-abi -t lib/demo/main.dart --dart-define=SUPABASE_URL=https://demo.invalid --dart-define=SUPABASE_KEY=demo
+bash tool/build_test_app.sh 1
 ```
 
-For a Windows PC, the same with `flutter build windows --release -t lib/demo/main.dart` and
-the two `--dart-define`s. It keeps its data in a folder of its own. Put `msvcp140.dll`,
-`vcruntime140.dll` and `vcruntime140_1.dll` (from Visual Studio's `VC/Redist/MSVC`) next to
-the exe before sharing it: the build does not add them, and some PCs do not have them.
+The number is that of the test, so this makes `3.2.0-test.1`, in `build/test_app`. The test app
+looks for newer test versions on GitHub and offers them; the real app never sees those. How to
+publish one: [UPDATING.md](UPDATING.md#releasing-a-test-version).
 
 It opens as `Demo Leader`. The others are `Demo Strategy 1`, `Demo Strategy 2` and
 `Demo Scouter`; the password of all of them is `demo`. What is sent stays on that phone.

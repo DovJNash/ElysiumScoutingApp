@@ -36,7 +36,8 @@ What the app does and how to set it up is in [README.md](README.md).
 
 **Texts.** Every English text needs a Hebrew one that fits everybody (no male or female form).
 Search for the English text first: the same key twice breaks the build. Fixed words: מנהל is
-Leader, אדמין is admin, פיול is fuel (not דלק).
+Leader, אדמין is admin. Game and match words (Fuel, Climb, Teleop, Playoffs...) stay in English in
+Hebrew too: the list is in `lib/services/game_words.dart`, and a test checks it.
 
 **Database.** `supabase_setup.sql` is one file that must be safe to run again and again. People
 use older versions for weeks, so do not remove or rename a function or a column that those
@@ -105,6 +106,24 @@ event.
 
 The repository has to stay public: the apps read its releases without a login.
 
+### Releasing a test version
+
+The test app stands next to the real one and has pretend data, so nothing here touches the
+database or the website.
+
+1. Check everything, and commit and push the branch of the new version (not to `main`).
+2. `bash tool/build_test_app.sh 1`, with the next number each time.
+3. Publish it as a **pre-release**. That is what keeps it away from the real app:
+
+   ```
+   gh release create v3.2.0-test.1 --prerelease --target v3.2 --title "V3.2 test 1" --notes "..." \
+     build/test_app/ElysiumScoutingApp-v3.2.0-test.1.apk \
+     build/test_app/ElysiumScoutingApp-v3.2.0-test.1-windows-x64.zip
+   ```
+
+4. Check that `gh release list` still shows the real version as Latest. Installed test apps offer
+   the new test by themselves.
+
 ### If something is wrong
 
 - **Android and Windows** do not go back to a lower version. Fix it and release a higher one,
@@ -125,15 +144,36 @@ The repository has to stay public: the apps read its releases without a login.
 
 ## A new season
 
-1. Add the new year in these places:
+**The forms of a new game need no new version of the app.** An admin publishes them:
+
+1. Write the questions in a list like `tool/forms/frc-2027-starter.txt` (its first lines explain
+   the format), or change that one. It has English and Hebrew side by side.
+2. Check it. This prints the line of every mistake, and else writes the three form files to
+   `build/forms`:
+
+   ```
+   flutter test tool/make_forms.dart --dart-define=LIST=tool/forms/frc-2027-starter.txt
+   ```
+
+3. In the app: Scouting forms, "Every team", the season, and "Load from file" for Match, Super
+   and Pit, with the list or a form file. It opens as a draft. Pictures of the field are chosen and
+   marked there.
+4. Look at it, change what is needed, and press Publish. Every phone gets it. Forms that were
+   already sent stay as they were.
+
+Until a form is published for the new game, its events use the questions of the last one.
+
+**The app itself**, once a year:
+
+1. Put the new year instead of the old one in these places (`test/v320_season_test.dart` prints
+   the ones that were forgotten):
    - `CompetitionRepository.seasons` and the other years in `lib/models/team_model.dart`
    - `season` in `lib/config/supabase_config.dart` (the team logos)
    - the years in `lib/services/ftc_data_service.dart` and `lib/screens/auth_screen.dart`, and
      the texts with a year in `lib/services/locale_service.dart`
+   - `SEASONS` in `tool/ftc_offline_snapshot.py`, and the events in `assets/offline`
    - `allowedEventKey` in the functions `match13-proxy` and `nexus-proxy`. `tba-proxy` allows
      the years up to 2029.
-2. Make the form of the new game: a file in `assets/forms`, and its name in `bundled` in
-   `lib/services/form_library.dart`. Until then an FRC event uses the form of 2026.
-3. Keep the form files of older seasons. The submitted forms need them to open.
-4. The FRC match form of 2026 has pages of its own (`isFrc2026Match`). A new game does not get
+2. Keep the form files of older seasons. The submitted forms need them to open.
+3. The FRC match form of 2026 has pages of its own (`isFrc2026Match`). A new game does not get
    them; it is shown from its form file.

@@ -6,8 +6,8 @@ import 'package:frc_scouting_app/models/form_file.dart';
 import 'package:frc_scouting_app/services/form_library.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// V3.1.2: nobody scores in a Flower or the Garden in Autonomous, so a form
-/// of an older app does not show them there when they are empty.
+/// The first FTC match form also asked about the Flower and the Garden in
+/// Autonomous. Since V3.2 a form that was sent with it is shown as it was.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   FormFile file(String name) =>
@@ -23,32 +23,25 @@ void main() {
   TeamForm open(FormAnswers answers) =>
       library.formOf(FilledForm(formRef: v1.ref, answers: answers.encode()))!;
 
-  test('an empty Autonomous Flower and Garden are not shown', () {
+  test('an empty AUTO Flower and Garden are shown as they were asked',
+      () {
     final form = open(FormAnswers()
       ..set('autoMoved', true)
       ..set('autoFlower', false)
       ..setCount('garden', 0, autoPeriod)
       ..setCount('garden', 5, teleopPeriod));
     expect(form.exact, isTrue);
-    expect(form.question('autoFlower'), isNull);
-    for (final key in ['flowerPollen', 'flowerNectar', 'garden']) {
-      expect(form.question(key)!.split, isFalse, reason: key);
-      expect(form.question(key)!.period, teleopPeriod, reason: key);
-    }
-    // Nothing else is different.
-    expect(form.questions.length, v1.questions.length - 1);
+    expect(form.questions.map((q) => q.key), v1.questions.map((q) => q.key));
+    expect(form.question('garden')!.split, isTrue);
   });
 
-  /// The question is hidden, but its answer was sent by somebody.
-  test('editing a sent form keeps the answer that is not shown', () {
+  test('editing a sent form keeps its answers', () {
     for (final unseen in [false, true]) {
       final sent = FormAnswers()
         ..set('autoMoved', true)
         ..setCount('garden', 5, teleopPeriod);
       unseen ? sent.unseen.add('autoFlower') : sent.set('autoFlower', false);
-      final form = open(sent);
-      expect(form.question('autoFlower'), isNull);
-      final again = FormAnswers.tryDecode(form.fill(sent).answers)!;
+      final again = FormAnswers.tryDecode(open(sent).fill(sent).answers)!;
       expect(again.values['autoFlower'], sent.values['autoFlower']);
       expect(again.unseen.contains('autoFlower'), unseen);
       expect(again.count('garden', teleopPeriod), 5);

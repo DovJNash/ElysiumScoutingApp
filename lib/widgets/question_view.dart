@@ -198,16 +198,14 @@ class QuestionView extends StatelessWidget {
           for (final (period, name) in q.split && period != null
               ? [(period, '')]
               : q.split
-                  ? const [(autoPeriod, 'Autonomous'), (teleopPeriod, 'Teleop')]
+                  ? const [(autoPeriod, 'AUTO'), (teleopPeriod, 'Teleop')]
                   : const [(null, '')])
             _CounterRow(
               name: name,
               steps: q.steps,
-              count: answers.has(q.key)
-                  ? answers.count(q.key, period)
-                  : this.period == null
-                      ? null
-                      : 0,
+              // Only shown as 0: untouched, it is still not answered, and no
+              // average counts it.
+              count: answers.count(q.key, period) ?? 0,
               onChanged: (n) {
                 answers.setCount(q.key, n, period);
                 onChanged();
@@ -401,7 +399,7 @@ class _DidNotSee extends StatelessWidget {
 class _CounterRow extends StatelessWidget {
   final String name;
   final List<int> steps;
-  final int? count;
+  final int count;
   final ValueChanged<int> onChanged;
 
   const _CounterRow({
@@ -423,12 +421,12 @@ class _CounterRow extends StatelessWidget {
               label: '−',
               on: false,
               fontSize: 20,
-              onTap: () => onChanged(max(0, (count ?? 0) - 1)),
+              onTap: () => onChanged(max(0, count - 1)),
             ),
           ),
           Expanded(
             child: Text(
-              count == null ? '–' : '$count',
+              '$count',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 22,
@@ -444,7 +442,7 @@ class _CounterRow extends StatelessWidget {
               child: AnswerBlock(
                 label: '\u2066+$step\u2069',
                 on: false,
-                onTap: () => onChanged((count ?? 0) + step),
+                onTap: () => onChanged(count + step),
               ),
             ),
           ],

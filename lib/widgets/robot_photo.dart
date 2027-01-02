@@ -105,7 +105,7 @@ Future<void> showRobotPhoto(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(teamTitle(team))),
+          appBar: TopBar(title: Text(teamTitle(team))),
           backgroundColor: Colors.black,
           body: InteractiveViewer(
             maxScale: 5,
@@ -177,8 +177,7 @@ class _RobotPhotoFieldState extends State<RobotPhotoField> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Scouts of every team see it in their forms. Take the robot '
-                'only, without people.',
+                'Take the robot only, without people.',
                 style: TextStyle(color: Elysium.mutedOf(context)),
               ),
               const SizedBox(height: 10),

@@ -19,7 +19,7 @@ enum FtcMetric {
     'How many points the robot adds to its alliance in a match, worked out '
         'from the results. Without fouls.',
   ),
-  auto('Auto OPR', 'How many points the robot adds in Autonomous.'),
+  auto('AUTO OPR', 'How many points the robot adds in AUTO.'),
   teleop('Teleop OPR', 'How many points the robot adds in Teleop.'),
   alliance(
     'Average alliance score',
@@ -111,9 +111,9 @@ class FtcTeamNumbersSection extends StatelessWidget {
           'Worked out from the results of all its matches, not counted.',
           [
             ('OPR', number(t.adds)),
-            ('Auto OPR', number(t.addsAuto)),
-            ('Hive in Autonomous', number(t.hiveAuto)),
-            ('Artifacts in Autonomous', number(t.artifactsAuto)),
+            ('AUTO OPR', number(t.addsAuto)),
+            ('Hive in AUTO', number(t.hiveAuto)),
+            ('Artifacts in AUTO', number(t.artifactsAuto)),
             ('Teleop OPR', number(t.addsTeleop)),
             ('Hive in Teleop', number(t.hiveTeleop)),
             ('Artifacts in Teleop', number(t.artifactsTeleop)),
@@ -123,9 +123,9 @@ class FtcTeamNumbersSection extends StatelessWidget {
           'What the robot did itself',
           'Recorded for each robot, average per match.',
           [
-            ('Leaving in Autonomous', outOf(t.leave, FtcTeamNumbers.leaveMax)),
+            ('Leaving in AUTO', outOf(t.leave, FtcTeamNumbers.leaveMax)),
             (
-              'Parking in Autonomous',
+              'Parking in AUTO',
               outOf(t.autoPark, FtcTeamNumbers.autoParkMax)
             ),
             ('Parking at the end', outOf(t.endPark, t.endParkMax)),

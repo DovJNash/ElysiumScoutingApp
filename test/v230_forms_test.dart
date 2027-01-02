@@ -127,7 +127,7 @@ void main() {
       expect(timer.left(at(12)), const Duration(seconds: 140));
     });
 
-    test('goes back to Autonomous when Start was pressed early', () {
+    test('goes back to AUTO when Start was pressed early', () {
       final timer = MatchTimer(timing)..start(start);
       expect(timer.canGoBack(at(24)), isTrue);
       expect(timer.canGoBack(at(60)), isFalse);
@@ -218,7 +218,7 @@ void main() {
         size(tester, width, height);
         await tester.pumpWidget(page());
         await pickStart(tester);
-        for (final step in ['Pre-match', 'Autonomous', 'Teleop', 'Endgame']) {
+        for (final step in ['Pre-match', 'AUTO', 'Teleop', 'Endgame']) {
           expect(find.text(step), findsWidgets);
           expect(tester.takeException(), isNull, reason: step);
           // Back and Next (or Submit) are always on the screen.
@@ -245,7 +245,7 @@ void main() {
       expect(sent, isTrue);
     });
 
-    testWidgets('counts Autonomous and Teleop apart', (tester) async {
+    testWidgets('counts AUTO and Teleop apart', (tester) async {
       size(tester, 390, 1200);
       await tester.pumpWidget(page());
       await pickStart(tester);
@@ -279,7 +279,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(sent, isFalse);
       // At the first question without an answer.
-      expect(find.text('Moved in Autonomous'), findsOneWidget);
+      expect(find.text('Moved in AUTO'), findsOneWidget);
       await tap(tester, 'Next');
       await tap(tester, 'Next');
       await tap(tester, 'Submit');

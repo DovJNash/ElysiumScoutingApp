@@ -44,8 +44,8 @@ class CompetitionActions {
     return password;
   }
 
-  /// "Add practice competition" (V3): a copy of a real event.
-  static Future<void> addPractice(BuildContext context) async {
+  /// "Create competition": a copy of a real event (V3) or chosen teams.
+  static Future<void> create(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final copy = await Navigator.of(context).push<PracticeCompetition>(
       MaterialPageRoute(builder: (_) => const PracticeCompetitionPage()),
@@ -81,7 +81,7 @@ class CompetitionActions {
       final quals = await ScheduleService.instance
           .savePracticeQuals(competition, copy.quals);
       notice = LocaleService.instance
-          .text('Practice competition added with {n} matches')
+          .text('Competition created with {n} matches')
           .replaceAll('{n}', '${quals.length}');
     } catch (error) {
       notice = LocaleService.instance

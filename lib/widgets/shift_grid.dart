@@ -20,7 +20,7 @@ class ShiftGrid extends StatelessWidget {
   /// What each person does: member id -> match key -> assignment kind.
   final Map<String, Map<String, String>> cells;
 
-  /// Next to the title of the breaks.
+  /// Under the breaks (V3.2).
   final Widget? breaksAction;
 
   const ShiftGrid({
@@ -264,16 +264,9 @@ class ShiftGrid extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 14),
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Breaks',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-              ),
-            ),
-            if (breaksAction != null) breaksAction!,
-          ],
+        const Text(
+          'Breaks',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
         ),
         const SizedBox(height: 4),
         for (final m in members)
@@ -289,7 +282,9 @@ class ShiftGrid extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     TextSpan(
-                      text: breaks.isEmpty ? t('No breaks') : breaks.join(', '),
+                      text: breaks.isEmpty
+                          ? t('No breaks')
+                          : breaks.inLine(', '),
                       style: TextStyle(color: muted),
                     ),
                   ],
@@ -298,6 +293,7 @@ class ShiftGrid extends StatelessWidget {
               );
             }),
           ),
+        if (breaksAction != null) breaksAction!,
       ],
     );
   }

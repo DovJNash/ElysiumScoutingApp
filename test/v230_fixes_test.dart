@@ -7,23 +7,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:frc_scouting_app/config/supabase_config.dart';
-import 'package:frc_scouting_app/models/filled_form.dart';
 import 'package:frc_scouting_app/models/form_entries.dart';
 import 'package:frc_scouting_app/models/form_file.dart';
-import 'package:frc_scouting_app/models/scouting_entry.dart';
-import 'package:frc_scouting_app/models/team_model.dart';
 import 'package:frc_scouting_app/models/user_model.dart';
-import 'package:frc_scouting_app/screens/leader_home_screen.dart';
 import 'package:frc_scouting_app/services/auth_service.dart';
 import 'package:frc_scouting_app/services/blob_store.dart';
-import 'package:frc_scouting_app/services/current_event.dart';
 import 'package:frc_scouting_app/services/data_repository.dart';
 import 'package:frc_scouting_app/services/event_now.dart';
 import 'package:frc_scouting_app/services/form_drafts.dart';
 import 'package:frc_scouting_app/services/form_library.dart';
 import 'package:frc_scouting_app/services/form_settings_service.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
-import 'package:frc_scouting_app/services/offline_bundle.dart';
 import 'package:frc_scouting_app/services/pick_list_service.dart';
 import 'package:frc_scouting_app/widgets/pick_list_view.dart';
 import 'package:frc_scouting_app/widgets/question_view.dart';
@@ -122,13 +116,13 @@ void main() {
       listed([254, 1690]);
       server.down = true;
       await show(tester, const PickListView(competition: event));
-      expect(find.text('Create from our data'), findsNothing);
+      expect(find.textContaining('Not on the list'), findsNothing);
       expect(find.text('No connection to the server.'), findsOneWidget);
 
       server.down = false;
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
-      expect(find.text('Create from our data'), findsNothing);
+      expect(find.text('Our selected order (2)'), findsOneWidget);
       expect(find.textContaining('The Cheesy Poofs'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
@@ -386,130 +380,5 @@ void main() {
     expect(FormDrafts.instance.of(FormKind.superScouting, event.id), isEmpty);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));
-  });
-
-  test('The matches of a team are counted in good Hebrew', () async {
-    await LocaleService.instance.setLocale(const Locale('he'));
-    final t = LocaleService.instance.text;
-    expect(t('1 match across competitions'), 'משחק אחד מכל התחרויות');
-    expect(t('6 matches across competitions'), '6 משחקים מכל התחרויות');
-  });
-
-  testWidgets('"Teams, all events" keeps the games of two years apart',
-      (tester) async {
-    size(tester, 375, 812);
-    await signIn(UserRole.leader);
-    OfflineBundle.debugSet({
-      'teams': [
-        {'number': 254, 'name': 'The Cheesy Poofs'},
-        {'number': 1690, 'name': 'Orbit'},
-        {'number': 4590, 'name': 'GreenBlitz'},
-        {'number': 5951, 'name': 'Makers Assemble'},
-      ],
-      'events': {
-        '2026': [
-          {'key': '2026isios', 'name': 'Israel Off-Season'},
-        ],
-        '2027': [
-          {'key': '2027isde1', 'name': 'ISR District Event #1'},
-        ],
-      },
-      'rosters': {
-        '2026isios': [254, 1690],
-        '2027isde1': [1690],
-      },
-    });
-    addTearDown(() => OfflineBundle.debugSet(null));
-    // A Leader made this one: it is in the list of every year.
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-        'elysium_custom_competitions',
-        json.encode([
-          {
-            'id': 'practice-day',
-            'name': 'Practice day',
-            'team_numbers': [4590, 5951],
-            'created_by': 'me',
-          },
-        ]));
-    CompetitionRepository.invalidate();
-    // In the game of 2027 a ball counts double.
-    final game = fileOf('match');
-    FormLibrary.instance.debugSet([
-      game,
-      game.copyWith(season: 2027, questions: [
-        for (final q in game.questions)
-          q.key == 'shot' ? q.copyWith(points: 2) : q,
-      ]),
-    ]);
-    ScoutingEntry at(String competition, int team, {required int game}) =>
-        matchEntry(
-          FormLibrary.instance.formFor(FormKind.match, '${game}isde1')!,
-          FormAnswers()..setCount('shot', 10, teleopPeriod),
-          FormStamp(
-            id: '$competition-$team',
-            uniqueKey: '$competition-$team',
-            competition: competition,
-            scouterId: 's',
-            scouterName: 'Dana',
-            team: team,
-            seconds: 200,
-            createdAt: '2026-12-24T10:00:00Z',
-          ),
-          (level: 'qm', set: 1, number: 1),
-        );
-    DataRepository.instance.scouting = [
-      at('2026isios', 254, game: 2026),
-      at('2026isios', 1690, game: 2026),
-      at('2027isde1', 1690, game: 2027),
-      // Sent by an app from before V2.3, which only knew the game of 2026.
-      ScoutingEntry.fromMap({
-        ...at('practice-day', 5951, game: 2026).toSqliteMap(),
-        ...FilledForm.none.toMap(),
-      }),
-      at('practice-day', 4590, game: 2027),
-    ];
-    await CurrentEvent.instance.setYear(2026);
-    addTearDown(() =>
-        CurrentEvent.instance.setYear(CompetitionRepository.seasons.last));
-
-    /// "254 • The Cheesy Poofs, 1 match across competitions, 10.0".
-    List<String> rows() => [
-          for (final tile in find.byType(ListTile).evaluate())
-            tester
-                .widgetList<Text>(find.descendant(
-                    of: find.byWidget(tile.widget),
-                    matching: find.byType(Text)))
-                .map((text) => text.data)
-                .skip(1)
-                .join(', '),
-        ];
-
-    await tester.pumpWidget(const MaterialApp(home: ScoutRatingsPage()));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Teams, all events'));
-    await tester.pumpAndSettle();
-    // The year of the event that is open.
-    expect(
-        rows(),
-        unorderedEquals([
-          '254 • The Cheesy Poofs, 1 match across competitions, 10.0',
-          '1690 • Orbit, 1 match across competitions, 10.0',
-          '5951 • Makers Assemble, 1 match across competitions, 10.0',
-        ]));
-
-    await tester.tap(find.text('2027'));
-    await tester.pumpAndSettle();
-    expect(
-        rows(),
-        unorderedEquals([
-          '1690 • Orbit, 1 match across competitions, 20.0',
-          '4590 • GreenBlitz, 1 match across competitions, 20.0',
-        ]));
-
-    // The event that is open stays as it is.
-    expect(CurrentEvent.instance.year, 2026);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 30));
   });
 }

@@ -244,25 +244,25 @@ void main() {
     }
     await tester.tap(find.text('מקום רשמי'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('פיול ממוצע באוטונומי').last);
+    await tester.tap(find.text('Fuel ממוצע ב-AUTO').last);
     await tester.pumpAndSettle();
     expect(find.text(fuel.shown(best.first)), findsWidgets);
-    expect(find.textContaining('מקום 1 ·'), findsOneWidget);
+    expect(find.textContaining('מקום 1\u2069 ·'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('playoffs: alliances and the bracket, in Hebrew on a phone',
       (tester) async {
     await show(tester, EventPlayoffsView(info: info()), he: true);
-    expect(find.text('בריתות'), findsOneWidget);
-    expect(find.text('עץ הפלייאוף'), findsOneWidget);
-    expect(find.text('משחק 13'), findsOneWidget);
-    expect(find.text('גמר 2'), findsOneWidget);
+    expect(find.text('Alliances'), findsOneWidget);
+    expect(find.text('Bracket'), findsOneWidget);
+    expect(find.text('Match 13'), findsOneWidget);
+    expect(find.text('Final 2'), findsOneWidget);
     expect(find.text('688'), findsOneWidget);
     // Left to right in Hebrew too.
     expect(
-      tester.getCenter(find.text('משחק 1')).dx,
-      lessThan(tester.getCenter(find.text('משחק 7')).dx),
+      tester.getCenter(find.text('Match 1')).dx,
+      lessThan(tester.getCenter(find.text('Match 7')).dx),
     );
   });
 
@@ -297,9 +297,9 @@ void main() {
       (tester) async {
     final event = info(official: official);
     await show(tester, EventTeamsView(info: event), he: true);
-    expect(find.textContaining('ברית 1 · קפטן'), findsOneWidget);
-    expect(find.textContaining('ברית 1 · בחירה 1'), findsOneWidget);
-    expect(find.textContaining('ברית 1 · בחירה 2'), findsOneWidget);
+    expect(find.textContaining('ברית 1\u2069 · \u2067קפטן'), findsOneWidget);
+    expect(find.textContaining('ברית 1\u2069 · \u2067בחירה 1'), findsOneWidget);
+    expect(find.textContaining('ברית 1\u2069 · \u2067בחירה 2'), findsOneWidget);
     // The substitute is not on the official list: its alliance, no place.
     final seventh = event.playoffs.allianceWith(10695)!;
     expect(seventh.number, 7);
@@ -335,19 +335,19 @@ void main() {
         'createdAt': '2026-12-07T10:30:00',
       });
 
-  test('forms of a team: ours and the others, once each, in match order', () {
+  test('forms of a team: only this team, in match order', () {
     final list = TeamEventForms.matchForms(
-      [form('a', 12), form('b', 3), form('x', 4, team: 2231)],
       [
-        form('a', 12, scouter: 'Team 1574'),
+        form('a', 12),
+        form('b', 3),
+        form('x', 4, team: 2231),
         form('c', 1, level: 'sf'),
-        form('d', 1)
+        form('d', 1),
       ],
       eventId: '2026isios',
       team: 1690,
     );
     expect(list.map((e) => e.id), ['d', 'b', 'a', 'c']);
-    expect(list[2].scouterName, 'Noa');
   });
 
   testWidgets('a team of an alliance shows its forms, and a form opens',

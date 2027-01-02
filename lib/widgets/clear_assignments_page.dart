@@ -135,7 +135,7 @@ class _ClearAssignmentsPageState extends State<ClearAssignmentsPage> {
   Widget build(BuildContext context) {
     final counts = _counts;
     return Scaffold(
-      appBar: AppBar(title: const Text('Clear future assignments')),
+      appBar: TopBar(title: const Text('Clear future assignments')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

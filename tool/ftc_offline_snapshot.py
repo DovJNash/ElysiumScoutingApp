@@ -30,9 +30,9 @@ PROXY = f"{FUNCTIONS}/ftcscout-proxy"
 REST = "https://ohvudupkcdubheylnemo.supabase.co/rest/v1"
 # The app's public (publishable) key, the same one the app ships with.
 KEY = "sb_publishable_AHhfmLXxTMUmnJnuqEHk6A_A2Xv7-Gk"
-# The app's seasons (CompetitionRepository.seasons): 2026 = 2025/26, 2027 =
-# 2026/27. FTCScout numbers a season by the year it starts.
-SEASONS = (2026, 2027)
+# The app's seasons (CompetitionRepository.seasons): 2027 = 2026/27.
+# FTCScout numbers a season by the year it starts.
+SEASONS = (2027,)
 # Event types that are not competitions (the app leaves them out too).
 NOT_COMPETITIONS = {
     "Kickoff",

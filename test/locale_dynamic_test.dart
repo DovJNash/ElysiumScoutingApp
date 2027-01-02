@@ -24,21 +24,10 @@ void main() {
   });
 
   test('captured match titles are translated too', () {
-    expect(he('Up next: Qualification 12'), 'הבא בתור: קוואל 12');
+    expect(he('Up next: Qualification 12'), 'הבא בתור: Qualification 12');
     expect(
       he('Super Scouting for Team 1937 (Qualification 3) saved & synced!'),
-      'הסופר סקאוטינג לקבוצה 1937 (קוואל 3) נשמר וסונכרן!',
-    );
-  });
-
-  test('leader scouter stats', () {
-    expect(
-      he('Sessions 5 • Accuracy not verifiable yet • Avg 120s • 3 cross-checked'),
-      'מפגשים 5 • דיוק עדיין לא ניתן לאמת • ממוצע 120 שנ׳ • 3 אומתו בהצלבה',
-    );
-    expect(
-      he('Sessions 2 • Accuracy 91.5% • Avg 95s'),
-      'מפגשים 2 • דיוק 91.5% • ממוצע 95 שנ׳',
+      'הסופר סקאוטינג לקבוצה 1937 (Qualification 3) נשמר וסונכרן!',
     );
   });
 
@@ -50,7 +39,7 @@ void main() {
     expect(he('7 matches are on your to-do list'),
         '7 משחקים שצריך לעשות עליהם סקאוט');
     expect(he('Create competition (30 teams, 60 quals)'),
-        'יצירת תחרות (30 קבוצות, 60 קוואלים)');
+        'יצירת תחרות (30 קבוצות, 60 משחקי Qualification)');
     expect(he('Create competition (30 teams)'), 'יצירת תחרות (30 קבוצות)');
   });
 

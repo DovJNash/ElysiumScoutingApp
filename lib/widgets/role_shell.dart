@@ -1,3 +1,4 @@
+import 'dart:math' show max;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
@@ -63,8 +64,12 @@ class _RoleShellState extends State<RoleShell> {
   /// From this width the sections are at the side.
   static const _sideWidth = 840.0;
 
-  int _index = 0;
-  final Set<int> _visited = {0};
+  /// The open section, by its name: a section can come or go (V3.2).
+  late String _open = widget.destinations.first.label;
+  late final Set<String> _visited = {_open};
+
+  int get _index =>
+      max(0, widget.destinations.indexWhere((d) => d.label == _open));
 
   @override
   void initState() {
@@ -239,8 +244,8 @@ class _RoleShellState extends State<RoleShell> {
       return;
     }
     setState(() {
-      _index = index;
-      _visited.add(index);
+      _open = widget.destinations[index].label;
+      _visited.add(_open);
     });
   }
 
@@ -255,11 +260,13 @@ class _RoleShellState extends State<RoleShell> {
     final pages = IndexedStack(
       index: _index,
       children: [
-        for (var i = 0; i < widget.destinations.length; i++)
+        for (final (i, d) in widget.destinations.indexed)
           TickerMode(
+            // The page stays alive when a section comes or goes before it.
+            key: ValueKey(('section', d.label)),
             enabled: i == _index,
-            child: _visited.contains(i)
-                ? Builder(builder: widget.destinations[i].builder)
+            child: i == _index || _visited.contains(d.label)
+                ? Builder(builder: d.builder)
                 : const SizedBox.shrink(),
           ),
       ],
@@ -276,13 +283,13 @@ class _RoleShellState extends State<RoleShell> {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (AppBack.instance.handle()) return;
-        if (_index != 0) setState(() => _index = 0);
+        if (_index != 0) _select(0);
       },
       child: Scaffold(
         // The live match screen has a top of its own.
         appBar: FormFocus.instance.fullScreen
             ? null
-            : AppBar(
+            : TopBar(
                 toolbarHeight: focus ? null : EventTitle.height,
                 // FTC: the Elysium and BTJ logos are where FRC has the name.
                 titleSpacing: ftc ? 16 : 0,

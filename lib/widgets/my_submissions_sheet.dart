@@ -159,7 +159,7 @@ class MySubmissionsList extends StatelessWidget {
                 when(item.createdAt),
                 if (!item.synced)
                   LocaleService.instance.text('Waiting to upload'),
-              ].where((s) => s.isNotEmpty).join(' · '),
+              ].where((s) => s.isNotEmpty).inLine(),
             ),
           ],
         ),

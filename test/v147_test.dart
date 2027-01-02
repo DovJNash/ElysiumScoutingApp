@@ -66,8 +66,37 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       OfflineBundle.debugSet(null);
       final raw = File('assets/offline/tba_snapshot.json').readAsStringSync();
-      OfflineBundle.debugSet(
-          Map<String, dynamic>.from(json.decode(raw) as Map));
+      final data = Map<String, dynamic>.from(json.decode(raw) as Map);
+      // Last season is not in the app since V3.2: a few rows of it.
+      (data['events'] as Map)['2026'] = [
+        {'key': '2026isde1', 'name': 'ISR District Event #1'},
+        {'key': '2026iscmp', 'name': 'FIRST Israel District Championship'},
+        {'key': '2026isios', 'name': 'FIRST Israel Off Season'},
+      ];
+      data['rosters'] = {
+        '2026isios': [1937, 5990, 7039],
+      };
+      data['matches'] = {
+        '2026isios': [
+          [
+            'qm',
+            1,
+            1,
+            [5990, 7039, 2096],
+            [8175, 10935, 3316]
+          ],
+        ],
+        '2026iscmp': [
+          [
+            'sf',
+            10,
+            1,
+            [1, 2, 3],
+            [4, 5, 6]
+          ],
+        ],
+      };
+      OfflineBundle.debugSet(data);
       final tba = TbaService.instance;
       final events2026 = await tba.cachedIsraeliEvents(year: 2026);
       expect(events2026.map((e) => e.key), contains('2026isios'));
@@ -79,13 +108,13 @@ void main() {
       expect(teams.firstWhere((t) => t.number == 1937).name, 'Elysium');
 
       final roster = await tba.cachedTeams('2026isios');
-      expect(roster.length, 36);
+      expect(roster.length, 3);
       // An event whose teams are not known yet lists every Israeli team.
       expect((await tba.cachedTeams('2027isde1')).length, teams.length);
       expect(await tba.cachedTeams('2025xyz'), isEmpty);
 
       final matches = await tba.cachedMatches('2026isios');
-      expect(matches.length, 54);
+      expect(matches.length, 1);
       final q1 = matches.firstWhere((m) => m.key == '2026isios_qm1');
       expect(q1.matchLevel, 'qm');
       expect(q1.matchNumber, 1);
@@ -162,7 +191,7 @@ void main() {
       final t = LocaleService.instance.text;
       expect(t('General notes'), 'הערות כלליות');
       expect(t('How well was the robot driven?'), isNot('How well was the robot driven?'));
-      expect(t('Teleop · Hub active · Balls shot'), startsWith('טלאופ'));
+      expect(t('Teleop · Hub active · Balls shot'), startsWith('Teleop'));
     });
   });
 
@@ -198,7 +227,8 @@ void main() {
       await tester.enterText(find.byType(TextField), 'MK4i, 2 motors.');
       await tester.pump();
       expect(field().textDirection, TextDirection.ltr);
-      await tester.enterText(find.byType(TextField), 'שני מנועים');
+      // Notes from before V3.2 can still be in Hebrew.
+      controller.text = 'שני מנועים';
       await tester.pump();
       expect(field().textDirection, TextDirection.rtl);
     });

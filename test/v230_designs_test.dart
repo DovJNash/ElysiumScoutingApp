@@ -510,9 +510,15 @@ void main() {
   });
 
   group('Assignments', () {
+    Future<void> showByMatch(WidgetTester tester) async {
+      await show(tester, const AssignmentsOverview(competition: event));
+      await tester.tap(find.text('By match'));
+      await tester.pump();
+    }
+
     testWidgets('have red and blue side by side on a phone', (tester) async {
       size(tester, 389, 842);
-      await show(tester, const AssignmentsOverview(competition: event));
+      await showByMatch(tester);
       // They begin with the next match; what was played is folded.
       expect(find.text('Qualification 30'), findsNothing);
       expect(find.text('Qualification 31'), findsOneWidget);
@@ -529,7 +535,7 @@ void main() {
 
     testWidgets('are one table on a laptop', (tester) async {
       size(tester, 1100, 620);
-      await show(tester, const AssignmentsOverview(competition: event));
+      await showByMatch(tester);
       expect(find.byType(MatchTable), findsOneWidget);
       expect(find.text('Red alliance'), findsOneWidget);
       expect(find.text('Scout 1'), findsWidgets);
@@ -540,7 +546,7 @@ void main() {
     testWidgets('of FTC begin with the next match too', (tester) async {
       size(tester, 389, 842);
       await signIn('Leader', program: 'ftc');
-      await show(tester, const AssignmentsOverview(competition: event));
+      await showByMatch(tester);
       expect(find.text('Qualification 30'), findsNothing);
       expect(find.text('Qualification 31'), findsOneWidget);
       expect(find.textContaining('Already played'), findsOneWidget);

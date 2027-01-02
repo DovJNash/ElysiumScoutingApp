@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as m show Text;
 import 'package:flutter/services.dart';
@@ -7,12 +8,14 @@ import 'package:flutter/services.dart';
 import '../models/form_file.dart';
 import '../models/team_model.dart';
 import '../models/user_model.dart';
+import '../services/english_only.dart';
 import '../services/auth_service.dart';
 import '../services/blob_store.dart';
 import '../services/current_event.dart';
 import '../services/form_library.dart';
 import '../services/team_rpc.dart';
 import '../services/form_settings_service.dart';
+import '../services/loaded_form.dart';
 import '../services/locale_service.dart';
 import '../services/match_timer.dart';
 import '../services/network_service.dart';
@@ -32,7 +35,7 @@ class FormEditorPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Scouting forms')),
+        appBar: TopBar(title: const Text('Scouting forms')),
         body: const SafeArea(child: FormEditor()),
       );
 }
@@ -341,7 +344,7 @@ class _FormEditorState extends State<FormEditor> {
         const match = (level: 'qm', set: 1, number: 1);
         return Scaffold(
           // The arrow of the form itself goes back inside the form.
-          appBar: AppBar(
+          appBar: TopBar(
             leading: const CloseButton(),
             title: const Text('Preview'),
           ),
@@ -396,14 +399,11 @@ class _FormEditorState extends State<FormEditor> {
     ];
   }
 
-  Future<void> _publish() async {
-    final draft = _draft!, before = _inUse;
-    final problems = _problems(draft);
-    if (problems.isNotEmpty) {
-      await showDialog<void>(
+  Future<void> _showProblems(String title, List<String> problems) =>
+      showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Something is missing'),
+          title: Text(title),
           content: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -425,7 +425,12 @@ class _FormEditorState extends State<FormEditor> {
           ],
         ),
       );
-      return;
+
+  Future<void> _publish() async {
+    final draft = _draft!, before = _inUse;
+    final problems = _problems(draft);
+    if (problems.isNotEmpty) {
+      return _showProblems('Something is missing', problems);
     }
     final yes = await showDialog<bool>(
       context: context,
@@ -520,6 +525,43 @@ class _FormEditorState extends State<FormEditor> {
       await BlobStore.instance.delete(_saveKey);
     } catch (_) {}
     if (mounted) await _open();
+  }
+
+  /// V3.2: the form of a new game, from a file made on a computer. It is a
+  /// draft like any other until it is published.
+  Future<void> _load() async {
+    final key = _saveKey;
+    final String text;
+    try {
+      final file = await openFile(acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'Forms',
+          extensions: ['txt', 'json'],
+          mimeTypes: ['text/plain', 'application/json'],
+          uniformTypeIdentifiers: ['public.plain-text', 'public.json'],
+        ),
+      ]);
+      if (file == null) return;
+      text = await file.readAsString();
+    } catch (_) {
+      if (mounted) _say('This file cannot be read.');
+      return;
+    }
+    if (!mounted || key != _saveKey) return;
+    final (form, problems) = loadedForm(text, kind: _kind, season: _season);
+    if (form == null) return _showProblems('Fix the file first', problems);
+    if (_changed) {
+      final replace = await confirmDialog(
+        context,
+        title: 'Replace your changes?',
+        message: 'You have changes that are not published yet. The file takes '
+            'their place.',
+        confirmLabel: 'Replace',
+      );
+      if (!replace || !mounted || key != _saveKey) return;
+    }
+    // Version 1 belongs to the form that comes with a later app.
+    _update(form.copyWith(version: _inUse?.version ?? 1));
   }
 
   // ---------------------------------------------------------------- the page
@@ -617,9 +659,15 @@ class _FormEditorState extends State<FormEditor> {
             '${t('Version')} \u2066${now.version}\u2069',
             if (now.publishedBy.isNotEmpty) now.publishedBy,
             '\u2066${FilledByBanner.formatTime(now.publishedAt)}\u2069',
-          ].join(' · ');
+          ].inLine();
     final seasons = {
-      ...CompetitionRepository.seasons,
+      // A form of FTC is called by the year its season starts in.
+      for (final year in CompetitionRepository.seasons)
+        isFtcAccount ? year - 1 : year,
+      // Until the new game has a form, the last one is still in use.
+      if (FormLibrary.instance.newest(_kind, CompetitionRepository.seasons.last)
+          case final used?)
+        used.season,
       _season,
     }.toList()
       ..sort();
@@ -649,26 +697,26 @@ class _FormEditorState extends State<FormEditor> {
                 Text(
                   _everyTeam
                       ? 'Every team gets these questions.'
-                      : 'Questions only your team gets. Other teams never see '
-                          'the answers.',
+                      : 'Questions only your team gets.',
                   style: muted,
                 ),
                 if (published != null) m.Text(published, style: muted),
               ],
             ),
           ),
-          DropdownButton<int>(
-            value: _season,
-            items: [
-              for (final year in seasons)
-                DropdownMenuItem(value: year, child: m.Text('$year')),
-            ],
-            onChanged: (year) {
-              if (year == null || year == _season) return;
-              _season = year;
-              _open();
-            },
-          ),
+          if (seasons.length > 1)
+            DropdownButton<int>(
+              value: _season,
+              items: [
+                for (final year in seasons)
+                  DropdownMenuItem(value: year, child: m.Text('$year')),
+              ],
+              onChanged: (year) {
+                if (year == null || year == _season) return;
+                _season = year;
+                _open();
+              },
+            ),
         ]),
         if (_changed)
           Row(children: [
@@ -683,6 +731,15 @@ class _FormEditorState extends State<FormEditor> {
             'Someone published a newer version since you started. Discard '
             'your changes to see it.',
             style: TextStyle(color: Elysium.warning),
+          ),
+        if (_everyTeam && !_isFixed)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.upload_file_rounded),
+              label: const Text('Load from file'),
+            ),
           ),
         if (_everyTeam && _kind == FormKind.match && draft != null)
           _gameRow(context, draft),
@@ -708,7 +765,7 @@ class _FormEditorState extends State<FormEditor> {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 m.Text(
-                  '${LocaleService.instance.text('Autonomous')} '
+                  '${LocaleService.instance.text('AUTO')} '
                   '\u2066${clock(time.auto)}\u2069 · '
                   '${LocaleService.instance.text('Teleop')} '
                   '\u2066${clock(time.teleop)}\u2069',
@@ -727,7 +784,7 @@ class _FormEditorState extends State<FormEditor> {
     final name = TextEditingController(text: draft.game);
     final time = draft.timing;
     final fields = [
-      ('Autonomous (seconds)', TextEditingController(text: '${time.auto}')),
+      ('AUTO (seconds)', TextEditingController(text: '${time.auto}')),
       (
         'Pause after it (seconds)',
         TextEditingController(text: '${time.pause}')
@@ -745,6 +802,7 @@ class _FormEditorState extends State<FormEditor> {
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(
+              inputFormatters: const [EnglishOnly()],
               controller: name,
               decoration: InputDecoration(
                 labelText: LocaleService.instance.text('Name of the game'),
@@ -859,11 +917,11 @@ class _FormEditorState extends State<FormEditor> {
     final t = LocaleService.instance.text;
     return [
       t(q.kind.title),
-      if (q.split) t('Autonomous and Teleop apart'),
-      if (q.period != null) t(q.period == autoPeriod ? 'Autonomous' : 'Teleop'),
+      if (q.split) t('AUTO and Teleop apart'),
+      if (q.period != null) t(q.period == autoPeriod ? 'AUTO' : 'Teleop'),
       if (q.when != null) t('Follow-up question'),
       if (q.data) t('On the Data page'),
-    ].join(' · ');
+    ].inLine();
   }
 
   Widget _questionRow(BuildContext context, FormQuestion q, int index) =>
@@ -913,8 +971,7 @@ class _FormEditorState extends State<FormEditor> {
           const Text('Questions of every team',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           Text(
-            'Those with a lock are the same for everyone, so the data of all '
-            'teams can be compared.',
+            'Those with a blue * are the same for everyone.',
             style: muted,
           ),
           const SizedBox(height: 6),
@@ -941,19 +998,28 @@ class _FormEditorState extends State<FormEditor> {
       ),
       child: ListTile(
         contentPadding: EdgeInsetsDirectional.zero,
-        title: Text(
-          title,
+        title: m.Text.rich(TextSpan(
+          text: LocaleService.instance.text(title),
           style: shown ? null : TextStyle(color: Elysium.mutedOf(context)),
-        ),
-        trailing: !locked
-            ? Switch(
+          children: [
+            if (locked)
+              TextSpan(
+                text: '*',
+                style: TextStyle(
+                  // Blue in FTC too, as the text above says.
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? Elysium.darkPrimary
+                      : Elysium.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+          ],
+        )),
+        trailing: locked
+            ? null
+            : Switch(
                 value: shown,
                 onChanged: (ask) => _askOrNot(key, ask),
-              )
-            : Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Icon(Icons.lock_outline_rounded,
-                    size: 20, color: Elysium.mutedOf(context)),
               ),
       ),
     );

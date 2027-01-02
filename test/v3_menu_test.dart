@@ -45,7 +45,6 @@ import 'package:frc_scouting_app/widgets/role_shell.dart';
 import 'package:frc_scouting_app/widgets/super_forms_view.dart';
 import 'package:frc_scouting_app/widgets/team_event_forms.dart';
 import 'package:frc_scouting_app/widgets/team_picker.dart';
-import 'package:frc_scouting_app/widgets/what_is_shared_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'own_font.dart';
@@ -214,7 +213,7 @@ void main() {
           expect(tester.takeException(), isNull);
           expect(inBar(find.byIcon(Icons.refresh_rounded)), findsOneWidget);
           expect(inBar(find.byIcon(Icons.dark_mode_outlined)), findsOneWidget);
-          expect(inBar(find.text(language == 'he' ? 'HEB' : 'ENG')),
+          expect(inBar(find.text(language == 'he' ? 'ENG' : 'עבר')),
               findsOneWidget);
           final account = inBar(find.byType(CircleAvatar));
           expect(account, findsOneWidget);
@@ -251,12 +250,12 @@ void main() {
       await settle(tester);
       expect(AppSettingsService.instance.isDarkMode, isFalse);
 
-      await tester.tap(find.text('ENG'));
+      await tester.tap(find.text('עבר'));
       await settle(tester);
       expect(LocaleService.instance.isHebrew, isTrue);
-      expect(find.text('HEB'), findsOneWidget);
+      expect(find.text('ENG'), findsOneWidget);
       expect(find.byTooltip('רענון נתוני התחרות'), findsOneWidget);
-      await tester.tap(find.text('HEB'));
+      await tester.tap(find.text('ENG'));
       await settle(tester);
       expect(LocaleService.instance.isHebrew, isFalse);
     });
@@ -359,8 +358,8 @@ void main() {
         phone(tester);
         await LocaleService.instance.setLocale(Locale(language));
         await show(tester, const SubmittedFormsPage(competition: event));
-        expect(find.text(filledByLine('Dana')), findsOneWidget);
-        expect(find.text(filledByLine('Yoav')), findsOneWidget);
+        expect(find.text(scoutLine('Dana')), findsOneWidget);
+        expect(find.text(scoutLine('Yoav')), findsOneWidget);
 
         await show(
           tester,
@@ -423,7 +422,8 @@ void main() {
         const FilledByBanner(name: name, createdAt: '2026-12-24T10:00:00Z'),
       ]) {
         await show(tester, page);
-        final lines = find.text(filledByLine(name));
+        final lines = find.text(
+            page is SubmittedFormsPage ? scoutLine(name) : filledByLine(name));
         expect(lines, findsWidgets);
         for (final line in lines.evaluate()) {
           final box = tester.getRect(find.byWidget(line.widget));
@@ -439,32 +439,15 @@ void main() {
   });
 
   group('What is shared', () {
-    for (final language in ['en', 'he']) {
-      testWidgets('opens from the Data page ($language)', (tester) async {
-        phone(tester);
-        await LocaleService.instance.setLocale(Locale(language));
-        await show(tester, const AnalyticsDashboard(fixedCompetition: event));
-        expect(tester.takeException(), isNull);
-        final t = LocaleService.instance.text;
-        // Our forms and all forms stay on one line next to it.
-        for (final label in ['Our forms', 'All forms', 'What is shared']) {
-          expect(tester.getSize(find.text(t(label))).height, lessThan(24),
-              reason: label);
-        }
-        await tester.tap(find.text(t('What is shared')));
-        await settle(tester);
-        expect(find.byType(WhatIsSharedPage), findsOneWidget);
-        expect(
-          find.text(
-              t('The robot picture from Pit Scouting is seen by all teams.')),
-          findsOneWidget,
-        );
-        expect(find.textContaining('oordinator'), findsNothing);
-        expect(find.textContaining('רכזים'), findsNothing);
-        expect(find.textContaining('minors'), findsNothing);
-        expect(find.textContaining('קטינים'), findsNothing);
-      });
-    }
+    testWidgets('is not on the Data page', (tester) async {
+      phone(tester);
+      NetworkService.instance.debugSetSharing(true);
+      addTearDown(NetworkService.instance.forgetAdmin);
+      await show(tester, const AnalyticsDashboard(fixedCompetition: event));
+      for (final gone in ['Our forms', 'All forms', 'What is shared']) {
+        expect(find.text(gone), findsNothing, reason: gone);
+      }
+    });
 
     test('logging out removes and keeps what the page says', () async {
       final store = BlobStore.instance;
@@ -558,17 +541,23 @@ void main() {
         PictureSaver.debugSave =
             (name, bytes) async => saved[name] = bytes.length;
         await show(tester, const AssignmentsOverview(competition: event));
-        await tester.runAsync(() async {
-          await tester.tap(find.text('Save as image'));
-          await Future<void>.delayed(const Duration(milliseconds: 1500));
-        });
+        await tester.tap(find.text('By match'));
         await settle(tester);
+        await tester.tap(find.text('Save as image'));
+        await settle(tester);
+        await tester.tap(find.text('Save'));
+        // The pictures are drawn outside the clock of the test.
+        for (var i = 0; i < 30; i++) {
+          await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 50)));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
         // Six matches at most in a picture.
         expect(saved.keys,
             ['Elysium shifts 2026test 1', 'Elysium shifts 2026test 2']);
         expect(saved.values.first, greaterThan(5000));
 
-        await tester.tap(find.text('By person'));
+        await tester.tap(find.text('By team member'));
         await settle(tester);
         await tester.ensureVisible(find.text('Save as image'));
         await tester.runAsync(() async {
@@ -585,7 +574,10 @@ void main() {
       phone(tester);
       await signIn('Scouter');
       await show(tester, const AssignmentsOverview(competition: event));
-      expect(find.text('By person'), findsOneWidget);
+      expect(find.text('By team member'), findsOneWidget);
+      expect(find.text('Save as image'), findsNothing);
+      await tester.tap(find.text('By match'));
+      await settle(tester);
       expect(find.text('Save as image'), findsNothing);
     });
   });

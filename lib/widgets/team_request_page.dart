@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 
+import '../services/english_only.dart';
 import '../services/locale_service.dart';
 import '../services/network_service.dart';
 import '../theme/elysium_theme.dart';
@@ -72,6 +73,8 @@ class _TeamRequestPageState extends State<TeamRequestPage> {
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: TextField(
+          // Codes may have other letters.
+          inputFormatters: [if (!label.endsWith('code')) const EnglishOnly()],
           controller: c,
           keyboardType: keyboard,
           textInputAction: TextInputAction.next,
@@ -83,7 +86,7 @@ class _TeamRequestPageState extends State<TeamRequestPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add your team')),
+      appBar: TopBar(title: const Text('Add your team')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

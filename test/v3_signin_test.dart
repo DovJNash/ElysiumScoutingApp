@@ -289,9 +289,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> toRoles(WidgetTester tester, String program, String team) async {
+  Future<void> toRoles(WidgetTester tester, String program, String team,
+      {bool google = false}) async {
     await tester.tap(find.text('Create account'));
     await tester.pumpAndSettle();
+    if (google) {
+      await tester.tap(find.text('Sign up with Google'));
+      await tester.pumpAndSettle();
+    }
     expect(find.text('Elysium × BTJ'), findsNothing);
     await tester.tap(find.text(program));
     await tester.pumpAndSettle();
@@ -307,20 +312,20 @@ void main() {
   }
 
   for (final (program, team) in [('FRC', '1690'), ('FTC', '9662')]) {
-    testWidgets('$program: every role, and Google on the last step',
+    testWidgets('$program: every role, and Google opens on the last step',
         (tester) async {
       await open(tester);
-      await toRoles(tester, program, team);
+      await toRoles(tester, program, team, google: true);
       for (final role in ['Scouter', 'Strategy', 'Leader']) {
         expect(find.text(role), findsOneWidget);
       }
       await tester.tap(find.text('Strategy'));
       await tester.pumpAndSettle();
-      expect(find.text('Complete Sign Up'), findsOneWidget);
+      expect(find.text('Complete Sign Up'), findsNothing);
       await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
       expect(find.text('Name cannot be empty.'), findsOneWidget);
-      await tester.enterText(find.byType(TextField).at(0), 'Noa');
+      await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Noa');
       await tester.tap(find.text('Sign up with Google'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Enter the access code'), findsOneWidget);

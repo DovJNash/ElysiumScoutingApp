@@ -10,7 +10,7 @@ import 'package:frc_scouting_app/demo/pretend_server.dart';
 import 'package:http/http.dart' as http;
 
 const copy = 'http://127.0.0.1:8870';
-const ev = '2026iscmp';
+const ev = '2027iscmp';
 
 /// The form of an answer: names and kinds of values, not the values.
 String shape(Object? v, [String at = '']) => switch (v) {

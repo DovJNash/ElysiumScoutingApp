@@ -133,7 +133,19 @@ class _FieldPlacesPageState extends State<FieldPlacesPage> {
     return name == null || name.isEmpty ? null : name;
   }
 
+  /// A place that has a name but was not marked yet (a loaded form).
+  FormOption? get _waiting => _places.where((o) => o.area == null).firstOrNull;
+
   Future<void> _add(Rect r) async {
+    if (_waiting case final place?) {
+      setState(() {
+        _drawing = null;
+        _places[_places.indexOf(place)] = place.copyWith(area: [
+          for (final v in [r.left, r.top, r.right, r.bottom]) v.roundToDouble(),
+        ]);
+      });
+      return;
+    }
     final name = await _askName(FormText.empty);
     if (!mounted) return;
     setState(() => _drawing = null);
@@ -153,14 +165,22 @@ class _FieldPlacesPageState extends State<FieldPlacesPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Mark places')),
+        appBar: TopBar(title: const Text('Mark places')),
         body: Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Text(
-              'Drag on the picture to mark a place. Tap a place to change it.',
-              style: TextStyle(color: Elysium.mutedOf(context)),
-            ),
+            child: _waiting == null
+                ? Text(
+                    'Drag on the picture to mark a place. Tap a place to '
+                    'change it.',
+                    style: TextStyle(color: Elysium.mutedOf(context)),
+                  )
+                : m.Text(
+                    LocaleService.instance
+                        .text('Mark this place: {name}')
+                        .replaceAll('{name}', _waiting!.shown),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
           ),
           Expanded(
             child: Padding(

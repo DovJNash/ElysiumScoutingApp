@@ -67,7 +67,7 @@ class FormHeader extends StatelessWidget {
       if (match case final match? when match.number > 0)
         t(fullMatchTitle(match.level, match.set, match.number)),
       if (red != null) t(red! ? 'Red alliance' : 'Blue alliance'),
-    ].join(' · ');
+    ].inLine();
     return Container(
       padding: const EdgeInsetsDirectional.only(end: 16),
       decoration: BoxDecoration(
@@ -240,7 +240,9 @@ class _QuestionFormState extends State<QuestionForm> {
     final messenger = ScaffoldMessenger.of(context);
     var sent = false;
     try {
-      sent = await widget.onSubmit(_answers, _seconds.clamp(5, 3600));
+      final answers = _answers.copy();
+      countUntouchedAsZero(widget.form, answers);
+      sent = await widget.onSubmit(answers, _seconds.clamp(5, 3600));
     } catch (e) {
       // Not saved on the device: the answers stay here and in the draft.
       messenger.showSnackBar(SnackBar(

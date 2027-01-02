@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/supabase_config.dart';
 import '../theme/elysium_theme.dart';
 import 'update_installer_stub.dart'
     if (dart.library.io) 'update_installer_io.dart'
@@ -30,8 +31,7 @@ class AppRelease {
   });
 
   /// The file for this platform ('' when the release has none).
-  String assetFor(UpdatePlatform platform) =>
-      assets[_nameFor(platform)] ?? '';
+  String assetFor(UpdatePlatform platform) => assets[_nameFor(platform)] ?? '';
 
   /// Its size (0: not known).
   int sizeFor(UpdatePlatform platform) => sizes[_nameFor(platform)] ?? 0;
@@ -125,7 +125,8 @@ class UpdateService extends ChangeNotifier {
       platform == UpdatePlatform.web ||
       (latest != null && latest!.assetFor(platform).isNotEmpty);
 
-  /// "1.3.1" < "1.4.0"; text after a space or dash ("1.2.4 beta") is ignored.
+  /// "1.3.1" < "1.4.0"; text after a space or dash ("1.2.4 beta") is ignored,
+  /// apart from the number of a test ("3.2.0-test.1" < "3.2.0-test.2").
   static int compare(String a, String b) {
     List<int> parts(String v) => v
         .trim()
@@ -140,7 +141,27 @@ class UpdateService extends ChangeNotifier {
       final d = (i < x.length ? x[i] : 0) - (i < y.length ? y[i] : 0);
       if (d != 0) return d.sign;
     }
-    return 0;
+    int test(String v) => int.tryParse(_testOf(v) ?? '') ?? 0;
+    return (test(a) - test(b)).sign;
+  }
+
+  static String? _testOf(String version) =>
+      RegExp(r'-test\.(\d+)$').firstMatch(version.trim())?.group(1);
+
+  /// The newest test version of a list of releases. Only for the test app: the
+  /// real app asks for the latest release, and GitHub never counts a
+  /// pre-release as that.
+  static AppRelease? newestTest(List<dynamic> releases) {
+    AppRelease? newest;
+    for (final json in releases.whereType<Map>()) {
+      if (json['prerelease'] != true || json['draft'] == true) continue;
+      final release = parseRelease(Map<String, dynamic>.from(json));
+      if (release == null || _testOf(release.version) == null) continue;
+      if (newest == null || compare(release.version, newest.version) > 0) {
+        newest = release;
+      }
+    }
+    return newest;
   }
 
   static AppRelease? parseRelease(Map<String, dynamic> json) {
@@ -197,15 +218,17 @@ class UpdateService extends ChangeNotifier {
         return;
       }
       final response = await http.get(
-        Uri.parse('https://api.github.com/repos/$repository/releases/latest'),
+        Uri.parse('https://api.github.com/repos/$repository/releases'
+            '${SupabaseConfig.isTestApp ? '?per_page=50' : '/latest'}'),
         headers: {'Accept': 'application/vnd.github+json'},
       ).timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) {
         throw Exception('GitHub answered ${response.statusCode}');
       }
-      final release = parseRelease(
-        Map<String, dynamic>.from(json.decode(response.body) as Map),
-      );
+      final answer = json.decode(response.body);
+      final release = SupabaseConfig.isTestApp
+          ? newestTest(answer as List)
+          : parseRelease(Map<String, dynamic>.from(answer as Map));
       if (release == null) throw Exception('No release found');
       latest = release;
       checkedAt = DateTime.now();

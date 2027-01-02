@@ -259,7 +259,7 @@ class _RoleHomeState extends State<RoleHome> with WhileShown {
     final all = EventWork.instance.mine.length;
     return [
       _Part('Your next match', children: [
-        _NextMatch(event: _event, assignment: next.first),
+        NextMatchToScout(event: _event, assignment: next.first),
       ]),
       if (after.isNotEmpty)
         _Part(
@@ -413,8 +413,8 @@ class _RoleHomeState extends State<RoleHome> with WhileShown {
     String matches(List<MatchAssignment> list) => [
           for (final a in list)
             '${_t(fullMatchTitle(a.matchLevel, a.setNumber, a.matchNumber))}'
-                '${a.hasTeam ? ' (\u2066${a.teamNumber}\u2069)' : ''}',
-        ].join(', ');
+                '${a.hasTeam ? ' (${a.teamNumber})' : ''}',
+        ].inLine(', ');
     return [
       _Part('Missing forms', children: [
         if (missing.isEmpty)
@@ -513,7 +513,7 @@ class _RoleHomeState extends State<RoleHome> with WhileShown {
       return [
         _t(match.title),
         if (start != null) startsIn(start),
-      ].join(' · ');
+      ].inLine();
     }
 
     return [
@@ -692,11 +692,21 @@ TeamInfo _teamOf(CompetitionInfo event, int number) =>
     event.teams.where((t) => t.number == number).firstOrNull ??
     TeamInfo.unlisted(number);
 
-/// The next match to scout: the robot, when it starts, and the button.
-class _NextMatch extends StatelessWidget {
+/// The next match to scout: the robot, when it starts, and the button. Also
+/// on the Scouting page (V3.2).
+class NextMatchToScout extends StatelessWidget {
   final CompetitionInfo event;
   final MatchAssignment assignment;
-  const _NextMatch({required this.event, required this.assignment});
+
+  /// Opens the form (null: the Scout section does it).
+  final VoidCallback? onStart;
+
+  const NextMatchToScout({
+    super.key,
+    required this.event,
+    required this.assignment,
+    this.onStart,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -774,7 +784,7 @@ class _NextMatch extends StatelessWidget {
                         if (red != null)
                           _t(red ? 'Red alliance' : 'Blue alliance'),
                         if (a.isSuper) _t('Super Scouting'),
-                      ].join(' · '),
+                      ].inLine(),
                       style: TextStyle(
                         color: allianceColor(context, red),
                         fontWeight: FontWeight.w600,
@@ -788,7 +798,7 @@ class _NextMatch extends StatelessWidget {
           const Text('You choose the robot when you start.'),
         const SizedBox(height: 14),
         FilledButton(
-          onPressed: () => AppNavigation.scout(a),
+          onPressed: onStart ?? () => AppNavigation.scout(a),
           child: Text(started ? 'Continue' : 'Start scouting'),
         ),
       ],
@@ -819,12 +829,12 @@ class _ScoutRow extends StatelessWidget {
       title: [
         _t(fullMatchTitle(a.matchLevel, a.setNumber, a.matchNumber)),
         if (!late && start != null) startsIn(start),
-      ].join(' · '),
+      ].inLine(),
       under: [
         if (a.hasTeam) teamTitle(_teamOf(event, a.teamNumber)),
         if (a.isSuper) _t('Super Scouting'),
         if (late) _t('The match was played'),
-      ].join(' · '),
+      ].inLine(),
       onTap: () => AppNavigation.scout(a),
     );
   }
@@ -845,7 +855,7 @@ class _DraftRow extends StatelessWidget {
         teamTitle(_teamOf(event, d.team)),
         if (d.kind == FormKind.superScouting) _t('Super Scouting'),
         _t('Unfinished form'),
-      ].join(' · '),
+      ].inLine(),
       onTap: () {
         if (d.kind == FormKind.pit) {
           // The pit page lists it with a button to continue.

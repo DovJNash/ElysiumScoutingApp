@@ -119,7 +119,7 @@ void main() {
       ..remove('fuelCountsAreRanges');
     final legacy = ScoutingEntry.fromMap(legacyMap);
     expect(legacy.fuelCountsAreRanges, isFalse);
-    expect(legacy.detailRows()['Autonomous fuels shot'], '0');
+    expect(legacy.detailRows()['AUTO fuels shot'], '0');
 
     final ranged = ScoutingEntry.fromMap({
       ...entry.toSqliteMap(),
@@ -127,7 +127,7 @@ void main() {
       'autoShoot': 2,
     });
     expect(ranged.fuelCountsAreRanges, isTrue);
-    expect(ranged.detailRows()['Autonomous fuels shot'], '50–74 fuels (50+).');
+    expect(ranged.detailRows()['AUTO fuels shot'], '50–74 fuels (50+).');
     expect(ranged.estimatedFuelValue(2), 62);
     expect(ranged.toSupabaseMap()['fuelCountsAreRanges'], isTrue);
   });
@@ -462,7 +462,7 @@ void main() {
       );
     }
 
-    test('teleop order depends on the autonomous result', () {
+    test('teleop order depends on the AUTO result', () {
       expect(ScoutingV4Data.phaseOrder(allianceWon: true),
           [false, true, false, true]);
       expect(ScoutingV4Data.phaseOrder(allianceWon: false),
@@ -535,13 +535,13 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await LocaleService.instance.setLocale(const Locale('he'));
       final he = LocaleService.instance;
-      expect(he.text('Qualification 5'), 'קוואל 5');
+      expect(he.text('Qualification 5'), 'Qualification 5');
       expect(he.text('How many cycles did the robot do?'),
           'כמה סייקלים הרובוט ביצע?');
       expect(he.text('3 fuels'), '3 Fuel');
       expect(he.text('Phase 2 · Active · Balls shot'),
           'שיפט 2 · פעיל · Fuel שנורו');
-      expect(he.text('Endgame · Climb level'), 'אנדגיים · רמת טיפוס');
+      expect(he.text('Endgame · Climb level'), 'Endgame · רמת Climb');
     });
   });
 
@@ -657,7 +657,7 @@ void main() {
     });
 
     test('every season in the pickers is one the TBA proxy allows', () {
-      expect(CompetitionRepository.seasons, [2026, 2027]);
+      expect(CompetitionRepository.seasons, [2027]);
     });
 
     test('the official ranking is read with the columns TBA reports', () {
@@ -702,7 +702,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await LocaleService.instance.setLocale(const Locale('he'));
       final he = LocaleService.instance;
-      expect(he.text('Quals 2'), 'קוואל 2');
+      expect(he.text('Quals 2'), 'Qualification 2');
       expect(he.text('Official data'), 'נתונים רשמיים');
       expect(he.text('Scouting data'), 'נתוני סקאוטינג');
       expect(he.text('Home'), 'בית');

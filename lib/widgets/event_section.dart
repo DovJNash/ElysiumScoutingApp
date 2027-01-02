@@ -390,11 +390,14 @@ class _EventSectionState extends State<EventSection> {
                             message: 'They show here after the first '
                                 'qualification matches.',
                           ),
-                        _ => const EmptyState(
-                            icon: Icons.emoji_events_outlined,
-                            title: 'No playoffs yet',
-                            message: 'The alliances and the bracket show here '
-                                'once the playoffs are set.',
+                        _ => const Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: EmptyState(
+                              icon: Icons.emoji_events_outlined,
+                              title: 'No playoffs yet',
+                              message: 'The alliances and the bracket show '
+                                  'here once the playoffs are set.',
+                            ),
                           ),
                       },
               ],
@@ -513,7 +516,7 @@ class EventTeamsView extends StatelessWidget {
       '${info.teams.length} ${t('teams')}',
       if (info.city.isNotEmpty) info.city,
       if (info.dates.isNotEmpty) '\u2066${info.dates}\u2069',
-    ].join(' · ');
+    ].inLine();
     return ListView.separated(
       padding: const EdgeInsets.only(bottom: 16),
       itemCount: info.teams.length + 1,
@@ -541,7 +544,7 @@ class EventTeamsView extends StatelessWidget {
         return _TeamRow(
           info: info,
           team: team,
-          subtitle: parts.isEmpty ? null : parts.join(' · '),
+          subtitle: parts.isEmpty ? null : parts.inLine(),
         );
       },
     );
@@ -745,7 +748,7 @@ class _EventRankingsViewState extends State<EventRankingsView> {
             if (!official) '${t('Rank')} ${row.rank}',
             '\u2066${row.record}\u2069',
             '${row.played} ${t('matches')}',
-          ].join(' · '),
+          ].inLine(),
           value: sort.shown(row),
         );
       },
@@ -753,7 +756,7 @@ class _EventRankingsViewState extends State<EventRankingsView> {
   }
 }
 
-/// The alliances and the bracket.
+/// The alliances and the bracket. In English in the Hebrew app too (V3.2).
 class EventPlayoffsView extends StatelessWidget {
   final EventInfo info;
   const EventPlayoffsView({super.key, required this.info});
@@ -766,93 +769,97 @@ class EventPlayoffsView extends StatelessWidget {
         playoffs.alliances.every((a) => a.captainKnown);
     Widget heading(String text) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
-          child: Text(
+          child: material.Text(
             text,
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
         );
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        if (playoffs.alliances.isNotEmpty) ...[
-          heading('Alliances'),
-          if (captains)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'The first team is the captain.',
-                style: TextStyle(color: muted, fontSize: 13),
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          if (playoffs.alliances.isNotEmpty) ...[
+            heading('Alliances'),
+            if (captains)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: material.Text(
+                  'The first team is the captain.',
+                  style: TextStyle(color: muted, fontSize: 13),
+                ),
               ),
-            ),
-          for (final (i, alliance) in playoffs.alliances.indexed) ...[
-            if (i > 0) const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 30,
-                    child: material.Text(
-                      alliance.number > 0 ? '${alliance.number}' : '',
-                      style: TextStyle(color: muted),
+            for (final (i, alliance) in playoffs.alliances.indexed) ...[
+              if (i > 0) const Divider(height: 1),
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 30,
+                      child: material.Text(
+                        alliance.number > 0 ? '${alliance.number}' : '',
+                        style: TextStyle(color: muted),
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: Wrap(
-                      children: [
-                        for (final (n, team) in alliance.teams.indexed)
-                          InkWell(
-                            onTap: () => _openTeam(context, info, team),
-                            child: Padding(
-                              padding: const EdgeInsetsDirectional.fromSTEB(
-                                  0, 9, 20, 9),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  material.Text(
-                                    '$team',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: captains && n == 0
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: _isOwn(team)
-                                          ? Theme.of(context)
-                                              .colorScheme
-                                              .primary
-                                          : null,
+                    Expanded(
+                      child: Wrap(
+                        children: [
+                          for (final (n, team) in alliance.teams.indexed)
+                            InkWell(
+                              onTap: () => _openTeam(context, info, team),
+                              child: Padding(
+                                padding: const EdgeInsetsDirectional.fromSTEB(
+                                    0, 9, 20, 9),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    material.Text(
+                                      '$team',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: captains && n == 0
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: _isOwn(team)
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                            : null,
+                                      ),
                                     ),
-                                  ),
-                                  if (info.nameOf(team) case final name
-                                      when name.isNotEmpty)
-                                    ConstrainedBox(
-                                      constraints:
-                                          const BoxConstraints(maxWidth: 110),
-                                      child: TeamNameText(name),
-                                    ),
-                                ],
+                                    if (info.nameOf(team) case final name
+                                        when name.isNotEmpty)
+                                      ConstrainedBox(
+                                        constraints:
+                                            const BoxConstraints(maxWidth: 110),
+                                        child: TeamNameText(name),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
+            ],
+          ],
+          if (playoffs.shape != null) ...[
+            heading('Bracket'),
+            PlayoffBracket(playoffs: playoffs),
+          ] else if (playoffs.matches.isNotEmpty) ...[
+            heading('Playoff matches'),
+            for (final (i, match) in playoffs.matches.indexed) ...[
+              if (i > 0) const Divider(height: 1),
+              EventMatchRow(match: match),
+            ],
           ],
         ],
-        if (playoffs.shape != null) ...[
-          heading('Bracket'),
-          PlayoffBracket(playoffs: playoffs),
-        ] else if (playoffs.matches.isNotEmpty) ...[
-          heading('Playoff matches'),
-          for (final (i, match) in playoffs.matches.indexed) ...[
-            if (i > 0) const Divider(height: 1),
-            EventMatchRow(match: match),
-          ],
-        ],
-      ],
+      ),
     );
   }
 }
@@ -954,7 +961,7 @@ class EventTeamPage extends StatelessWidget {
           ],
         );
     return Scaffold(
-      appBar: AppBar(
+      appBar: TopBar(
         title: material.Text(
           name.isEmpty ? '$team' : '$team — $name',
           overflow: TextOverflow.ellipsis,

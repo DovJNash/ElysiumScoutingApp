@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 import '../models/team_model.dart';
+import '../services/english_only.dart';
 import '../services/locale_service.dart';
 import '../services/quals_generator.dart';
 import '../services/tba_service.dart';
@@ -15,8 +16,8 @@ class EditedCompetition {
   const EditedCompetition({required this.name, required this.teams});
 }
 
-/// "Edit competition": the name and the teams of a competition the team made
-/// (new ones are copies of real events, see [PracticeCompetitionPage]).
+/// The name and the teams of a competition the team made, or of a new one
+/// ([initial] without an id, see [PracticeCompetitionPage]).
 /// Pops with an [EditedCompetition], or null when cancelled.
 class EditCompetitionPage extends StatefulWidget {
   final CompetitionInfo initial;
@@ -48,6 +49,7 @@ class _EditCompetitionPageState extends State<EditCompetitionPage> {
   }
 
   bool _loading = true;
+  late final bool _isNew = widget.initial.id.isEmpty;
   final Set<int> _selected = {};
 
   @override
@@ -145,8 +147,9 @@ class _EditCompetitionPageState extends State<EditCompetitionPage> {
     final shown = _shown;
     final count = _chosenNumbers.length;
     return Scaffold(
-      appBar: AppBar(
-        title: const ElysiumAppBarTitle('Edit competition'),
+      appBar: TopBar(
+        title: ElysiumAppBarTitle(
+            _isNew ? 'Create competition' : 'Edit competition'),
       ),
       body: Column(
         children: [
@@ -155,6 +158,7 @@ class _EditCompetitionPageState extends State<EditCompetitionPage> {
             child: Column(
               children: [
                 TextField(
+                  inputFormatters: const [EnglishOnly()],
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
                   decoration: InputDecoration(
@@ -175,12 +179,14 @@ class _EditCompetitionPageState extends State<EditCompetitionPage> {
                 height: 52,
                 child: ElevatedButton.icon(
                   onPressed: _save,
-                  icon: const Icon(Icons.save_rounded),
+                  icon: Icon(_isNew ? Icons.add_rounded : Icons.save_rounded),
                   label: Text(
                     count < QualsGenerator.minTeams
                         ? 'Choose at least ${QualsGenerator.minTeams} teams '
                             '($count chosen)'
-                        : 'Save changes ($count teams)',
+                        : _isNew
+                            ? 'Create competition ($count teams)'
+                            : 'Save changes ($count teams)',
                   ),
                 ),
               ),
@@ -232,6 +238,7 @@ class _EditCompetitionPageState extends State<EditCompetitionPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
           child: TextField(
+            inputFormatters: const [EnglishOnly()],
             controller: _search,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(

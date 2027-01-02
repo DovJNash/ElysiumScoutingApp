@@ -9,17 +9,23 @@ import '../models/pit_scouting_entry.dart';
 import '../models/scouting_entry.dart';
 import '../models/scouting_form_config.dart';
 import '../models/super_scouting_entry.dart';
+import '../models/team_model.dart';
+import '../services/analytics_service.dart';
+import '../services/data_repository.dart';
+import '../services/event_averages.dart';
 import '../services/form_edit_service.dart';
 import '../services/form_library.dart';
-import '../services/form_settings_service.dart';
 import '../services/locale_service.dart';
+import '../services/super_summary.dart';
 import '../theme/elysium_theme.dart';
 import 'entry_detail_dialog.dart';
 import 'event_bar.dart' show EmptyState;
 import 'localized_text.dart';
 import 'question_form.dart';
 import 'question_view.dart';
+import 'robot_photo.dart';
 import 'robot_spot_picker.dart';
+import 'team_numbers_view.dart' show shortNumber;
 
 /// The question of a pit visit after a match (V1.5). It is about that match,
 /// so it is not part of the form file.
@@ -55,6 +61,13 @@ class FilledFormPage extends StatefulWidget {
   final List<FormQuestion> first;
   final Map<String, String> firstAnswers;
 
+  /// What the team usually gets, beside each answer (V3.2). Only shown, never
+  /// a part of the form.
+  final TeamAverages? averages;
+
+  /// Shows the picture of this robot (a pit form).
+  final ({String event, int team})? robot;
+
   final Future<void> Function(
       TeamForm form, FormAnswers answers, bool robotShowed) onSave;
 
@@ -69,6 +82,8 @@ class FilledFormPage extends StatefulWidget {
     this.robotShowed = true,
     this.first = const [],
     this.firstAnswers = const {},
+    this.averages,
+    this.robot,
     required this.onSave,
   });
 
@@ -80,11 +95,24 @@ class FilledFormPage extends StatefulWidget {
     return [
       if (match.isNotEmpty) t(match),
       '${t('Team')} \u2066$team\u2069',
-    ].join(' · ');
+    ].inLine();
   }
 
+  /// The numbers of the robot at the event, from the forms of our scouts.
+  static TeamStandingSummary? _ours(ScoutingEntry e) =>
+      AnalyticsService.computeTeamStandings(
+        competition:
+            CompetitionInfo(id: e.competition, name: '', teams: const []),
+        scoutingEntries: [
+          for (final other in DataRepository.instance.scouting)
+            if (other.teamNum == e.teamNum) other,
+        ],
+        superEntries: const [],
+      ).firstOrNull;
+
+  /// [numbers]: the numbers the averages come from (null: our forms).
   static Future<void> openMatch(BuildContext context, ScoutingEntry e,
-          {bool canEdit = false}) =>
+          {bool canEdit = false, TeamStandingSummary? numbers}) =>
       _open(
         context,
         FilledFormPage(
@@ -96,6 +124,10 @@ class FilledFormPage extends StatefulWidget {
           createdAt: e.createdAt,
           canEdit: canEdit,
           robotShowed: e.robotShowed,
+          averages: switch (numbers ?? _ours(e)) {
+            null => null,
+            final team => TeamAverages.of(team),
+          },
           onSave: (form, answers, robotShowed) => FormEditService.saveMatch(
             matchEntry(
               form,
@@ -140,6 +172,12 @@ class FilledFormPage extends StatefulWidget {
         scouterName: e.scouterName,
         createdAt: e.createdAt,
         canEdit: canEdit,
+        averages: superAverages([
+          for (final other in DataRepository.instance.superScouting)
+            if (other.teamNum == e.teamNum &&
+                other.competition == e.competition)
+              other,
+        ]),
         onSave: (form, answers, _) => FormEditService.saveSuper(
           superEntry(
             form,
@@ -178,6 +216,7 @@ class FilledFormPage extends StatefulWidget {
         canEdit: canEdit,
         first: [if (visit.isNotEmpty) malfunctionQuestion(visit)],
         firstAnswers: {broken: old[broken] ?? ''},
+        robot: (event: e.competition, team: e.teamNum),
         onSave: (form, answers, _) => FormEditService.savePit(
           pitEntry(
             form,
@@ -278,7 +317,7 @@ class _FilledFormPageState extends State<FilledFormPage> {
               if (!didPop) _leave();
             },
             child: Scaffold(
-              appBar: AppBar(
+              appBar: TopBar(
                 title: Text(_editing ? 'Edit form' : widget.kind.title),
                 actions: [
                   if (widget.canEdit && !_editing && (form?.exact ?? false))
@@ -330,22 +369,45 @@ class _FilledFormPageState extends State<FilledFormPage> {
         },
       );
 
-  List<Widget> _rows(BuildContext context, TeamForm form) {
-    final settings = FormSettingsService.instance;
-    final asked = [
-      ...widget.first,
-      for (final q in form.asked(_answers))
-        // A question the team leaves out was not asked.
-        if (!q.optional ||
-            _answers.isDone(q.key) ||
-            settings.shows('${widget.kind.id}.${q.key}'))
-          q,
+  /// "Team average: 3.5/5" ('' for a question without one).
+  String _average(FormQuestion q) {
+    final averages = widget.averages;
+    final all = averages?.average(q);
+    if (averages == null || all == null) return '';
+    final t = LocaleService.instance.text;
+    final parts = [
+      if (q.split)
+        for (final (period, name) in const [
+          (autoPeriod, 'AUTO'),
+          (teleopPeriod, 'Teleop'),
+        ])
+          if (averages.average(q, period) case final v?)
+            '${t(name)} ${shortNumber(v)}',
     ];
+    final text = parts.isNotEmpty
+        ? parts.inLine()
+        : '${shortNumber(all)}${q.kind == QuestionKind.rating ? '/5' : ''}';
+    return '${t('Team average')}: $text'
+        '${averages.seen(q) == 1 ? ' (${t('From 1 match')})' : ''}';
+  }
+
+  List<Widget> _rows(BuildContext context, TeamForm form) {
+    final asked = [...widget.first, ...form.asked(_answers)];
     return [
-      m.Text(
-        widget.title,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-      ),
+      Row(children: [
+        Expanded(
+          child: m.Text(
+            widget.title,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (widget.robot case (:final event, :final team))
+          RobotPhotoThumb(
+            event: event,
+            team: TeamInfo.unlisted(team),
+            size: 56,
+          ),
+      ]),
       if (!form.exact)
         Padding(
           padding: const EdgeInsets.only(top: 6),
@@ -385,7 +447,7 @@ class _FilledFormPageState extends State<FilledFormPage> {
               ),
             )
           else
-            AnswerRow(question: q, answers: _answers),
+            AnswerRow(question: q, answers: _answers, average: _average(q)),
     ];
   }
 }
@@ -394,7 +456,15 @@ class _FilledFormPageState extends State<FilledFormPage> {
 class AnswerRow extends StatelessWidget {
   final FormQuestion question;
   final FormAnswers answers;
-  const AnswerRow({super.key, required this.question, required this.answers});
+
+  /// What the team usually gets ('' for none).
+  final String average;
+  const AnswerRow({
+    super.key,
+    required this.question,
+    required this.answers,
+    this.average = '',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -451,8 +521,18 @@ class AnswerRow extends StatelessWidget {
                 ),
               ),
             )
+          else if (average.isEmpty)
+            value
           else
-            value,
+            Wrap(
+              spacing: 16,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                value,
+                m.Text(average, style: TextStyle(color: muted, fontSize: 13.5)),
+              ],
+            ),
         ],
       ),
     );

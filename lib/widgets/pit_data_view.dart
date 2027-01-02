@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' as material show Text;
 import '../models/pit_scouting_entry.dart';
 import '../models/scouting_form_config.dart';
 import '../models/team_model.dart';
+import '../services/english_only.dart';
 import '../services/form_library.dart';
 import '../services/locale_service.dart';
 import '../services/pit_scouting_service.dart';
@@ -11,6 +12,7 @@ import 'localized_text.dart';
 import 'team_picker.dart';
 import 'filled_by.dart';
 import 'form_viewer.dart';
+import 'robot_photo.dart';
 import '../services/auth_service.dart';
 import '../models/user_model.dart';
 
@@ -147,6 +149,7 @@ class _PitDataViewState extends State<PitDataView> {
                 ),
               const SizedBox(height: 12),
               TextField(
+                inputFormatters: const [EnglishOnly()],
                 controller: _search,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
@@ -203,6 +206,7 @@ class _PitDataViewState extends State<PitDataView> {
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
         ),
+        RobotPhotoThumb(event: comp.id, team: team),
       ],
     );
     final subtitle = Padding(
@@ -267,7 +271,7 @@ class _PitDataViewState extends State<PitDataView> {
         for (final field in PitScoutingV5Config.legacyFields)
           if ((v5[field.key] ?? '').isNotEmpty) (field.label, v5[field.key]!),
       ] else ...[
-        ('Autonomous types', entry.autonomousTypes),
+        ('AUTO types', entry.autonomousTypes),
         ('What the team does well', entry.strengths),
         ('What is difficult for the team', entry.difficulties),
         ('How the team plays defense', entry.defense),

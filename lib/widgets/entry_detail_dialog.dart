@@ -151,7 +151,7 @@ class FilledByBanner extends StatelessWidget {
                     [
                       if (when.isNotEmpty) '\u2066$when\u2069',
                       if (editing) t('Editing: changes are saved for everyone'),
-                    ].join(' · '),
+                    ].inLine(),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: Elysium.mutedOf(context),

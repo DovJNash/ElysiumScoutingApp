@@ -99,6 +99,10 @@ class PickListService extends ChangeNotifier {
   /// The saved list was read from the device.
   bool opened = false;
 
+  /// Whether the team has a list is known: the server answered, now or
+  /// before the app started again.
+  bool get known => syncedAt != null || _since != null;
+
   bool get hasUnsent => _waiting.isNotEmpty || _sending.isNotEmpty;
 
   /// Answers instead of the server in tests.
@@ -119,12 +123,13 @@ class PickListService extends ChangeNotifier {
 
   String get _key => 'pick_list_${_team}_$_event';
 
-  /// The teams in their order, the ones not to pick included.
+  /// The teams in their order, the ones not to pick included: also one that
+  /// an older app removed from the list.
   List<PickRow> get rows {
     final robots = {..._saved.keys, ..._sending.keys, ..._waiting.keys};
     return [
       for (final robot in robots)
-        if (of(robot) case final row? when !row.removed) row,
+        if (of(robot) case final row? when !row.removed || row.doNotPick) row,
     ]..sort((a, b) {
         final by = a.position.compareTo(b.position);
         return by != 0 ? by : a.robot.compareTo(b.robot);
@@ -217,6 +222,34 @@ class PickListService extends ChangeNotifier {
     unawaited(_save());
     unawaited(sync());
   }
+
+  /// Adds [robots] at the end of our order (V3.2).
+  void add(List<int> robots) {
+    final last = rows.where((r) => !r.doNotPick).lastOrNull?.position ?? 0;
+    change({
+      for (final (i, robot) in robots.indexed)
+        robot: {'position': last + 1 + i, 'removed': false},
+    });
+  }
+
+  /// Takes [robots] out of our order again, if the list of [event] is still
+  /// the open one.
+  void takeOut(String event, List<int> robots) {
+    if (_event != event) return;
+    change({
+      for (final robot in robots) robot: {'removed': true},
+    });
+  }
+
+  /// Empties our order. The notes and "do not pick" stay, and those teams
+  /// stay on the list, so the older apps show them too. They wait behind the
+  /// teams that are added from now on.
+  void startEmpty() => change({
+        for (final (i, r) in rows.indexed)
+          r.robot: r.doNotPick
+              ? {'position': 1000.0 + i}
+              : {'removed': true, 'taken': false},
+      });
 
   /// Puts [robot] at [index] among [others], the teams it is moved between.
   void move(int robot, List<PickRow> others, int index) {

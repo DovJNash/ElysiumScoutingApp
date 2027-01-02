@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/english_only.dart';
+
 /// Right-to-left for text that starts with Hebrew or Arabic, left-to-right
 /// for text that starts with Latin letters, null (the screen's direction)
 /// while there is no letter yet.
@@ -37,6 +39,9 @@ class AutoDirectionTextField extends StatefulWidget {
   final TextInputAction? textInputAction;
   final bool readOnly;
 
+  /// Only the Hebrew of a form is not typed in English (V3.2).
+  final bool englishOnly;
+
   const AutoDirectionTextField({
     super.key,
     required this.controller,
@@ -48,6 +53,7 @@ class AutoDirectionTextField extends StatefulWidget {
     this.textCapitalization = TextCapitalization.sentences,
     this.textInputAction,
     this.readOnly = false,
+    this.englishOnly = true,
   });
 
   @override
@@ -95,7 +101,10 @@ class _AutoDirectionTextFieldState extends State<AutoDirectionTextField> {
       maxLines: widget.maxLines,
       keyboardType: widget.keyboardType ??
           (multiline ? TextInputType.multiline : TextInputType.text),
-      inputFormatters: widget.inputFormatters,
+      inputFormatters: [
+        if (widget.englishOnly) const EnglishOnly(),
+        ...?widget.inputFormatters,
+      ],
       textCapitalization: widget.textCapitalization,
       textInputAction: widget.textInputAction,
       readOnly: widget.readOnly,

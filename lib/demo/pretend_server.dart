@@ -61,6 +61,10 @@ class PretendServer extends http.BaseClient {
     'form_image_put',
     'send_pit_alert',
     'claim_pit_alert',
+    'team_sharing_set',
+    'admin_team_sharing_on',
+    'admin_english_names',
+    'robot_photo_put',
   };
 
   /// When the test app was opened for the first time, and when the event's
@@ -87,6 +91,11 @@ class PretendServer extends http.BaseClient {
   final _competitions = <Map<String, dynamic>>[];
   final _schedules = <Map<String, dynamic>>[];
   List<dynamic> _hidden = [];
+
+  /// The answers to "Does your team want shared scouting?".
+  final _sharing = <Object?, bool>{};
+  final _photos = <Map<String, dynamic>>[];
+  bool _englishNames = false;
 
   DateTime get _now => (_replaying ?? _clock()).toUtc();
   String get _stamp => _now.toIso8601String();
@@ -313,8 +322,9 @@ class PretendServer extends http.BaseClient {
         'user_name': p['name'],
         'user_role': p['role'],
         'team_number': p['team'],
-        'team_name': p['team'] == 1690 ? 'Orbit' : 'Elysium',
+        'team_name': _teamName(p['team']),
       };
+  static String _teamName(Object? team) => team == 1690 ? 'Orbit' : 'Elysium';
 
   Object? _call(String fn, Map<String, dynamic> a) {
     if (fn == 'app_login_any' || fn == 'app_login') {
@@ -326,6 +336,7 @@ class PretendServer extends http.BaseClient {
             {'program': 'frc', ..._team(p)},
       ];
     }
+    if (fn == 'app_options') return {'english_names': _englishNames};
     final me = _person(a['p_user_id'] ?? a['p_requester_id']);
     if (a['p_password'] != password) {
       throw const _Refused(
@@ -341,6 +352,13 @@ class PretendServer extends http.BaseClient {
       if (!allowed) throw _Refused('42501', why, 401);
     }
 
+    // A team that said No gives nothing and gets nothing.
+    bool private(Object? team) => _sharing[team] == false;
+    bool open(Map<String, dynamic> row) =>
+        !private(_person(row['scouterId'] ?? row['assigned_to'])['team']);
+    void needSharing() =>
+        need(!private(team), 'Your team does not take part in shared scouting');
+
     switch (fn) {
       case 'network_status':
         return {
@@ -349,8 +367,77 @@ class PretendServer extends http.BaseClient {
               .where((f) => f['competition'] == competition && ours(f))
               .length,
           'forms_needed': 4,
-          'data_open': competition.isNotEmpty,
+          'data_open': competition.isNotEmpty && !private(team),
+          'sharing': _sharing[team],
         };
+      case 'team_sharing_set':
+        need(leader, 'Only a Leader can do this.');
+        return _sharing[team] = a['p_shared'] == true;
+      case 'admin_private_teams':
+        need(leader, 'Only an admin can do this');
+        return [
+          for (final e in _sharing.entries)
+            if (!e.value)
+              {
+                'team_number': e.key,
+                'team_name': _teamName(e.key),
+              },
+        ];
+      case 'admin_team_sharing_on':
+        need(leader, 'Only an admin can do this');
+        if (!_sharing.containsKey(a['p_team'])) {
+          throw const _Refused('P0002', 'This team did not choose yet.', 500);
+        }
+        return _sharing[a['p_team']] = true;
+
+      // Names.
+      case 'account_name':
+        return me['name'];
+      case 'admin_accounts':
+        need(leader, 'Only an admin can do this');
+        return [
+          for (final p in _people)
+            {'program': 'frc', ..._team(p)}..remove('team_name'),
+        ];
+      case 'admin_english_names':
+        need(leader, 'Only an admin can do this');
+        return _englishNames = a['p_on'] == true;
+
+      // Pictures of the robots: of a private team only for itself.
+      case 'robot_photo_put':
+        final own = private(team) ? team : null;
+        _photos
+          ..removeWhere((x) =>
+              x['competition'] == competition &&
+              x['team_number'] == a['p_team'] &&
+              x['owner'] == own)
+          ..add({
+            'competition': competition,
+            'team_number': a['p_team'],
+            'image': a['p_image'],
+            'mime': a['p_mime'],
+            'updated_at': _stamp,
+            'by': team,
+            'owner': own,
+          });
+        return _stamp;
+      case 'robot_photos_since':
+        return [
+          for (final x in _photos)
+            if (x['competition'] == competition &&
+                _after(x['updated_at'], a['p_since']) &&
+                (x['by'] == team ||
+                    x['owner'] == null && !private(team) && !private(x['by'])))
+              {
+                for (final k in const [
+                  'team_number',
+                  'image',
+                  'mime',
+                  'updated_at',
+                ])
+                  k: x[k],
+              },
+        ];
       case 'team_form_settings_get':
         return _hidden;
       case 'leader_save_form_settings':
@@ -366,9 +453,11 @@ class PretendServer extends http.BaseClient {
       case 'team_pit_scouting':
         return _forms['pit']!.where(ours).toList();
       case 'all_teams_scouting_since':
+        needSharing();
         return [
           for (final f in _since(
-              _forms['scouting']!.where((f) => f['competition'] == competition),
+              _forms['scouting']!
+                  .where((f) => f['competition'] == competition && open(f)),
               a))
             {
               for (final e in f.entries)
@@ -380,6 +469,7 @@ class PretendServer extends http.BaseClient {
             },
         ];
       case 'all_teams_deleted_since':
+        needSharing();
         return [
           for (final d in _deleted)
             if (d['kind'] == 'scouting' &&
@@ -452,7 +542,8 @@ class PretendServer extends http.BaseClient {
         need(leader, 'Only a Leader can view team assignments');
         return [
           for (final x in _assignments)
-            if (x['competition_id'] == competition)
+            if (x['competition_id'] == competition &&
+                (ours(x) || !private(team) && open(x)))
               {
                 ..._mine(x)..remove('competition_id'),
                 'assigned_to': ours(x) ? x['assigned_to'] : null,
@@ -462,7 +553,8 @@ class PretendServer extends http.BaseClient {
       case 'team_assignment_overview':
         return [
           for (final x in _assignments)
-            if (x['competition_id'] == competition && (leader || ours(x)))
+            if (x['competition_id'] == competition &&
+                (ours(x) || leader && !private(team) && open(x)))
               {...x}..remove('competition_id'),
         ];
       case 'leader_team_members':

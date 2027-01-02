@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
 import '../models/team_model.dart';
+import '../services/english_only.dart';
 import '../services/locale_service.dart';
 import '../services/tba_service.dart';
 import '../theme/elysium_theme.dart';
@@ -107,7 +108,7 @@ class _TbaEventPickerPageState extends State<TbaEventPickerPage> {
     final shown = _shown;
     final muted = Elysium.mutedOf(context);
     return Scaffold(
-      appBar: AppBar(
+      appBar: TopBar(
         title: const ElysiumAppBarTitle('Select event'),
       ),
       body: Column(
@@ -116,21 +117,24 @@ class _TbaEventPickerPageState extends State<TbaEventPickerPage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Row(
               children: [
-                DropdownButton<int>(
-                  value: _year,
-                  items: [
-                    for (final y in CompetitionRepository.seasons.reversed)
-                      DropdownMenuItem(value: y, child: material.Text('$y')),
-                  ],
-                  onChanged: (y) {
-                    if (y == null || y == _year) return;
-                    setState(() => _year = y);
-                    _load();
-                  },
-                ),
-                const SizedBox(width: 12),
+                if (CompetitionRepository.seasons.length > 1) ...[
+                  DropdownButton<int>(
+                    value: _year,
+                    items: [
+                      for (final y in CompetitionRepository.seasons.reversed)
+                        DropdownMenuItem(value: y, child: material.Text('$y')),
+                    ],
+                    onChanged: (y) {
+                      if (y == null || y == _year) return;
+                      setState(() => _year = y);
+                      _load();
+                    },
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: TextField(
+                    inputFormatters: const [EnglishOnly()],
                     controller: _search,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
@@ -188,7 +192,7 @@ class _TbaEventPickerPageState extends State<TbaEventPickerPage> {
           subtitle: material.Text(
             [event.key, place, event.startDate]
                 .where((p) => p.isNotEmpty)
-                .join(' · '),
+                .inLine(),
             textDirection: TextDirection.ltr,
           ),
           trailing: _opening == event.key

@@ -104,7 +104,7 @@ void main() {
     });
   });
 
-  test('the pause is between Autonomous and Teleop', () {
+  test('the pause is between AUTO and Teleop', () {
     expect(MatchClock.teleopStart, s(23));
     expect([
       for (final n in [19, 20, 22, 23]) MatchClock.inPause(s(n))
@@ -196,7 +196,7 @@ void main() {
 
     testWidgets('only the button starts the clock', (tester) async {
       await open(tester, ftc, null);
-      expect(find.text('Did the robot move in Autonomous?'), findsOneWidget);
+      expect(find.text('Did the robot move in AUTO?'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
       final start = find.text('The match started: start the timer');
       expect(start, findsOneWidget);
@@ -205,7 +205,7 @@ void main() {
       await tester.pump();
       expect(start, findsNothing);
       expect(onClock('2:30'), findsOneWidget);
-      expect(onClock('Autonomous'), findsOneWidget);
+      expect(onClock('AUTO'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Stop the timer'));
       await tester.pump(const Duration(seconds: 3));

@@ -1,11 +1,79 @@
+import 'package:flutter/material.dart' hide Text;
+
 import '../models/team_model.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
 import '../services/saved_picture.dart';
 import '../services/tba_service.dart';
+import 'localized_text.dart';
 import 'shift_grid.dart';
 
-String _t(String text) => LocaleService.instance.text(text);
+/// A text in the language of the picture.
+typedef _Words = String Function(String text);
+
+/// What the picture of the assignments shows (V3.2).
+typedef PictureChoice = ({bool isSuper, bool hebrew});
+
+/// Asks for Regular or Super and for the language, before the picture is
+/// saved. Hebrew is chosen, whatever the app's language is. Null: closed.
+Future<PictureChoice?> askPicture(
+  BuildContext context, {
+  required bool regular,
+  required bool special,
+}) {
+  var isSuper = !regular && special;
+  var hebrew = true;
+  return showModalBottomSheet<PictureChoice>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  enabled: regular,
+                  label: const Text('Regular'),
+                ),
+                ButtonSegment(
+                  value: true,
+                  enabled: special,
+                  label: const Text('Super'),
+                ),
+              ],
+              selected: {isSuper},
+              onSelectionChanged: (v) => setState(() => isSuper = v.first),
+            ),
+            const SizedBox(height: 12),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: true, label: Text('Hebrew')),
+                ButtonSegment(value: false, label: Text('English')),
+              ],
+              selected: {hebrew},
+              onSelectionChanged: (v) => setState(() => hebrew = v.first),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.of(context).pop((isSuper: isSuper, hebrew: hebrew)),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -20,16 +88,16 @@ String _subtitle(CompetitionInfo competition) {
 }
 
 /// "Qualification" or "Playoffs", as in the titles of the matches.
-String _phase(TbaMatch m) => switch (ShiftGrid.phaseOf(m)) {
-      'Qualifications' => _t('Qualification'),
-      final phase => _t(phase),
+String _phase(_Words t, TbaMatch m) => switch (ShiftGrid.phaseOf(m)) {
+      'Qualifications' => t('Qualification'),
+      final phase => t(phase),
     };
 
-/// "Assignments, Qualification 1–6".
-String _title(String what, List<TbaMatch> matches) {
+/// "Match scouting, Qualification 1–6".
+String _title(_Words t, String what, List<TbaMatch> matches) {
   final first = ShiftGrid.numberOf(matches.first);
   final last = ShiftGrid.numberOf(matches.last);
-  return '${_t(what)}, ${_phase(matches.first)} '
+  return '${t(what)}, ${_phase(t, matches.first)} '
       '\u2066${first == last ? first : '$first\u2013$last'}\u2069';
 }
 
@@ -50,40 +118,56 @@ List<List<TbaMatch>> matchParts(List<TbaMatch> matches, {int most = 6}) {
 /// What a person does in a match.
 typedef PictureShift = ({String personId, int team, bool isSuper});
 
-/// Who scouts which robot in every match, and which robots nobody scouts.
+/// Who scouts which robot in every match: match scouting or Super Scouting,
+/// never both (V3.2). Match scouting also has the robots nobody scouts. The
+/// picture has its own language.
 PeopleGridPicture assignmentsPicture({
   required CompetitionInfo competition,
   required List<TbaMatch> matches,
   required List<TeamMember> members,
   required List<PictureShift> Function(TbaMatch match) shifts,
   required String Function(int team) teamName,
+  required bool isSuper,
+  required bool hebrew,
 }) {
-  GridRobot robot(TbaMatch match, int team, {bool isSuper = false}) =>
-      GridRobot(
+  String t(String text) => LocaleService.instance.textIn(text, hebrew: hebrew);
+  GridRobot robot(TbaMatch match, int team) => GridRobot(
         team: team,
-        name: team > 0 ? teamName(team) : '',
+        name: team > 0 ? teamName(team) : t('Super'),
         red: match.redTeams.contains(team)
             ? true
             : match.blueTeams.contains(team)
                 ? false
                 : null,
-        isSuper: isSuper,
       );
+  final work = {
+    for (final m in matches)
+      m: [
+        for (final s in shifts(m))
+          if (s.isSuper == isSuper) s,
+      ],
+  };
+  final busy = {
+    for (final all in work.values)
+      for (final s in all) s.personId,
+  };
+  final people = [
+    for (final person in members)
+      if (busy.contains(person.id)) person,
+  ];
+  final what = isSuper ? 'Super Scouting' : 'Match scouting';
 
   return PeopleGridPicture(
-    title: _t('Assignments'),
+    title: t(what),
     subtitle: _subtitle(competition),
-    rtl: LocaleService.instance.isHebrew,
-    people: [for (final person in members) person.name],
-    normalLabel: _t('Match scouting'),
-    superLabel: _t('Super Scouting'),
-    superMark: _t('Super'),
-    nobodyLabel: _t('Not scouted'),
+    rtl: hebrew,
+    people: [for (final person in people) person.name],
+    nobodyLabel: t('Not scouted'),
     parts: [
       for (final part in matchParts(matches))
         GridPart(
-          title: _title('Assignments', part),
-          corner: _phase(part.first),
+          title: _title(t, what, part),
+          corner: _phase(t, part.first),
           matches: [
             for (final m in part)
               (
@@ -95,22 +179,22 @@ PeopleGridPicture assignmentsPicture({
               ),
           ],
           cells: [
-            for (final person in members)
+            for (final m in part)
               [
-                for (final m in part)
+                for (final person in people)
                   [
-                    for (final s in shifts(m))
-                      if (s.personId == person.id)
-                        robot(m, s.team, isSuper: s.isSuper),
+                    for (final s in work[m]!)
+                      if (s.personId == person.id) robot(m, s.team),
                   ],
               ],
           ],
           nobody: [
             for (final m in part)
               [
-                for (final team in [...m.redTeams, ...m.blueTeams])
-                  if (team > 0 && !shifts(m).any((s) => s.team == team))
-                    robot(m, team),
+                if (!isSuper)
+                  for (final team in [...m.redTeams, ...m.blueTeams])
+                    if (team > 0 && !work[m]!.any((s) => s.team == team))
+                      robot(m, team),
               ],
           ],
         ),
@@ -125,12 +209,13 @@ NumbersPicture breaksPicture({
   required List<TeamMember> members,
   required Map<String, Map<String, String>> cells,
 }) {
+  final t = LocaleService.instance.text;
   final phases = matchParts(matches, most: matches.length);
   return NumbersPicture(
-    title: phases.length == 1 ? _title('Breaks', phases.first) : _t('Breaks'),
+    title: phases.length == 1 ? _title(t, 'Breaks', phases.first) : t('Breaks'),
     subtitle: _subtitle(competition),
     rtl: LocaleService.instance.isHebrew,
-    none: _t('No breaks'),
+    none: t('No breaks'),
     rows: [
       for (final person in members)
         (
@@ -138,7 +223,7 @@ NumbersPicture breaksPicture({
           groups: [
             for (final phase in phases)
               (
-                label: phases.length == 1 ? '' : _phase(phase.first),
+                label: phases.length == 1 ? '' : _phase(t, phase.first),
                 numbers: ShiftGrid.breakNumbers(phase, cells[person.id]),
               ),
           ],

@@ -43,29 +43,7 @@ class TopBarButtons extends StatelessWidget {
                       ? Icons.light_mode_outlined
                       : Icons.dark_mode_outlined),
                 ),
-                IconButton(
-                  tooltip: locale.text('Language'),
-                  onPressed: () =>
-                      locale.setLocale(Locale(locale.isHebrew ? 'en' : 'he')),
-                  icon: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.language_rounded, size: 20),
-                      const SizedBox(width: 3),
-                      Text(
-                        locale.isHebrew ? 'HEB' : 'ENG',
-                        maxLines: 1,
-                        // It has to fit next to the event name.
-                        textScaler: TextScaler.noScaling,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                const LocaleSwitchButton(),
               ],
             ),
           );

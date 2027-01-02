@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 
 import '../models/match_title.dart';
+import '../services/english_only.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
 import '../services/locale_service.dart';
@@ -141,7 +142,7 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: TopBar(
         title: const Text('Profile'),
         actions: const [HomeButton()],
       ),
@@ -195,6 +196,7 @@ class _ProfilePageState extends State<ProfilePage> {
               const SectionTitle('Account details'),
               const SizedBox(height: 8),
               TextField(
+                inputFormatters: const [EnglishOnly()],
                 controller: _name,
                 textCapitalization: TextCapitalization.words,
                 decoration: InputDecoration(
@@ -384,7 +386,7 @@ class _ProfilePageState extends State<ProfilePage> {
             Text([
               MySubmissionsList.eventName(event),
               MySubmissionsList.when(createdAt),
-            ].where((s) => s.isNotEmpty).join(' · ')),
+            ].where((s) => s.isNotEmpty).inLine()),
           ],
         ),
         trailing: const Icon(Icons.chevron_right_rounded),

@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 import '../models/user_model.dart';
+import '../services/english_only.dart';
 import '../services/auth_service.dart';
 import '../services/ftc_logo_service.dart';
 import '../services/app_settings_service.dart';
 import '../services/locale_service.dart';
-import '../services/program_theme.dart';
 import '../services/tba_service.dart';
 import '../services/ftc_data_service.dart';
 import '../theme/elysium_theme.dart';
@@ -41,6 +41,10 @@ class _AuthScreenState extends State<AuthScreen> {
   /// FRC or FTC, picked in the first sign-up step (V2.0).
   String _program = Program.frc;
   bool get _ftc => _program == Program.ftc;
+
+  /// "Sign up with Google" was picked in the first step (V3.2): no password,
+  /// and Google opens at the end.
+  bool _withGoogle = false;
   List<TbaTeam> _israeliTeams = [];
   TbaTeam? _selectedTeam;
   bool _loadingTeams = false;
@@ -76,8 +80,8 @@ class _AuthScreenState extends State<AuthScreen> {
     if (!mounted) return;
     final form = AuthService.instance.takeFailedGoogleSignUp();
     if (form == null || _view == _AuthView.signUpForm) return;
-    ProgramTheme.instance.signUpProgram = form.program;
     setState(() {
+      _withGoogle = true;
       _program = form.program;
       _role = form.role;
       _name.text = form.name;
@@ -143,7 +147,6 @@ class _AuthScreenState extends State<AuthScreen> {
     _code.dispose();
     _manualTeamNumber.dispose();
     _manualTeamName.dispose();
-    ProgramTheme.instance.signUpProgram = Program.frc;
     super.dispose();
   }
 
@@ -189,12 +192,6 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _go(_AuthView v) {
-    // Only the FTC sign-up steps have the FTC look.
-    if (v == _AuthView.splitChoice ||
-        v == _AuthView.loginForm ||
-        v == _AuthView.programSelect) {
-      ProgramTheme.instance.signUpProgram = Program.frc;
-    }
     AuthService.instance.googleMessage.value = null;
     setState(() {
       _error = null;
@@ -204,7 +201,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
   void _pickProgram(String program) {
     _program = program;
-    ProgramTheme.instance.signUpProgram = program;
     program == Program.ftc ? _openFtcRegistration() : _openRegistration();
   }
 
@@ -416,6 +412,7 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        textDirection: TextDirection.ltr,
         children: [
           IconButton(
             tooltip: LocaleService.instance.text(settings.isDarkMode
@@ -451,9 +448,9 @@ class _AuthScreenState extends State<AuthScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 0),
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
                   child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
+                    alignment: Alignment.centerRight,
                     child: _headerActions(),
                   ),
                 ),
@@ -517,7 +514,10 @@ class _AuthScreenState extends State<AuthScreen> {
                       SizedBox(
                         height: 52,
                         child: OutlinedButton(
-                          onPressed: () => _go(_AuthView.programSelect),
+                          onPressed: () {
+                            _withGoogle = false;
+                            _go(_AuthView.programSelect);
+                          },
                           child: const Text('Create account'),
                         ),
                       ),
@@ -539,47 +539,40 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  /// Slim bar for the sub-steps: back, small logo, theme + language.
-  /// In the FTC steps: BTJ black with the red edge and both logos.
+  /// Slim bar for the sub-steps: back, small logo, theme + language. The same
+  /// for FRC and FTC, and in both languages (V3.2).
   Widget _compactHeader() {
-    final ftc = _ftc && _view != _AuthView.programSelect;
     return Container(
-      decoration: BoxDecoration(
-        color: ftc ? Elysium.ftcDarkBg : Elysium.primary,
-        border: ftc
-            ? const Border(
-                bottom: BorderSide(color: Elysium.btjRed, width: 3),
-              )
-            : null,
-      ),
+      color: Elysium.primary,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
           height: 56,
-          child: Row(
-            children: [
-              const SizedBox(width: 4),
-              IconButton(
-                tooltip: LocaleService.instance.text('Back'),
-                onPressed: _back,
-                color: Colors.white,
-                icon: const Icon(Icons.arrow_back_rounded),
-              ),
-              const SizedBox(width: 2),
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: ftc
-                        ? const FtcLogo(size: 28, onDark: true)
-                        : const ElysiumLogo(size: 30, onDark: true),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              children: [
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: LocaleService.instance.text('Back'),
+                  onPressed: _back,
+                  color: Colors.white,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+                const SizedBox(width: 2),
+                const Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: ElysiumLogo(size: 30, onDark: true),
+                    ),
                   ),
                 ),
-              ),
-              _headerActions(onBar: true),
-              const SizedBox(width: 4),
-            ],
+                _headerActions(onBar: true),
+                const SizedBox(width: 4),
+              ],
+            ),
           ),
         ),
       ),
@@ -687,9 +680,48 @@ class _AuthScreenState extends State<AuthScreen> {
           'it later.',
           style: TextStyle(fontSize: 13, color: _mutedColor(context)),
         ),
+        if (AuthService.googleSignInAvailable) ...[
+          const SizedBox(height: 18),
+          _orLine(),
+          const SizedBox(height: 12),
+          if (_withGoogle) ...[
+            const Text(
+              'Choose your program, team and role. Google opens at the end.',
+              textAlign: TextAlign.center,
+            ),
+            TextButton(
+              onPressed: () => setState(() => _withGoogle = false),
+              child: const Text('Use a password instead'),
+            ),
+          ] else
+            _googleButton(
+              'Sign up with Google',
+              () => setState(() => _withGoogle = true),
+            ),
+        ],
       ],
     );
   }
+
+  Widget _orLine() => Row(
+        children: [
+          const Expanded(child: Divider()),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text('or', style: TextStyle(color: _mutedColor(context))),
+          ),
+          const Expanded(child: Divider()),
+        ],
+      );
+
+  Widget _googleButton(String label, VoidCallback onPressed) => SizedBox(
+        height: 52,
+        child: OutlinedButton.icon(
+          onPressed: _loading ? null : onPressed,
+          icon: const Icon(Icons.account_circle_rounded),
+          label: Text(label),
+        ),
+      );
 
   Widget _teamLogo(TbaTeam team, double size) => _ftc
       ? FtcTeamBadge(teamNumber: team.number, size: size)
@@ -730,6 +762,7 @@ class _AuthScreenState extends State<AuthScreen> {
               if (!_manualTeamEntry) ...[
                 const SizedBox(height: 16),
                 TextField(
+                  inputFormatters: const [EnglishOnly()],
                   onChanged: (value) => setState(() => _teamQuery = value),
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
@@ -773,6 +806,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   const SizedBox(height: 14),
                   TextField(
+                    inputFormatters: const [EnglishOnly()],
                     controller: _manualTeamName,
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.done,
@@ -936,7 +970,7 @@ class _AuthScreenState extends State<AuthScreen> {
             title: role,
             subtitle: subtitle,
             icon: icon,
-            color: _ftc ? Elysium.ftcRoleColor(role) : Elysium.roleColor(role),
+            color: Elysium.roleColor(role),
             onTap: () => pick(role),
           ),
         );
@@ -1022,9 +1056,20 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _credentials(bool isSignUp) {
     // Every role needs its team's code (Scouters too, since V1.2).
     final needsCode = isSignUp;
-    final google = AuthService.googleSignInAvailable;
+    // Google was picked in the first step: only the code and the name.
+    final withGoogle = isSignUp && _withGoogle;
+    final google = !isSignUp && AuthService.googleSignInAvailable;
     final quickSignIn = google || (!isSignUp && _biometricName != null);
-    final muted = _mutedColor(context);
+    final code = TextField(
+      controller: _code,
+      textInputAction: withGoogle ? TextInputAction.next : TextInputAction.done,
+      decoration: InputDecoration(
+        labelText: LocaleService.instance.text('$_role access code'),
+        helperText: LocaleService.instance
+            .text('Ask your team lead for the code for this team'),
+        prefixIcon: const Icon(Icons.vpn_key_outlined),
+      ),
+    );
     return SingleChildScrollView(
       key: ValueKey(isSignUp ? 'signup' : 'login'),
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
@@ -1049,57 +1094,53 @@ class _AuthScreenState extends State<AuthScreen> {
             ],
           ],
           const SizedBox(height: 22),
+          if (withGoogle) ...[code, const SizedBox(height: 14)],
           TextField(
+            // A Hebrew name from before still logs in.
+            inputFormatters: [if (isSignUp) const EnglishOnly()],
             controller: _name,
-            textInputAction: TextInputAction.next,
+            textInputAction:
+                withGoogle ? TextInputAction.done : TextInputAction.next,
             autofillHints: const [AutofillHints.username],
             decoration: InputDecoration(
               labelText: LocaleService.instance.text('Name'),
               prefixIcon: const Icon(Icons.person_outline_rounded),
             ),
           ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _password,
-            obscureText: !_showPassword,
-            textInputAction:
-                needsCode ? TextInputAction.next : TextInputAction.done,
-            autofillHints: [
-              isSignUp ? AutofillHints.newPassword : AutofillHints.password,
-            ],
-            decoration: InputDecoration(
-              labelText: LocaleService.instance.text('Password'),
-              helperText: isSignUp
-                  ? LocaleService.instance
-                      .text('At least 5 characters, no spaces')
-                  : null,
-              prefixIcon: const Icon(Icons.lock_outline_rounded),
-              suffixIcon: IconButton(
-                tooltip: LocaleService.instance.text(
-                  _showPassword ? 'Hide password' : 'Show password',
-                ),
-                onPressed: () => setState(() => _showPassword = !_showPassword),
-                icon: Icon(
-                  _showPassword
-                      ? Icons.visibility_off_rounded
-                      : Icons.visibility_rounded,
-                ),
-              ),
-            ),
-            onSubmitted: (_) => _loading ? null : _submit(),
-          ),
-          if (needsCode) ...[
+          if (!withGoogle) ...[
             const SizedBox(height: 14),
             TextField(
-              controller: _code,
+              controller: _password,
+              obscureText: !_showPassword,
+              textInputAction:
+                  needsCode ? TextInputAction.next : TextInputAction.done,
+              autofillHints: [
+                isSignUp ? AutofillHints.newPassword : AutofillHints.password,
+              ],
               decoration: InputDecoration(
-                labelText: LocaleService.instance.text('$_role access code'),
-                helperText: LocaleService.instance
-                    .text('Ask your team lead for the code for this team'),
-                prefixIcon: const Icon(Icons.vpn_key_outlined),
+                labelText: LocaleService.instance.text('Password'),
+                helperText: isSignUp
+                    ? LocaleService.instance
+                        .text('At least 5 characters, no spaces')
+                    : null,
+                prefixIcon: const Icon(Icons.lock_outline_rounded),
+                suffixIcon: IconButton(
+                  tooltip: LocaleService.instance.text(
+                    _showPassword ? 'Hide password' : 'Show password',
+                  ),
+                  onPressed: () =>
+                      setState(() => _showPassword = !_showPassword),
+                  icon: Icon(
+                    _showPassword
+                        ? Icons.visibility_off_rounded
+                        : Icons.visibility_rounded,
+                  ),
+                ),
               ),
+              onSubmitted: (_) => _loading ? null : _submit(),
             ),
           ],
+          if (needsCode && !withGoogle) ...[const SizedBox(height: 14), code],
           if (_error != null) ...[
             const SizedBox(height: 14),
             _errorBox(_error!),
@@ -1109,7 +1150,11 @@ class _AuthScreenState extends State<AuthScreen> {
           SizedBox(
             height: 56,
             child: ElevatedButton(
-              onPressed: _loading ? null : _submit,
+              onPressed: _loading
+                  ? null
+                  : withGoogle
+                      ? () => _google(signUp: true)
+                      : _submit,
               child: _loading
                   ? SizedBox(
                       height: 22,
@@ -1119,8 +1164,14 @@ class _AuthScreenState extends State<AuthScreen> {
                         color: Theme.of(context).colorScheme.onPrimary,
                       ),
                     )
-                  : Text(isSignUp ? 'Complete Sign Up' : 'Log In',
-                      style: const TextStyle(fontSize: 16)),
+                  : Text(
+                      withGoogle
+                          ? 'Sign up with Google'
+                          : isSignUp
+                              ? 'Complete Sign Up'
+                              : 'Log In',
+                      style: const TextStyle(fontSize: 16),
+                    ),
             ),
           ),
           if (!isSignUp) ...[
@@ -1134,16 +1185,7 @@ class _AuthScreenState extends State<AuthScreen> {
           ],
           if (quickSignIn) ...[
             const SizedBox(height: 18),
-            Row(
-              children: [
-                const Expanded(child: Divider()),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Text('or', style: TextStyle(color: muted)),
-                ),
-                const Expanded(child: Divider()),
-              ],
-            ),
+            _orLine(),
           ],
           if (!isSignUp && _biometricName != null) ...[
             const SizedBox(height: 12),
@@ -1156,27 +1198,9 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
           ],
-          // Signing up needs the name and the code above, no password (V3).
           if (google) ...[
             const SizedBox(height: 12),
-            SizedBox(
-              height: 52,
-              child: OutlinedButton.icon(
-                onPressed: _loading ? null : () => _google(signUp: isSignUp),
-                icon: const Icon(Icons.account_circle_rounded),
-                label: Text(
-                  isSignUp ? 'Sign up with Google' : 'Continue with Google',
-                ),
-              ),
-            ),
-            if (isSignUp) ...[
-              const SizedBox(height: 8),
-              Text(
-                'With Google you do not need a password.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: muted),
-              ),
-            ],
+            _googleButton('Continue with Google', _google),
           ],
           _googleMessage(const EdgeInsets.only(top: 12)),
         ],

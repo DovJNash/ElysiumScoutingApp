@@ -5,6 +5,7 @@ import '../widgets/analytics_dashboard.dart';
 import '../widgets/event_bar.dart';
 import '../widgets/role_home.dart';
 import '../widgets/role_shell.dart';
+import '../widgets/shared_scouting_page.dart';
 import '../widgets/scout_hub.dart';
 import '../widgets/strategy_section.dart';
 import '../services/team_rpc.dart';
@@ -15,7 +16,7 @@ class StrategyHomeScreen extends StatelessWidget {
   const StrategyHomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => RoleShell(
+  Widget build(BuildContext context) => SectionsWithShared(
         destinations: [
           ShellDestination(
             icon: Icons.home_outlined,

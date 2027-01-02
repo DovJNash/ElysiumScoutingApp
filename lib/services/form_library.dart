@@ -27,16 +27,11 @@ class TeamForm {
   /// and the newest one is shown instead.
   final bool exact;
 
-  /// Questions of [shared] that are not shown any more. Their answers stay in
-  /// a sent form that is edited.
-  final Set<String> hidden;
-
   const TeamForm(
     this.shared,
     this.extra,
     this.questions, {
     this.exact = true,
-    this.hidden = const {},
   });
 
   /// The same questions as one form file.
@@ -106,7 +101,6 @@ class TeamForm {
       final keys = {
         for (final q in shown)
           if (q.extra == extra) q.key,
-        if (!extra) ...hidden,
       };
       return FormAnswers(
         {
@@ -114,6 +108,11 @@ class TeamForm {
             if (keys.contains(e.key) && answers.has(e.key)) e.key: e.value,
         },
         {...answers.unseen.where(keys.contains)},
+        {
+          if (!extra)
+            for (final q in shared.questions)
+              if (question(q.key) == null) q.key,
+        },
       ).encode();
     }
 
@@ -123,6 +122,21 @@ class TeamForm {
       extraRef: extra?.ref ?? '',
       extraAnswers: extra == null ? '' : part(true),
     );
+  }
+}
+
+/// A counter that nobody touched is a 0: the robot did not do it.
+void countUntouchedAsZero(TeamForm form, FormAnswers answers) {
+  for (final q in form.questions) {
+    if (q.kind != QuestionKind.counter ||
+        answers.has(q.key) ||
+        answers.isUnseen(q.key)) {
+      continue;
+    }
+    final when = q.when;
+    if (form.isAsked(q, answers) || (when != null && answers.has(when.key))) {
+      answers.setCount(q.key, 0, q.split ? autoPeriod : null);
+    }
   }
 }
 
@@ -148,6 +162,7 @@ class FormLibrary extends ChangeNotifier {
     'assets/forms/frc-2026-pit.json',
     'assets/forms/ftc-2026-match.json',
     'assets/forms/ftc-2026-match-v2.json',
+    'assets/forms/ftc-2026-match-v3.json',
   ];
 
   final Map<String, FormFile> _files = {};
@@ -395,39 +410,20 @@ class FormLibrary extends ChangeNotifier {
       unawaited(refresh(olderThan: const Duration(minutes: 1)));
     }
     if (shared == null) return null;
-    final asked = _withoutAutoFlower(shared, filled);
+    // What the team left out then, not what it leaves out today (V3.2).
+    final leftOut = filled.read().leftOut;
     return TeamForm(
       shared,
       own,
-      _together(asked, own?.questions ?? const []),
+      _together(
+        [
+          for (final q in shared.questions)
+            if (!leftOut.contains(q.key)) q,
+        ],
+        own?.questions ?? const [],
+      ),
       exact: exact != null && (own != null || filled.extraRef.isEmpty),
-      hidden: {
-        for (final q in shared.questions)
-          if (!asked.any((a) => a.key == q.key)) q.key,
-      },
     );
-  }
-
-  /// The first form of FTC 2026 also asked about the Flower and the Garden in
-  /// Autonomous, where nobody scores there (V3.1.2). Its forms show these
-  /// questions like the newest one, unless something was counted there.
-  List<FormQuestion> _withoutAutoFlower(FormFile shared, FilledForm filled) {
-    if (filled.formRef != 'ftc-2026-match-v1') return shared.questions;
-    const counters = ['flowerPollen', 'flowerNectar', 'garden'];
-    final answers = FormAnswers.tryDecode(filled.answers) ?? FormAnswers();
-    final newer = newest(FormKind.match, 2026, program: 'ftc');
-    if (newer == null ||
-        answers.textOf('autoFlower') == 'Yes' ||
-        counters.any((key) => (answers.count(key, autoPeriod) ?? 0) > 0)) {
-      return shared.questions;
-    }
-    return [
-      for (final q in shared.questions)
-        if (counters.contains(q.key))
-          newer.question(q.key) ?? q
-        else if (q.key != 'autoFlower')
-          q,
-    ];
   }
 
   /// The team's own questions come last in their part of the form, but

@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text;
 
 import '../models/team_model.dart';
 import '../services/auth_service.dart';
 import '../services/data_repository.dart';
+import '../services/event_now.dart';
+import '../services/event_work.dart';
 import '../services/locale_service.dart';
 import '../services/match_assignment_service.dart';
 import '../services/schedule_service.dart';
@@ -11,7 +15,9 @@ import '../theme/elysium_theme.dart';
 import 'alliance_text.dart';
 import 'localized_text.dart';
 import 'event_bar.dart';
+import 'role_home.dart' show NextMatchToScout;
 import 'team_picker.dart';
+import 'while_shown.dart';
 
 /// Short match name used on the cards ("Quals 2", "Practice 3", "QF 2-1").
 String matchTitle(String level, int set, int number) => switch (level) {
@@ -272,7 +278,8 @@ class _Palette {
 }
 
 /// The Scouter's "To-do list": the matches assigned to them in one
-/// competition. Matches they already submitted move to a collapsed
+/// competition: the next one on top (V3.2), as on the home screen, and then
+/// the others in order. Matches they already submitted move to a collapsed
 /// "Already submitted" section.
 class AssignedMatchesPage extends StatefulWidget {
   final CompetitionInfo competition;
@@ -330,9 +337,27 @@ class AssignedMatchesPage extends StatefulWidget {
   }
 }
 
-class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
+class _AssignedMatchesPageState extends State<AssignedMatchesPage>
+    with WhileShown {
   List<TbaMatch> _matches = [];
   bool _loading = true;
+  Timer? _clock;
+
+  /// The countdown to the next match, and what was played meanwhile.
+  @override
+  void onShown() {
+    EventMatches.instance.watch();
+    unawaited(EventMatches.instance.open(widget.competition.id));
+    _clock = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void onHidden() {
+    EventMatches.instance.unwatch();
+    _clock?.cancel();
+  }
 
   @override
   void initState() {
@@ -350,6 +375,7 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
         _matches = [];
         _loading = true;
       });
+      unawaited(EventMatches.instance.open(widget.competition.id));
       _load();
     }
   }
@@ -400,16 +426,6 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
       }
     }
     return null;
-  }
-
-  int _order(MatchAssignment assignment) {
-    final index = _matches.indexWhere(
-      (match) =>
-          match.matchLevel == assignment.matchLevel &&
-          match.setNumber == assignment.setNumber &&
-          match.matchNumber == assignment.matchNumber,
-    );
-    return index < 0 ? 1 << 20 : index;
   }
 
   Future<void> _pick(MatchAssignment assignment, TbaMatch? match) async {
@@ -496,14 +512,25 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: DataRepository.instance,
+        listenable:
+            Listenable.merge([DataRepository.instance, EventMatches.instance]),
         builder: (context, _) => _list(),
       );
 
   Widget _list() {
-    final sorted = [...widget.assignments]
-      ..sort((a, b) => _order(a).compareTo(_order(b)));
+    final sorted = [...widget.assignments]..sort(EventWork.byMatch);
     final todo = sorted.where((a) => !_submitted(a)).toList();
+    final played = [
+      for (final a in todo)
+        if (EventMatches.instance
+            .isOver(a.matchLevel, a.setNumber, a.matchNumber))
+          a,
+    ];
+    final coming = [
+      for (final a in todo)
+        if (!played.contains(a)) a,
+    ];
+    final next = coming.firstOrNull;
     final done = sorted.where(_submitted).toList();
     Widget card(MatchAssignment assignment) => AssignedMatchCard(
           assignment: assignment,
@@ -512,9 +539,13 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
           onTap: () => _pick(assignment, _matchOf(assignment)),
         );
 
-    // V1.5: one plain list, like match scouting (shifts are on the
-    // Schedule > Assignments overview).
-    List<Widget> todoCards() => [for (final a in todo) card(a)];
+    Widget title(String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            text,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+        );
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -541,6 +572,21 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
             ],
           ),
           const SizedBox(height: 10),
+          if (next != null) ...[
+            title('Your next match'),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: NextMatchToScout(
+                  event: widget.competition,
+                  assignment: next,
+                  onStart: () => _pick(next, _matchOf(next)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+          ],
           if (_loading) const LinearProgressIndicator(),
           if (!_loading && sorted.isNotEmpty) ...[
             Row(
@@ -550,8 +596,8 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
                     todo.isEmpty
                         ? LocaleService.instance.text('All done!')
                         : '${done.length} / ${sorted.length} '
-                            '${LocaleService.instance.text('done')} · '
-                            '${LocaleService.instance.text('Tap a match to scout the outlined robot.')}',
+                            '${LocaleService.instance.text('done')}'
+                            '${todo.length == 1 && next != null ? '' : ' · ${LocaleService.instance.text('Tap a match to scout the outlined robot.')}'}',
                     style: TextStyle(
                       color: todo.isEmpty
                           ? Elysium.success
@@ -600,7 +646,11 @@ class _AssignedMatchesPageState extends State<AssignedMatchesPage> {
                 ),
               ),
             ),
-          ...todoCards(),
+          for (final a in coming.skip(1)) card(a),
+          if (played.isNotEmpty) ...[
+            title('Not sent yet'),
+            for (final a in played) card(a),
+          ],
           if (done.isNotEmpty)
             Theme(
               data:

@@ -30,14 +30,14 @@ class FormItem {
 /// (the starting position, who won Autonomous) are not in the lists.
 class FormCatalog {
   static const List<FormItem> match = [
-    FormItem('match.auto.cycles', 'Number of cycles', 'Autonomous'),
+    FormItem('match.auto.cycles', 'Number of cycles', 'AUTO'),
     FormItem('match.auto.ballsShot', 'Number of balls shot by the robot',
-        'Autonomous'),
+        'AUTO'),
     FormItem(
         'match.auto.collected',
-        'Did the robot collect balls during the autonomous period?',
-        'Autonomous'),
-    FormItem('match.auto.climbed', 'Did the robot climb?', 'Autonomous'),
+        'Did the robot collect balls during AUTO?',
+        'AUTO'),
+    FormItem('match.auto.climbed', 'Did the robot climb?', 'AUTO'),
     FormItem('match.phase.scored',
         'Did the robot score while the Hub was active?', 'Teleop'),
     FormItem('match.phase.collectSources',

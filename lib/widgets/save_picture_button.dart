@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/material.dart' as material show Text;
 
@@ -6,11 +8,12 @@ import '../services/picture_saver.dart';
 import '../services/saved_picture.dart';
 import 'localized_text.dart';
 
-/// "Save as image": draws [table] and saves it as [name].png.
+/// "Save as image": draws [picture] and saves it under its name.
 class SavePictureButton extends StatefulWidget {
-  final String name;
-  final SavedPicture Function() picture;
-  const SavePictureButton({super.key, required this.name, required this.picture});
+  /// The picture, without the ".png" in its name (null: nothing to save, the
+  /// person closed the question before it).
+  final FutureOr<({String name, SavedPicture picture})?> Function() picture;
+  const SavePictureButton({super.key, required this.picture});
 
   @override
   State<SavePictureButton> createState() => _SavePictureButtonState();
@@ -20,12 +23,14 @@ class _SavePictureButtonState extends State<SavePictureButton> {
   bool _busy = false;
 
   Future<void> _save() async {
-    setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     String? message;
     try {
-      final pictures = await widget.picture().draw();
-      message = await PictureSaver.save(widget.name, pictures);
+      final wanted = await widget.picture();
+      if (wanted == null || !mounted) return;
+      setState(() => _busy = true);
+      final pictures = await wanted.picture.draw();
+      message = await PictureSaver.save(wanted.name, pictures);
     } catch (_) {
       message = LocaleService.instance.text('Could not save the file.');
     }

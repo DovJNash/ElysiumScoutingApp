@@ -171,7 +171,7 @@ class PitScoutingEntry {
         'Competition': competition,
         'Team': '$teamNum',
         'Scouter': scouterName,
-        'Autonomous types': autonomousTypes,
+        'AUTO types': autonomousTypes,
         'What they do well': strengths,
         'Difficulties': difficulties,
         'Defensive style': defense,

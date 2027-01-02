@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frc_scouting_app/models/ftc_team_numbers.dart';
+import 'package:frc_scouting_app/services/game_words.dart';
 import 'package:frc_scouting_app/services/ftc_data_service.dart';
 import 'package:frc_scouting_app/services/locale_service.dart';
 import 'package:frc_scouting_app/services/tba_service.dart';
@@ -122,13 +123,13 @@ void main() {
     expect(info.sorts.map((s) => s.label), [
       'Official rank',
       'OPR',
-      'Auto OPR',
+      'AUTO OPR',
       'Teleop OPR',
       'Average alliance score',
     ]);
     expect(by('Official rank'), [18735, 15637, 12016]);
     expect(by('OPR'), [15637, 18735, 12016]);
-    expect(by('Auto OPR'), [15637, 18735, 12016]);
+    expect(by('AUTO OPR'), [15637, 18735, 12016]);
   });
 
   Future<void> show(WidgetTester tester, {bool hebrew = false}) async {
@@ -192,7 +193,9 @@ void main() {
     void allHebrew() {
       for (final text in tester.widgetList<Text>(find.byType(Text))) {
         final shown = (text.data ?? '').replaceAll(
-            RegExp('FTCScout|FTC|OPR|RP|RinGoStar|Fata Morgana'), '');
+            RegExp('FTCScout|FTC|OPR|RP|RinGoStar|Fata Morgana|'
+                '${gameWords.join('|')}'),
+            '');
         expect(shown, isNot(matches(english)));
       }
       expect(tester.takeException(), isNull);

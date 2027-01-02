@@ -209,7 +209,7 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
     final plan = _plan;
     if (!matches.any(_isOpen)) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Auto-assign')),
+        appBar: TopBar(title: const Text('Auto-assign')),
         body: const Padding(
           padding: EdgeInsets.all(16),
           child: Text('All the matches here were played.'),
@@ -217,7 +217,7 @@ class _AutoAssignPageState extends State<AutoAssignPage> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Auto-assign')),
+      appBar: TopBar(title: const Text('Auto-assign')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

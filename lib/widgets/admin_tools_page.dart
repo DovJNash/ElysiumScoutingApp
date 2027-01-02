@@ -4,9 +4,11 @@ import 'package:flutter/material.dart' as material show Text;
 import '../services/locale_service.dart';
 import '../services/network_service.dart';
 import '../theme/elysium_theme.dart';
+import 'english_name_page.dart';
 import 'form_editor.dart';
 import 'localized_text.dart';
 import 'password_codes_page.dart';
+import 'shared_scouting_page.dart';
 
 /// Admin tools (V2.2.1): approve new teams, and the forms of every team.
 class AdminToolsPage extends StatefulWidget {
@@ -93,7 +95,7 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
     final muted = TextStyle(color: Elysium.mutedOf(context));
     final requests = _requests;
     return Scaffold(
-      appBar: AppBar(title: const Text('Admin tools')),
+      appBar: TopBar(title: const Text('Admin tools')),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -161,9 +163,23 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
                       builder: (_) => const PasswordCodesPage(admin: true)),
                 ),
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                child: const Text('Make a password code for a Leader'),
+                child: const Text('Create a Password Recovery Code'),
               ),
             ),
+            const SizedBox(height: 24),
+            const SectionTitle('Names in English'),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                      builder: (_) => const AccountNamesPage()),
+                ),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                child: const Text('Accounts with a Hebrew name'),
+              ),
+            ),
+            const PrivateTeamsSection(),
           ],
         ),
       ),

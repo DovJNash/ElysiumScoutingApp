@@ -57,6 +57,7 @@ const SHELL = [
   'assets/assets/forms/frc-2026-pit.json',
   'assets/assets/forms/ftc-2026-match.json',
   'assets/assets/forms/ftc-2026-match-v2.json',
+  'assets/assets/forms/ftc-2026-match-v3.json',
   'assets/assets/competitions.json',
   'assets/assets/offline/tba_snapshot.json',
   // FTC (V2.0, V2.1): the BTJ logo, the Israeli FTC teams, and the FTC
