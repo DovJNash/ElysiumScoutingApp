@@ -11,7 +11,7 @@ IFS=. read -r a b c <<< "$V"
 TEST="$V-test.$N"
 # Android only installs over a version with a lower number: 3.2.0-test.1 is 302001.
 CODE=$((a * 100000 + b * 1000 + c * 100 + N))
-export ELYSIUM_TEST_APP="V$a.$b"
+export ELYSIUM_TEST_APP=1
 OUT=build/test_app; LOG=build/test_app/logs; WIN=build/windows/x64/runner/Release
 rm -rf "$OUT"; mkdir -p "$LOG"
 MSYS_NO_PATHCONV=1 attrib -R 'build\*' /S /D

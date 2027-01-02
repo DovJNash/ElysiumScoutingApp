@@ -91,7 +91,7 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Elysium 1937" "\0"
 #ifdef ELYSIUM_TEST_APP
-            VALUE "FileDescription", "Elysium 1937 Scouting App TEST" "\0"
+            VALUE "FileDescription", "Elysium TEST" "\0"
 #else
             VALUE "FileDescription", "Elysium 1937 Scouting App" "\0"
 #endif
@@ -102,7 +102,7 @@ BEGIN
 #ifdef ELYSIUM_TEST_APP
             // Windows keeps the data of an app in a folder with this name, so
             // the test app never shares it with the real one.
-            VALUE "ProductName", "Elysium 1937 Scouting App TEST" "\0"
+            VALUE "ProductName", "Elysium TEST" "\0"
 #else
             VALUE "ProductName", "Elysium 1937 Scouting App" "\0"
 #endif

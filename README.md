@@ -456,7 +456,7 @@ database and checks the functions that V3 added. Run it after changing that file
 
 ### The test app (Android and Windows)
 
-An app with a name and id of its own ("Elysium V3.2 TEST"), so a phone or a PC can have it next
+An app with a name and id of its own ("Elysium TEST"), so a phone or a PC can have it next
 to the real app. The pretend event and forms are inside the app (`lib/demo`): it never reaches
 the server, and a normal build has none of it.
 

@@ -50,11 +50,11 @@ android {
 
         // A test build with an id and a name of its own: Android installs it
         // next to the released app instead of over it.
-        //   ELYSIUM_TEST_APP="V2.3" flutter build apk --release
+        //   ELYSIUM_TEST_APP=1 flutter build apk --release
         // (The name is in capitals because Flutter on Windows makes it so.)
-        providers.environmentVariable("ELYSIUM_TEST_APP").orNull?.let { name ->
+        if (!providers.environmentVariable("ELYSIUM_TEST_APP").orNull.isNullOrEmpty()) {
             applicationIdSuffix = ".test"
-            manifestPlaceholders["appLabel"] = "Elysium $name TEST"
+            manifestPlaceholders["appLabel"] = "Elysium TEST"
             // The Google sign-in of the released app stays its own.
             manifestPlaceholders["loginScheme"] = "elysium1937test"
         }

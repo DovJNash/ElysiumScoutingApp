@@ -116,7 +116,7 @@ database or the website.
 3. Publish it as a **pre-release**. That is what keeps it away from the real app:
 
    ```
-   gh release create v3.2.0-test.1 --prerelease --target v3.2 --title "V3.2 test 1" --notes "..." \
+   gh release create v3.2.0-test.1 --prerelease --target v3.2 --title "Elysium TEST: V3.2 test 1" --notes "..." \
      build/test_app/ElysiumScoutingApp-v3.2.0-test.1.apk \
      build/test_app/ElysiumScoutingApp-v3.2.0-test.1-windows-x64.zip
    ```

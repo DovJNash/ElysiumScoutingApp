@@ -28,7 +28,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
 #ifdef ELYSIUM_TEST_APP
-  const wchar_t *title = L"Elysium 1937 Scouting App TEST";
+  const wchar_t *title = L"Elysium TEST";
 #else
   const wchar_t *title = L"Elysium 1937 Scouting App";
 #endif
